@@ -445,7 +445,7 @@ test("Claude telemetry fixtures render independent limits and context for an obs
   await page.locator(".session-list button").filter({hasText: payload.session_name}).click();
   await expect(page.locator(".account-limits")).toContainText("30%");
   await expect(page.locator(".account-limits")).toContainText("Noch keine Daten");
-  await expect(page.locator(".agent-main")).toContainText("Kontext: 12,5% genutzt");
+  await expect(page.locator(".agent-main")).toContainText("Kontext: 12,5 % genutzt");
   await expect(page.locator(".agent-main")).toContainText("claude-test-fixture");
   await expect(page.getByRole("button", {name: "Im Claude-Terminal starten", exact: true})).toHaveCount(0);
   for (const [width, height] of [[1024, 600], [800, 480]]) {
