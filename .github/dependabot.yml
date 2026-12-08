@@ -8,10 +8,24 @@ updates:
     groups:
       ui-minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # The Node.js types follow the Node.js LTS that builds the interface (docs/development.md), not the newest Node.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: nuget
     directories: [/src/EmberDeck, /src/EmberDeck.CpuSensor, /tests/EmberDeck.Tests]
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
+    groups:
+      test-tools:
+        patterns: ["xunit*", "Microsoft.NET.Test.Sdk", "coverlet*"]
+    ignore:
+      # System.* packages follow the .NET runtime of the app (.NET 10 LTS, global.json).
+      - dependency-name: "System.*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
+    groups:
+      actions:
+        patterns: ["*"]
