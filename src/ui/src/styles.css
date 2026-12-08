@@ -4574,3 +4574,28 @@ button.cw-block small { color: #d9ccd4; }
 .gaming-library-list button > span { padding: 22px 8px 7px; font-size: calc(13px * var(--font-scale)); font-weight: 600; }
 @media (max-width: 1100px) { .gaming-play { min-height: 58px; padding: 0 22px; font-size: calc(19px * var(--font-scale)); } .gaming-bottom { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); } }
 @media (max-width: 900px) { .gaming-page { grid-template-rows: minmax(0, .8fr) minmax(0, 1.1fr) minmax(0, 1fr); } .gaming-bottom { grid-template-columns: minmax(0, 1fr); } .gaming-play { min-height: 48px; padding: 0 16px; font-size: calc(16px * var(--font-scale)); } }
+/* Optional step-by-step guide for Home Assistant and Discord (IntegrationGuide.tsx): collapsed until asked for. */
+.integration-guide {
+  margin: 12px 0;
+  padding: 2px 14px;
+  border-radius: 14px;
+  background: #ffffff08;
+  border: 1px solid #ffffff14;
+}
+.integration-guide summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--accent);
+  font-size: calc(14px * var(--font-scale));
+}
+.integration-guide[open] { padding-bottom: 12px; }
+.integration-guide > p { display: block; margin: 4px 0 8px; color: #cfc6cc; font-size: calc(13.5px * var(--font-scale)); line-height: 1.5; }
+.integration-guide ol { margin: 0 0 8px; padding-left: 22px; display: grid; gap: 8px; color: #e4dde2; font-size: calc(13.5px * var(--font-scale)); line-height: 1.5; }
+.integration-guide .button-row { margin-top: 8px; }
+.integration-guide .button-row button { display: inline-flex; align-items: center; gap: 6px; }
+.integration-guide .field { margin-top: 8px; }
+.discord-connect .text-button { align-self: center; }

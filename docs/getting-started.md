@@ -71,7 +71,11 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 
 4. **Design**: theme, light or dark, spacing, animations and text size. Changes are visible immediately.
 5. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
-   Everything here is optional and can be done later.
+   Everything here is optional and can be done later. Home Assistant and Discord each have a folded step-by-step
+   guide (**Guide: connect …**); see [integrations](integrations.md).
+
+   <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
+
 6. **All set**: check your choices, decide on **Start with Windows** and how **Updates** arrive (**Automatic**,
    **Manual** or **Off**), then **Start dashboard**.
 

@@ -267,7 +267,7 @@ test("first-run setup", async () => {
   await shot("setup-welcome");
   await page.getByRole("button", { name: exact("Selbst einrichten") }).click();
   if (await page.locator(".display-step").count()) { await page.waitForTimeout(800); await shot("setup-display"); await page.locator(".setup-next").click(); }
-  for (const name of ["Gaming", "Musik & Medien", "Systemüberwachung", "Smart Home"]) await page.getByRole("button", { name: exact(name) }).click();
+  for (const name of ["Gaming", "Musik & Medien", "Systemüberwachung", "Smart Home", "Kommunikation"]) await page.getByRole("button", { name: exact(name) }).click();
   await page.waitForTimeout(500);
   await shot("setup-interests");
   await page.locator(".setup-next").click();
@@ -277,6 +277,19 @@ test("first-run setup", async () => {
   await page.locator(".setup-next").click();
   await page.waitForTimeout(1500);
   await shot("setup-design");
+  if (wanted("setup-connections")) {
+    // A copy without Home Assistant and Discord: the Connections step with the opened Discord guide.
+    await page.evaluate(() => (window as any).__showcaseSetFresh(true));
+    await page.locator(".setup-next").click();
+    const guide = page.locator(".integration-guide summary", { hasText: t("Anleitung: Discord verbinden") });
+    await expect(guide).toBeVisible({ timeout: 10_000 });
+    await guide.click();
+    // The opened guide at the top of the step's scroll area, so its steps are in the picture.
+    await guide.evaluate((el) => el.closest("details")!.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(800);
+    await shot("setup-connections");
+    await page.evaluate(() => (window as any).__showcaseSetFresh(false));
+  }
 });
 
 test("views", async () => {

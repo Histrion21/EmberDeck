@@ -62,8 +62,10 @@
 | Welcome and language | Choose the screen |
 | ![Interests step](media/setup-interests.webp) | ![Dashboard step with templates and a live preview](media/setup-preset.webp) |
 | Interests | Dashboard template with live preview |
-| ![Design step](media/setup-design.webp) | ![Help and info](media/settings-help.webp) |
-| Design | **Help & info** |
+| ![Design step](media/setup-design.webp) | ![Connections step with Home Assistant and the opened Discord guide](media/setup-connections.webp) |
+| Design | Connections, with the optional step-by-step guides |
+| ![Help and info](media/settings-help.webp) | |
+| **Help & info** | |
 
 ## Clips
 

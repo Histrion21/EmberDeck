@@ -16,7 +16,7 @@ export function installShim(demo: DemoBundle) {
     "profiles.rename", "profiles.delete", "backups.list", "backups.read", "fonts.list"]);
   const listeners: ((event: { data: unknown }) => void)[] = [];
   const pendingInit = new Set<string>();
-  const state = { version: "", gaming: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[] };
+  const state = { version: "", gaming: false, fresh: false, playing: true, media: true, volume: 0.62, mute: false, mic: false, oled: false, spectrum: 0, dropped: 0, calls: [] as string[] };
   w.__showcase = state;
   const emit = (data: unknown) => listeners.slice().forEach((fn) => { try { fn({ data }); } catch (e) { console.error(e); } });
   const t0 = Date.now();
@@ -29,6 +29,8 @@ export function installShim(demo: DemoBundle) {
       return { ...s, value: Math.round((s.value + a * (Math.sin(t / 3.1 + i) * .6 + Math.sin(t / 1.3 + i * 2) * .4)) * 10) / 10 };
     });
     base.oledActive = state.oled;
+    // A fresh copy: neither Home Assistant nor Discord set up yet (shows the setup guides).
+    if (state.fresh) { base.haStatus = "Nicht eingerichtet"; base.haControls = []; base.discord = { ready: false }; }
     if (!state.media) base.media = { available: false };
     else if (base.media) { base.media.playing = state.playing; base.media.position = 96 + (state.playing ? t : 0); base.media.positionAt = Date.now(); }
     const out = base.audio.devices.find((d: any) => d.id === "demo-speakers"); out.volume = state.volume; out.mute = state.mute;
@@ -71,7 +73,7 @@ export function installShim(demo: DemoBundle) {
         return true;
       case "oled.toggle": state.oled = !state.oled; return true;
       case "audio.spectrum": state.spectrum = args?.enabled ? Date.now() : 0; return true;
-      case "settings.read": return { autostartEnabled: true, autostartAvailable: true, integrations: { games: { steamGridDb: false }, discord: { configured: true, consoleFallback: false } } };
+      case "settings.read": return { autostartEnabled: true, autostartAvailable: true, integrations: { games: { steamGridDb: false }, discord: { configured: !state.fresh, consoleFallback: false } } };
       case "discord.action": return args?.action === "servers" ? { guilds: [{ id: "3001", name: "Demo server" }] } : args?.action === "channels" ? { channels: [{ id: "2001", name: "Game night", type: 2 }, { id: "2002", name: "Lounge", type: 2 }] } : true;
       case "discord.windows": return [];
       case "display.brightness": return 70;
@@ -110,4 +112,6 @@ export function installShim(demo: DemoBundle) {
   w.__showcaseSetPlaying = (on: boolean) => { state.playing = on; emit({ event: "snapshot", data: snapshot() }); };
   /** Removes or restores the media session (no session: no music island). */
   w.__showcaseSetMedia = (on: boolean) => { state.media = on; emit({ event: "snapshot", data: snapshot() }); };
+  /** Shows a copy without Home Assistant and Discord, or the fully connected demo again. */
+  w.__showcaseSetFresh = (on: boolean) => { state.fresh = on; emit({ event: "snapshot", data: snapshot() }); };
 }

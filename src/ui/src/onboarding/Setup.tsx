@@ -5,7 +5,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, Music2, Sparkles, Zap } from "lucide-react";
 import { BackgroundArt } from "../Backgrounds";
 import { useDeck } from "../DeckContext";
-import { Toggle, WeatherLocation } from "../dialogs";
+import { DiscordApplicationFields, Toggle, WeatherLocation } from "../dialogs";
+import { IntegrationGuide } from "../IntegrationGuide";
 import { applyScheme, applyStyle } from "../themes";
 import { resolveDecor, themePacks } from "../themePacks";
 import { brandCells } from "../Splash";
@@ -296,8 +297,7 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
     [snapshot.codex.status === "Verbunden", snapshot.codex.status === "Verbunden" ? t("Codex ist verbunden.") : t("Codex nicht gefunden: Codex CLI installieren und anmelden, EmberDeck verbindet sich dann selbst.")],
     [!!snapshot.claude.installed, snapshot.claude.installed ? t("Claude Code ist installiert.") : t("Claude Code nicht gefunden: nach der Installation erscheint es hier automatisch.")],
   ]} />);
-  if (wants("communication", "discord")) cards.push(<StatusCard key="discord" icon={MessageCircle} title="Discord" lines={[[!!snapshot.discord?.ready, snapshot.discord?.ready ? t("Discord ist verbunden.") : snapshot.discord?.message ?? t("Discord-Desktop starten, dann verbindet sich EmberDeck.")]]}
-    action={!snapshot.discord?.ready ? <button className="secondary-button" onClick={() => void run("system.open", { name: "discord" })}>{t("Discord öffnen")}</button> : undefined} />);
+  if (wants("communication", "discord")) cards.push(<DiscordCard key="discord" />);
   if (wants("monitor") || wants("gaming")) cards.push(<StatusCard key="sensors" icon={Gauge} title={t("Sensoren")} lines={[
     [snapshot.sensors.some((x) => x.value !== null), t("{length} Sensoren liefern Werte.", { length: snapshot.sensors.filter((x) => x.value !== null).length })],
     [!!app?.cpuSensorService && !snapshot.cpuTemperatureIssue, !app?.cpuSensorService ? t("CPU-Temperatur braucht die Installation „Für alle Benutzer“ (mit Adminrechten).") : snapshot.cpuTemperatureIssue ?? t("CPU-Temperatur ist aktiv.")],
@@ -312,7 +312,7 @@ function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: Dashb
   return <div className="integration-grid">
     <div className="integration-card wide"><WeatherLocation /></div>
     {cards}
-    {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen.")}</p>}
+    {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen, dort jeweils mit Schritt-für-Schritt-Anleitung.")}</p>}
   </div>;
 }
 
@@ -345,6 +345,23 @@ function HomeAssistantCard() {
         placeholder={t("In Home Assistant: Profil → Sicherheit")} /></label>
       <button className="secondary-button" disabled={busy || !url.trim() || !token.trim()} onClick={() => void save()}>{busy ? t("Verbinde …") : t("Verbinden")}</button>
       <small className="muted">{t("Der Token wird verschlüsselt nur auf diesem PC gespeichert.")}{/^http:\/\//i.test(url.trim()) && t(" Mit http:// geht er unverschlüsselt durchs Netzwerk; https:// verwenden, wenn Home Assistant es anbietet.")}</small>
+      <IntegrationGuide topic="ha" place="setup" />
+    </>}
+  </div>;
+}
+
+/** Discord needs an own (free) Discord application; the fields only appear when someone opens the guide. */
+function DiscordCard() {
+  const { snapshot, run } = useDeck();
+  const ready = !!snapshot.discord?.ready;
+  return <div className="integration-card">
+    <h3><MessageCircle size={20} />Discord</h3>
+    <p className={ready ? "ok" : "missing"}>{ready ? <Check size={16} /> : <span className="dot" />}{ready ? t("Discord ist verbunden.") : t("Nicht verbunden")}</p>
+    {!ready && <>
+      <p>{t("Für Sprachkanal, Stummschaltung und Kanalwechsel braucht EmberDeck eine eigene, kostenlose Discord-Anwendung. Ohne sie öffnet EmberDeck Discord nur.")}</p>
+      {snapshot.discord?.message && <small className="muted">{t(snapshot.discord.message)}</small>}
+      <IntegrationGuide topic="discord" place="setup"><DiscordApplicationFields /></IntegrationGuide>
+      <button className="secondary-button" onClick={() => void run("system.open", { name: "discord" })}>{t("Discord öffnen")}</button>
     </>}
   </div>;
 }

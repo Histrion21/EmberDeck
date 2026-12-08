@@ -114,6 +114,19 @@ public sealed class SafetyTests : IDisposable
     public void ProgramsRunOnlyFromFullPathsOnADrive(string path) => Assert.Throws<InvalidDataException>(() => LauncherService.RequireDrivePath(path, "Programm"));
     [Fact]
     public void LocalProgramPathIsAccepted() => LauncherService.RequireDrivePath(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "Programm");
+    [Theory]
+    [InlineData("guide-ha", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.md#home-assistant")]
+    [InlineData("guide-ha-de", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.de.md#home-assistant")]
+    [InlineData("guide-discord", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.md#discord")]
+    [InlineData("guide-discord-de", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.de.md#discord")]
+    [InlineData("discord-portal", "https://discord.com/developers/applications")]
+    public void InterfaceOpensOnlyFixedWebPages(string name, string url) => Assert.Equal(url, LauncherService.WebTarget(name));
+    [Theory]
+    [InlineData("https://attacker.example/")]
+    [InlineData("guide-ha#x")]
+    [InlineData("discord")]
+    [InlineData("")]
+    public void UnknownWebTargetsAreNotOpened(string name) => Assert.Null(LauncherService.WebTarget(name));
     [Fact]
     public async Task NetworkProgramIsRefusedBeforeAnyFileAccess()
     {

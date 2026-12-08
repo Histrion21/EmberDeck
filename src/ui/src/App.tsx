@@ -57,6 +57,7 @@ import { detectMode, nextMode, type ModeState } from "./modes";
 import { autoTextScale, uid } from "./profile";
 import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
+import { openSettingsEvent } from "./IntegrationGuide";
 
 const modeIcons = {
   standard: LayoutDashboard,
@@ -301,6 +302,13 @@ export default function App() {
   };
   const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
   const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
+  // Widgets and dialogs ask for a settings section (e.g. the Home Assistant guide) through a window event.
+  useEffect(() => {
+    const open = (e: Event) => { const tab = (e as CustomEvent<unknown>).detail; if (typeof tab === "string") openSettings(tab); };
+    window.addEventListener(openSettingsEvent, open);
+    return () => window.removeEventListener(openSettingsEvent, open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const tourAction = useCallback((action: TourAction) => {
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }

@@ -6,6 +6,27 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- Optional step-by-step guides for Home Assistant and Discord inside the app, in English and German. They stay
+  folded until you open them: in the first-run setup (step **Connections**), under **Settings → Home Assistant**,
+  under **Settings → Integrations** and in the settings of the **Home switches** widget. **Full guide in the
+  browser** opens the online guide in the interface language; the Discord guide also opens the Discord Developer
+  Portal.
+- In the first-run setup, the Discord card explains that voice features need your own free Discord application and
+  takes its Client ID and secret right there, once you open the guide.
+- A German guide for Home Assistant and Discord: [docs/integrations.de.md](docs/integrations.de.md).
+
+### Changed
+
+- The **Home switches** and **Calendar** widgets without Home Assistant, and the **Discord** widget without a
+  connection, now lead straight to the matching settings and their guide (**Set up**, **Guide and setup**).
+- The EmberDeck service (CPU temperature, FPS) uses the current Windows service library (10.0.16).
+
+### Fixed
+
+- The **Discord** widget shows its connection message in English when the interface is English.
+
 ## [0.17.0] - 2026-12-08
 
 The first version published on GitHub.

@@ -7,6 +7,13 @@ widgets with a fitting alternative.
 **Settings → Help & info → Check connections** shows the
 state of each integration, with a direct way to the fix for Home Assistant, weather, Discord and FPS.
 
+**Guides in the app:** Home Assistant and Discord have an optional step-by-step guide in EmberDeck that stays folded
+until you open it (**Guide: connect Home Assistant**, **Guide: connect Discord**). You find it in the first-run setup
+(step **Connections**), under **Settings → Home Assistant**, under **Settings → Integrations** and in the settings of
+the **Home switches** widget. Widgets without their connection lead there with **Set up** or **Guide and setup**.
+**Full guide in the browser** opens this page, or its [German version](integrations.de.md) when the interface is
+German.
+
 - [Home Assistant](#home-assistant)
 - [Weather](#weather)
 - [Discord](#discord)
@@ -25,8 +32,9 @@ EmberDeck connects only to your own Home Assistant in your network; it never cha
 
 1. In Home Assistant, open your user profile → **Security** → **Long-lived access tokens** → **Create token**. Give it
    a name such as "EmberDeck" and copy the token.
-2. In EmberDeck open **Settings → Home Assistant**, enter the address, paste the token and choose
-   **Save connection**. **Send test notification** checks the way back.
+2. In EmberDeck open **Settings → Home Assistant**, switch on **Connect Home Assistant**, enter the address, paste
+   the token and choose **Save connection**. In the first-run setup, the address, the token and **Connect** are
+   enough. **Send test notification** checks the way back.
 3. Add a **Home switches** widget and pick its entities in the widget's settings.
 
 **Security:**
@@ -76,7 +84,7 @@ you create your own (free) Discord application once:
    you use in the Discord desktop app**, and choose **New Application**.
 2. Under **OAuth2**, copy the **Client ID** and reset/copy the **Client Secret**.
 3. In EmberDeck open **Settings → Integrations → Discord application**, paste both and choose
-   **Connect Discord**.
+   **Connect Discord**. In the first-run setup, the fields appear when you open the guide on the Discord card.
 4. Keep the Discord desktop app running; EmberDeck connects to it on your PC.
 
 **Security:** the Client ID and secret are stored in the Windows Credential Manager. EmberDeck talks to Discord only

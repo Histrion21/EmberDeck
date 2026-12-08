@@ -119,8 +119,20 @@ public static class LauncherService
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + folder + "\"") { UseShellExecute = true });
             return;
         }
-        var target = name switch { "audio" => "ms-settings:sound", "display" => "ms-settings:display", "discord" => "discord://-/", _ => throw new InvalidOperationException("Unbekanntes Windows-Ziel.") };
+        var target = WebTarget(name) ?? name switch { "audio" => "ms-settings:sound", "display" => "ms-settings:display", "discord" => "discord://-/", _ => throw new InvalidOperationException("Unbekanntes Windows-Ziel.") };
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
+    /// <summary>Fixed web pages the interface may open in the default browser: the setup guides for the optional
+    /// integrations (English or German) and the Discord Developer Portal. Only these names, never a URL from the interface.</summary>
+    internal static string? WebTarget(string name) => name switch
+    {
+        "guide-ha" => Guide("integrations.md", "home-assistant"),
+        "guide-ha-de" => Guide("integrations.de.md", "home-assistant"),
+        "guide-discord" => Guide("integrations.md", "discord"),
+        "guide-discord-de" => Guide("integrations.de.md", "discord"),
+        "discord-portal" => "https://discord.com/developers/applications",
+        _ => null,
+    };
+    private static string Guide(string file, string anchor) => $"https://github.com/{UpdateService.Repository}/blob/main/docs/{file}#{anchor}";
     [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 }

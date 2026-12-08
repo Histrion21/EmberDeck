@@ -69,6 +69,7 @@ import {BrandMark} from "./Splash";
 import {resolveDecor} from "./themePacks";
 import { activeModes, detectMode, modeRules, type AutoMode, type ModeRules } from "./modes";
 import { labels, languages, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
+import { IntegrationGuide } from "./IntegrationGuide";
 
 /** True on 7-10" panels (up to 1100 px wide or 650 px high): dialogs go full screen. */
 export function useCompactScreen() {
@@ -582,7 +583,10 @@ function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids
   const [search, setSearch] = useState("");
   const all = (snapshot.haControls ?? []).filter((c) => c.domain !== "calendar");
   const domainName: Record<string, string> = { light: t("Licht"), switch: t("Schalter"), input_boolean: t("Helfer"), fan: t("Ventilator"), scene: t("Szene"), script: t("Skript") };
-  if (snapshot.haStatus !== "Verbunden") return <p className="info-box">{t("Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.")}</p>;
+  if (snapshot.haStatus !== "Verbunden") return <>
+    <p className="info-box">{t("Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.")}</p>
+    <IntegrationGuide topic="ha" place="elsewhere" />
+  </>;
   const filtered = all.filter((c) => `${c.name} ${c.id}`.toLowerCase().includes(search.toLowerCase()));
   const move = (id: string, by: number) => { const next = [...value]; const i = next.indexOf(id); const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
   return <div className="field">
@@ -1089,6 +1093,7 @@ export function SettingsDialog({
               <h3>{t("Nur die Meldungen, die zählen")}</h3>
               <p className="muted">
                 {t("Status:")}{" "}{t(snapshot.haStatus)}{t(". Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Mitteilung an und ändert keine Automationen.")}</p>
+              {snapshot.haStatus !== "Verbunden" && <IntegrationGuide topic="ha" />}
               <Toggle
                 label={t("Home Assistant verbinden")}
                 checked={ha.enabled}
@@ -1548,8 +1553,6 @@ function IntegrationSettings() {
   const { run, toast } = useDeck();
   const [status, setStatus] = useState<IntegrationStatus>();
   const [apiKey, setApiKey] = useState("");
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void run<{ integrations?: IntegrationStatus }>("settings.read").then(result => setStatus(result?.integrations));
@@ -1576,13 +1579,31 @@ function IntegrationSettings() {
     <h3>{t("Discord-Anwendung")}</h3>
     <p className="muted">{t("Für Sprachkanäle, Stummschaltung und Kanalwechsel braucht die lokale Discord-Schnittstelle eine eigene Anwendung aus dem Discord Developer Portal (Client-ID und Client Secret).")}</p>
     <p className="muted"><small>{status?.discord.configured ? t("Eigene Anwendung hinterlegt.") : status?.discord.consoleFallback ? t("Derzeit wird die vorhandene Console-Anbindung mitbenutzt.") : t("Noch keine Anwendung hinterlegt.")}</small></p>
+    <IntegrationGuide topic="discord" />
+    <DiscordApplicationFields status={status?.discord} onStatus={discord => setStatus(s => s && { ...s, discord })} />
+  </section>;
+}
+/** Client ID and secret of the own Discord application; used in the settings and in the first-run setup. */
+export function DiscordApplicationFields({ status, onStatus }: { status?: IntegrationStatus["discord"]; onStatus?: (discord: IntegrationStatus["discord"]) => void }) {
+  const { run, toast } = useDeck();
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function save(args: unknown, done: string) {
+    setBusy(true);
+    try {
+      const result = await run<IntegrationStatus["discord"]>("discord.configure", args);
+      if (result !== undefined) { setClientSecret(""); onStatus?.(result); toast(done); }
+    } finally { setBusy(false); }
+  }
+  return <>
     <label className="field">{t("Client-ID")}<input inputMode="numeric" autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value.replace(/\D/g, ""))}/></label>
     <label className="field">{t("Client Secret")}<input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>
     <div className="button-row">
-      <button className="primary-button" disabled={busy || !clientId || !clientSecret.trim()} onClick={() => void save<IntegrationStatus["discord"]>("discord.configure", { clientId, clientSecret }, t("Discord-Anwendung gespeichert."), discord => { setClientSecret(""); setStatus(s => s && { ...s, discord }); })}>{t("Discord verbinden")}</button>
-      {status?.discord.configured && <button className="secondary-button" disabled={busy} onClick={() => void save<IntegrationStatus["discord"]>("discord.configure", { remove: true }, t("Discord-Anwendung entfernt."), discord => setStatus(s => s && { ...s, discord }))}>{t("Entfernen")}</button>}
+      <button className="primary-button" disabled={busy || !clientId || !clientSecret.trim()} onClick={() => void save({ clientId, clientSecret }, t("Discord-Anwendung gespeichert."))}>{t("Discord verbinden")}</button>
+      {status?.configured && <button className="secondary-button" disabled={busy} onClick={() => void save({ remove: true }, t("Discord-Anwendung entfernt."))}>{t("Entfernen")}</button>}
     </div>
-  </section>;
+  </>;
 }
 function DockSettings() {
   const { profile, update } = useDeck();

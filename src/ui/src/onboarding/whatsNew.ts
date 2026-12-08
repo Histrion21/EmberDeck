@@ -8,6 +8,15 @@ const release = (version: string, de: string[], en: string[]): Release =>
   ({ version, de, en, get items() { return language() === "en" ? this.en : this.de; } });
 
 export const releases: Release[] = [
+  release("0.18.0", [
+    "Neue Schritt-für-Schritt-Anleitungen für Home Assistant und Discord, ganz freiwillig zum Aufklappen: in der Einrichtung, unter Einstellungen → Home Assistant und Einstellungen → Integrationen.",
+    "Widgets ohne Verbindung (Home-Schalter, Kalender, Discord) führen mit einem Tipp direkt zur passenden Einstellung samt Anleitung.",
+    "In der Einrichtung lässt sich die eigene Discord-Anwendung jetzt gleich auf der Discord-Karte eintragen.",
+  ], [
+    "New step-by-step guides for Home Assistant and Discord, entirely optional to unfold: in the setup, under Settings → Home Assistant and Settings → Integrations.",
+    "Widgets without their connection (Home switches, Calendar, Discord) take you straight to the matching setting and its guide with one tap.",
+    "In the setup, you can now enter your own Discord application right on the Discord card.",
+  ]),
   release("0.17.0", [
     "EmberDeck spricht jetzt auch Englisch: Die Sprache wählst du in der Einrichtung oder unter Einstellungen → Darstellung.",
     "Updates kommen automatisch über GitHub: nach einem kurzen Countdown, nur mit gültiger Signatur; umschaltbar unter Hilfe & Info.",

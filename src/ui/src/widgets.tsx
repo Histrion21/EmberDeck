@@ -48,6 +48,7 @@ import { PowerWidget } from "./PowerWidget";
 import { CustomWidgetView } from "./CustomWidget";
 import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
+import { openSettingsTab } from "./IntegrationGuide";
 
 import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
 import { forecastStart } from './weather';
@@ -1087,8 +1088,10 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
           {discord?.user?.avatarData ? <img src={discord.user.avatarData} alt="" draggable={false} /> : <DiscordLogo size={28}/>}</div>
         <div><strong>{discord?.user?.global_name || discord?.user?.username || "Discord"}</strong>
           <span>{discord?.ready ? t("Desktop verbunden") : t("Desktop-Verbindung")}</span></div></div>}
-    {!discord?.ready ? <div className="discord-connect"><p>{discord?.message || t("Die lokale Verbindung wird geprüft.")}</p>
-      <button className="primary-button" onClick={() => void run("system.open",{name:"discord"})}><Headphones size={19}/>{t("Discord öffnen")}</button></div>
+    {!discord?.ready ? <div className="discord-connect"><p>{discord?.message ? t(discord.message) : t("Die lokale Verbindung wird geprüft.")}</p>
+      <button className="primary-button" onClick={() => void run("system.open",{name:"discord"})}><Headphones size={19}/>{t("Discord öffnen")}</button>
+      {/* Voice state needs an own Discord application: the settings have the optional step-by-step guide. */}
+      <button className="text-button" onClick={() => openSettingsTab("integrations")}>{t("Anleitung und Einrichtung")}<ChevronRight size={14}/></button></div>
       : <>
         {inCall ? <div className="discord-room"><VoiceGrid members={members} speaking={speaking} self={discord.user?.id} fit={!expanded}/></div>
         : <div className="discord-room"><small>{t("Sprachkanal")}</small><strong>{t("Kein Gespräch aktiv")}</strong>

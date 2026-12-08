@@ -93,13 +93,15 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 
 ### Freiwillige Integrationen
 
-Nichts davon ist nötig, um EmberDeck zu nutzen. Einrichten jederzeit unter **Einstellungen**.
+Nichts davon ist nötig, um EmberDeck zu nutzen. Einrichten jederzeit unter **Einstellungen**. Für Home Assistant
+und Discord gibt es in der Einrichtung und in den Einstellungen eine aufklappbare Schritt-für-Schritt-Anleitung,
+ausführlich auch als [deutsche Anleitung](docs/integrations.de.md).
 
 | Integration | Was sie bringt | Was du brauchst |
 | --- | --- | --- |
-| [Home Assistant](docs/integrations.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
+| [Home Assistant](docs/integrations.de.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
 | [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
-| [Discord](docs/integrations.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
+| [Discord](docs/integrations.de.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
 | [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel, Nutzungslimits | Die offiziellen CLI-Programme, installiert und angemeldet |
 | [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
 

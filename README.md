@@ -93,7 +93,8 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 
 ### Optional integrations
 
-None of these is needed to use EmberDeck. Set them up later in **Settings** if you want them.
+None of these is needed to use EmberDeck. Set them up later in **Settings** if you want them. For Home Assistant and
+Discord, the setup and the settings include an optional step-by-step guide (in English or German, like the app).
 
 | Integration | What it adds | What you need |
 | --- | --- | --- |
