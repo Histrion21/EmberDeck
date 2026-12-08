@@ -99,6 +99,7 @@ test.describe("Updates", () => {
       await expect(card.getByRole("button", { name: "Update now" })).toBeVisible();
       await english.clock.fastForward(5_000); // past the start animation
       await english.clock.fastForward(1_000);
+      await english.waitForTimeout(1_500); // the card's entrance animation runs on real time
       await english.screenshot({ path: path.resolve("../../artifacts/update-countdown.png") });
     } finally { await browser.close(); }
   });
