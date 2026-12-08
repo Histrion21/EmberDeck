@@ -9,7 +9,7 @@
 
 <p align="center">
   EmberDeck turns a small touchscreen or a spare monitor into a live dashboard for your Windows PC:
-  performance, music, audio, games and shortcuts at a glance, each one tap away.
+  performance, music, audio, games and shortcuts at a glance, each one tap or click away.
 </p>
 
 <p align="center">
@@ -41,8 +41,9 @@ Many people have a small second screen next to their monitor: a 7- or 10-inch to
 monitor. EmberDeck gives it a job. It shows what your PC is doing right now and puts the things you reach for most
 often one tap away, without alt-tabbing out of a game or a full-screen app.
 
-- **Designed for small touch panels.** Large touch targets, swipe gestures, a fixed menu bar and layouts checked at
-  800 × 480, 1024 × 600 and 1280 × 720. Tapping the panel is meant to leave your mouse cursor on the main screen.
+- **Made for small screens, by touch or mouse.** Large touch targets, swipe gestures, a fixed menu bar and layouts
+  checked at 800 × 480, 1024 × 600 and 1280 × 720. Everything works with mouse and keyboard as well; tapping a touch
+  panel leaves your mouse cursor on the main screen.
 - **Follows what you do.** Views switch on their own: Gaming while a game runs, Media while music plays,
   Development while AI coding agents work, Standby when you step away. Every rule can be changed or turned off.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
@@ -160,14 +161,14 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 EmberDeck is used daily on the developer's own PC, but it is still a preview:
 
 - The interface is available in English and German; other languages are not translated yet.
-- It has not yet been tried on a physical touch panel or with OLED protection across two monitors; touch was tested
-  with emulated input. The interface is checked with automated tests in the real Windows app, on one PC.
+- Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
+  been tried on one setup. The interface is checked with automated tests in the real Windows app.
 - Some rough edges in the interface are known, for example the music island covering widgets at the top of Home pages.
 - Portrait screens are scaled rather than rearranged.
 - Discord voice features need your own Discord application, because Discord restricts its local API.
 - Releases are not code-signed.
 
-The full list is in [BUGS.md](BUGS.md) (German). Questions: [FAQ](docs/faq.md).
+The full list is in [BUGS.md](BUGS.md). Questions: [FAQ](docs/faq.md).
 
 ## Documentation
 

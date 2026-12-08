@@ -41,8 +41,9 @@ Viele haben neben dem Monitor einen kleinen zweiten Bildschirm: ein 7- oder 10-Z
 oder einen alten Monitor. EmberDeck gibt ihm eine Aufgabe. Es zeigt, was dein PC gerade tut, und legt das, wonach du
 am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine Vollbild-App verlassen zu müssen.
 
-- **Für kleine Touchpanels gestaltet.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und Layouts, geprüft
-  bei 800 × 480, 1024 × 600 und 1280 × 720. Beim Antippen des Panels soll der Mauszeiger auf dem Hauptbildschirm bleiben.
+- **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und
+  Layouts, geprüft bei 800 × 480, 1024 × 600 und 1280 × 720. Alles geht genauso mit Maus und Tastatur; beim Antippen
+  eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
 - **Folgt dem, was du tust.** Ansichten wechseln von selbst: Gaming, wenn ein Spiel läuft, Medien bei Musik,
   Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist. Jede Regel lässt sich ändern oder abschalten.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
@@ -161,14 +162,15 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorschau:
 
 - Die Oberfläche gibt es auf Deutsch und Englisch; weitere Sprachen sind noch nicht übersetzt.
-- Noch nicht auf einem echten Touchpanel und nicht mit OLED-Schutz über zwei Monitore ausprobiert; Touch wurde mit
-  simulierter Eingabe getestet. Die Oberfläche wird mit automatischen Tests in der echten Windows-App geprüft, auf einem PC.
+- Touch ist auf einem echten Panel getestet. OLED-Schutz über zwei Monitore sowie andere Bildschirmgrößen und
+  Skalierungen wurden erst an einem Aufbau ausprobiert. Die Oberfläche wird mit automatischen Tests in der echten
+  Windows-App geprüft.
 - Einige Ecken der Oberfläche sind bekannt unrund, etwa die Musik-Insel, die oben auf Start-Seiten Widgets verdeckt.
 - Hochformat-Bildschirme werden skaliert statt neu angeordnet.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
 - Releases sind nicht signiert.
 
-Vollständige Liste: [BUGS.md](BUGS.md). Fragen: [FAQ](docs/faq.md) (Englisch).
+Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (Englisch).
 
 ## Dokumentation
 

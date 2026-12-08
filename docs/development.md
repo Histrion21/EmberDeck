@@ -90,8 +90,8 @@ powershell -File scripts/Build.ps1 -Installer -TestBuild   # isolated test insta
 powershell -File scripts/Test-Installer.ps1                # … installed, repaired and removed
 ```
 
-UI checks run against the real host and real Windows data, not a browser mock. Physical touch, multi-monitor and DPI
-acceptance still needs real hardware (see [BUGS.md](../BUGS.md)).
+UI checks run against the real host and real Windows data, not a browser mock. Touch is tested on a real panel;
+multi-monitor and DPI behaviour still need more setups (see [BUGS.md](../BUGS.md)).
 
 ## Security gate
 
