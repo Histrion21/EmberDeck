@@ -1,0 +1,118 @@
+namespace EmberDeck.Services;
+
+public record DeckNotification(string Id, string Source, string Title, string Message, string Priority, DateTimeOffset Time, bool Read = false);
+public sealed class NotificationCenter
+{
+    private readonly object _gate = new();
+    private readonly List<DeckNotification> _items;
+    private readonly string _path;
+    private readonly HashSet<string> _above = [];
+    // Ids the user deleted: an event that is reported again (reconnect, resumed session) must not bring
+    // a deleted notification back. Kept on disk, the newest 1000.
+    private readonly List<string> _deleted;
+    private readonly HashSet<string> _deletedSet;
+    private readonly string _deletedPath;
+    private const int DeletedLimit = 1000;
+    public event Action? Changed;
+    public NotificationCenter(string? directory = null)
+    {
+        _path = directory == null ? AppPaths.FilePath("notifications.json") : Path.Combine(directory, "notifications.json");
+        _deletedPath = Path.Combine(Path.GetDirectoryName(_path)!, "notifications-deleted.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
+        try { _items = JsonSerializer.Deserialize<List<DeckNotification>>(File.ReadAllText(_path), JsonOptions.Default) ?? []; }
+        catch (Exception ex) when (ex is IOException or JsonException) { _items = []; }
+        try { _deleted = File.Exists(_deletedPath) ? JsonSerializer.Deserialize<List<string>>(File.ReadAllText(_deletedPath)) ?? [] : []; }
+        catch (Exception ex) when (ex is IOException or JsonException) { _deleted = []; }
+        _deletedSet = [.. _deleted];
+    }
+    public void Add(string id, string source, string title, string message, string priority = "normal")
+    {
+        lock (_gate)
+        {
+            if (_deletedSet.Contains(id) || _items.Any(x => x.Id == id)) return;
+            _items.Insert(0, new(id, source, title, message, priority, DateTimeOffset.UtcNow));
+            if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
+            Save();
+        }
+        Changed?.Invoke();
+    }
+    public DeckNotification[] Read() { lock (_gate) return _items.ToArray(); }
+
+    // One visible entry per tag: older entries with the same prefix are replaced by a fresh one,
+    // so an update pops up again instead of stacking duplicates.
+    public void Replace(string prefix, string source, string title, string message, string priority)
+    {
+        lock (_gate)
+        {
+            _items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal));
+            _items.Insert(0, new(prefix + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), source, title, message, priority, DateTimeOffset.UtcNow));
+            if (_items.Count > 200) _items.RemoveRange(200, _items.Count - 200);
+            Save();
+        }
+        Changed?.Invoke();
+    }
+
+    public bool HasPrefix(string prefix) { lock (_gate) return _items.Any(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)); }
+
+    public void DeletePrefix(string prefix)
+    {
+        lock (_gate) { if (_items.RemoveAll(item => item.Id.StartsWith(prefix, StringComparison.Ordinal)) == 0) return; Save(); }
+        Changed?.Invoke();
+    }
+    public void CheckSensors(SensorReading[] readings, JsonNode? profile)
+    {
+        var alerts = new Dictionary<string, (SensorReading Sensor, double Limit)>();
+        if (profile?["layouts"] is not JsonObject layouts) return;
+        foreach (var layout in layouts)
+        {
+            if (layout.Value is not JsonArray pages) continue;
+            foreach (var page in pages)
+            {
+                if (page is not JsonObject pageObject || pageObject["widgets"] is not JsonArray widgets) continue;
+                foreach (var widget in widgets)
+                {
+                    if (widget is not JsonObject widgetObject || widgetObject["kind"]?.ToString() != "sensors" || widgetObject["config"] is not JsonObject config || config["warning"] is not JsonValue warning || !warning.TryGetValue<double>(out var limit) || !double.IsFinite(limit)) continue;
+                    var ids = config["sensorIds"] is JsonArray selected ? selected.OfType<JsonValue>().Select(n => n.TryGetValue<string>(out var text) ? text : "").ToArray() : [];
+                    if (ids.Length == 0) ids = ["windows/cpu/load", readings.FirstOrDefault(s => s.Id.StartsWith("/gpu-", StringComparison.Ordinal) && !s.Id.StartsWith("/gpu-intel", StringComparison.Ordinal) && s.Kind == "Load" && s.Name == "GPU Core")?.Id ?? "", "windows/ram/load"];
+                    foreach (var sensor in readings.Where(s => ids.Contains(s.Id, StringComparer.Ordinal) && s.Value is { } value && double.IsFinite(value) && value >= limit))
+                        alerts[sensor.Id + ":" + limit.ToString("R", System.Globalization.CultureInfo.InvariantCulture)] = (sensor, limit);
+                }
+            }
+        }
+        (SensorReading Sensor, double Limit)[] fresh;
+        lock (_gate)
+        {
+            fresh = alerts.Where(a => !_above.Contains(a.Key)).Select(a => a.Value).ToArray();
+            _above.Clear(); _above.UnionWith(alerts.Keys);
+        }
+        foreach (var (sensor, limit) in fresh)
+            Add("hardware:" + Guid.NewGuid().ToString("N"), "Hardware", "Sensorschwelle erreicht", $"{sensor.Name}: {sensor.Value:0.#} {sensor.Unit} · Schwelle {limit:0.#} {sensor.Unit}", "high");
+    }
+    public void Delete(string? id)
+    {
+        lock (_gate)
+        {
+            var previous = _items.ToArray();
+            Forget(id == null ? previous.Select(item => item.Id) : [id]);
+            if (id == null) _items.Clear();
+            else _items.RemoveAll(item => item.Id == id);
+            try { Save(); }
+            catch { _items.Clear(); _items.AddRange(previous); throw; }
+        }
+        Changed?.Invoke();
+    }
+    public void MarkRead() { lock (_gate) { for (var i = 0; i < _items.Count; i++) _items[i] = _items[i] with { Read = true }; Save(); } Changed?.Invoke(); }
+    private void Forget(IEnumerable<string> ids)
+    {
+        foreach (var id in ids) if (_deletedSet.Add(id)) _deleted.Add(id);
+        if (_deleted.Count > DeletedLimit) { foreach (var old in _deleted.Take(_deleted.Count - DeletedLimit)) _deletedSet.Remove(old); _deleted.RemoveRange(0, _deleted.Count - DeletedLimit); }
+        try { File.WriteAllText(_deletedPath, JsonSerializer.Serialize(_deleted)); }
+        catch (IOException ex) { Log.Error("notifications-deleted", ex); }
+    }
+    private void Save()
+    {
+        string temporary = _path + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(_items, JsonOptions.Default));
+        File.Move(temporary, _path, true);
+    }
+}

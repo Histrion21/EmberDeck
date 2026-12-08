@@ -1,0 +1,231 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  AppWindow, ArrowDownToLine, ArrowUpToLine, BellOff, CalendarDays, Clapperboard, Fan, Lightbulb, LoaderCircle, MonitorUp,
+  Pause, Play, Plus, RotateCcw, Router, ToggleRight, Wifi, WifiOff, Workflow, type LucideIcon,
+} from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { AudioDevices, Empty } from "./widgets";
+import type { Widget } from "./types";
+import { rate, rateUnitLabel } from "./network";
+import { locale, t } from "./i18n";
+
+/* ---------- Audio device switcher ---------- */
+export function AudioDevicesWidget({ widget }: { widget: Widget }) {
+  return <div className="audio-devices-widget">
+    <AudioDevices flow="Render" />
+    {widget.h >= 4 && <><h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" /></>}
+  </div>;
+}
+
+/* ---------- Home Assistant switches and scenes ---------- */
+const domainIcons: Record<string, LucideIcon> = { light: Lightbulb, switch: ToggleRight, input_boolean: ToggleRight, fan: Fan, scene: Clapperboard, script: Workflow };
+export function HomeControlsWidget({ widget }: { widget: Widget }) {
+  const { snapshot, run } = useDeck();
+  const [pending, setPending] = useState<Record<string, number>>({});
+  const selected = widget.config.haEntities ?? [];
+  const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
+  if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("In den Einstellungen unter Home Assistant verbinden.")} />;
+  if (!selected.length) return <Empty icon={Lightbulb} title={t("Noch keine Schalter")} detail={t("Im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen wählen.")} />;
+  const toggle = async (id: string) => {
+    setPending((p) => ({ ...p, [id]: Date.now() }));
+    await run("ha.toggle", { entity: id });
+    window.setTimeout(() => setPending((p) => { const next = { ...p }; delete next[id]; return next; }), 2500);
+  };
+  return <div className="home-controls">
+    {selected.map((id) => {
+      const control = controls.find((c) => c.id === id);
+      if (!control) return <div key={id} className="home-control missing"><span>{id}</span><small>{t("Nicht gefunden")}</small></div>;
+      const Icon = domainIcons[control.domain] ?? ToggleRight;
+      const action = control.domain === "scene" || control.domain === "script";
+      const on = control.state === "on";
+      return <button key={id} className={`home-control ${on ? "on" : ""} ${pending[id] ? "pending" : ""}`} aria-pressed={action ? undefined : on}
+        disabled={control.state === "unavailable"} onClick={() => void toggle(id)}>
+        <Icon size={24} />
+        <span>{control.name}</span>
+        <small>{control.state === "unavailable" ? t("Nicht erreichbar") : action ? (control.domain === "scene" ? t("Starten") : t("Ausführen")) : on ? t("An") : t("Aus")}</small>
+      </button>;
+    })}
+  </div>;
+}
+
+/* ---------- Network ---------- */
+/** Small area graph of the last values (scaled to its own maximum). */
+export function RateGraph({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const max = Math.max(...values, 1);
+  const points = values.map((v, i) => `${(i / (values.length - 1)) * 100},${40 - (v / max) * 36}`).join(" ");
+  return <svg className="net-graph" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+    <polygon points={`0,40 ${points} 100,40`} /><polyline points={points} />
+  </svg>;
+}
+/** Download and upload large with their recent history; ping (and loss, if any) below. */
+export function NetworkWidget() {
+  const { snapshot, profile } = useDeck();
+  const net = snapshot.network;
+  // Last 30 readings (one per 2-second update) for the graphs.
+  const history = useRef<{ down: number[]; up: number[] }>({ down: [], up: [] });
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (!net?.connected) return;
+    const h = history.current;
+    h.down = [...h.down, net.downBytes ?? 0].slice(-30);
+    h.up = [...h.up, net.upBytes ?? 0].slice(-30);
+    redraw((n) => n + 1);
+  }, [net?.connected, net?.downBytes, net?.upBytes]);
+  if (!net) return <Empty icon={LoaderCircle} title={t("Netzwerk wird gemessen …")} />;
+  if (!net.connected) return <Empty icon={WifiOff} title={t("Keine Verbindung")} detail={t("Kein aktiver Netzwerkadapter mit Router.")} />;
+  const ping = net.pingInternet;
+  const unit = profile.settings.rateUnit ?? "mbit";
+  const rateUnit = rateUnitLabel(unit);
+  const quality = ping == null ? "bad" : ping > 80 || (net.lossPercent ?? 0) > 5 ? "high" : "good";
+  return <div className="net-view">
+    <div className="net-rates">
+      <div className="net-rate down" aria-label={`Download ${rate(net.downBytes, unit)} ${rateUnit}`}>
+        <RateGraph values={history.current.down} />
+        <span className="net-rate-label"><ArrowDownToLine size={16} />{t("Download")}</span>
+        <strong aria-hidden="true">{rate(net.downBytes, unit)}</strong><small aria-hidden="true">{rateUnit}</small>
+      </div>
+      <div className="net-rate up" aria-label={`Upload ${rate(net.upBytes, unit)} ${rateUnit}`}>
+        <RateGraph values={history.current.up} />
+        <span className="net-rate-label"><ArrowUpToLine size={16} />{t("Upload")}</span>
+        <strong aria-hidden="true">{rate(net.upBytes, unit)}</strong><small aria-hidden="true">{rateUnit}</small>
+      </div>
+    </div>
+    <div className={`net-ping-row ${quality}`}>
+      <span className="net-dot" aria-hidden="true" />
+      {net.wireless ? <Wifi size={16} /> : <Router size={16} />}
+      <span>{t("Ping")}{" "}<strong>{ping == null ? "—" : `${Math.round(ping)} ms`}</strong></span>
+      {!!net.lossPercent && <span className="net-loss">{net.lossPercent} {" "}{t("% Verlust")}</span>}
+    </div>
+  </div>;
+}
+
+/* ---------- Timer / Pomodoro ---------- */
+type TimerState = { duration: number; end: number | null; remaining: number; dndSet: boolean };
+const timerKey = (id: string) => `emberdeck-timer-${id}`;
+function loadTimer(id: string): TimerState {
+  try { const v = JSON.parse(localStorage.getItem(timerKey(id)) ?? "null"); if (v && typeof v.duration === "number") return v; } catch { /* storage unavailable */ }
+  return { duration: 25 * 60, end: null, remaining: 25 * 60, dndSet: false };
+}
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+export function TimerWidget({ widget }: { widget: Widget }) {
+  const { update, run, profile } = useDeck();
+  const [state, setState] = useState<TimerState>(() => loadTimer(widget.id));
+  const [now, setNow] = useState(Date.now());
+  const save = (next: TimerState) => { setState(next); try { localStorage.setItem(timerKey(widget.id), JSON.stringify(next)); } catch { /* ignore */ } };
+  const running = state.end !== null;
+  const left = running ? Math.max(0, Math.ceil((state.end! - now) / 1000)) : state.remaining;
+  const finished = useRef(false);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [running]);
+  useEffect(() => {
+    if (!running || left > 0 || finished.current) return;
+    finished.current = true;
+    if (state.dndSet) update((p) => { p.settings.dnd = false; });
+    save({ ...state, end: null, remaining: state.duration, dndSet: false });
+    void run("notification.add", { id: `timer-${widget.id}-${Date.now()}`, source: "Timer", title: t("Timer abgelaufen"), message: t("{value} Minuten sind um.", { value: Math.round(state.duration / 60) }) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left, running]);
+  const start = () => {
+    finished.current = false;
+    const dnd = (widget.config.timerDnd ?? false) && !profile.settings.dnd;
+    if (dnd) update((p) => { p.settings.dnd = true; });
+    setNow(Date.now());
+    save({ ...state, end: Date.now() + left * 1000, dndSet: dnd || state.dndSet });
+  };
+  const pause = () => save({ ...state, end: null, remaining: left });
+  const reset = () => { if (state.dndSet) update((p) => { p.settings.dnd = false; }); save({ ...state, end: null, remaining: state.duration, dndSet: false }); };
+  const preset = (minutes: number) => { if (state.dndSet) update((p) => { p.settings.dnd = false; }); save({ duration: minutes * 60, end: null, remaining: minutes * 60, dndSet: false }); };
+  const progress = 1 - left / Math.max(1, state.duration);
+  return <div className="timer-widget">
+    <div className="timer-face" style={{ ["--progress" as string]: `${Math.round(progress * 360)}deg` }}>
+      <strong aria-live="off">{clock(left)}</strong>
+      <small>{running ? (state.dndSet ? t("Läuft · Nicht stören") : t("Läuft")) : left < state.duration ? t("Pausiert") : t("{value} Minuten", { value: Math.round(state.duration / 60) })}</small>
+    </div>
+    <div className="timer-actions">
+      {running ? <button className="play-button" aria-label={t("Pause")} onClick={pause}><Pause size={26} /></button>
+        : <button className="play-button" aria-label={t("Start")} onClick={start}><Play size={26} /></button>}
+      <button className="icon-button" aria-label={t("Eine Minute mehr")} onClick={() => running ? save({ ...state, end: state.end! + 60_000, duration: state.duration + 60 }) : save({ ...state, remaining: left + 60, duration: state.duration + 60 })}><Plus size={22} /></button>
+      <button className="icon-button" aria-label={t("Zurücksetzen")} onClick={reset}><RotateCcw size={22} /></button>
+      {state.dndSet && <BellOff size={18} className="timer-dnd" aria-label={t("Nicht stören aktiv")} />}
+    </div>
+    <div className="timer-presets">{[5, 15, 25, 45].map((m) => <button key={m} className={state.duration === m * 60 && !running ? "active" : ""} onClick={() => preset(m)} disabled={running}>{m} {" "}{t("min")}</button>)}</div>
+  </div>;
+}
+
+/* ---------- Calendar (Home Assistant) ---------- */
+type CalendarEvent = { calendar: string; title: string; start: string; end: string; allDay: boolean; location?: string };
+const dayLabel = (date: Date) => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diff = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.getTime()) / 86_400_000);
+  return diff === 0 ? t("Heute") : diff === 1 ? t("Morgen") : date.toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "short" });
+};
+export function CalendarWidget() {
+  const { snapshot, run } = useDeck();
+  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const connected = snapshot.haStatus === "Verbunden";
+  const calendars = (snapshot.haControls ?? []).filter((c) => c.domain === "calendar").length;
+  useEffect(() => {
+    if (!connected) return;
+    let live = true;
+    const load = () => void run<CalendarEvent[]>("ha.events", { days: 7 }).then((list) => { if (live) setEvents(Array.isArray(list) ? list : []); });
+    load();
+    const timer = setInterval(() => { load(); setNow(Date.now()); }, 300_000);
+    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    return () => { live = false; clearInterval(timer); clearInterval(tick); };
+  }, [connected, calendars, run]);
+  if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} />;
+  if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
+  if (events === null) return <Empty icon={LoaderCircle} title={t("Termine werden geladen …")} />;
+  const upcoming = events.filter((e) => Date.parse(e.end) > now);
+  if (!upcoming.length) return <Empty icon={CalendarDays} title={t("Keine Termine")} detail={t("In den nächsten 7 Tagen steht nichts an.")} />;
+  const next = upcoming.find((e) => !e.allDay);
+  const minutes = next ? Math.round((Date.parse(next.start) - now) / 60_000) : null;
+  const groups = new Map<string, CalendarEvent[]>();
+  for (const e of upcoming.slice(0, 12)) { const key = dayLabel(new Date(e.start)); groups.set(key, [...(groups.get(key) ?? []), e]); }
+  return <div className="calendar-widget">
+    {next && minutes !== null && <div className={`calendar-next ${minutes <= 15 ? "soon" : ""}`}>
+      <small>{minutes <= 0 ? t("Läuft gerade") : minutes < 60 ? t("In {minutes} Min.", { minutes }) : minutes < 1440 ? t("In {hours} Std. {minutes} Min.", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }) : dayLabel(new Date(next.start))}</small>
+      <strong>{next.title || t("Termin")}</strong>
+    </div>}
+    <div className="calendar-list">
+      {[...groups].map(([day, list]) => <section key={day}><h4>{day}</h4>
+        {list.map((e, i) => <div key={i} className="calendar-item">
+          <span className="calendar-time">{e.allDay ? t("Ganztägig") : new Date(e.start).toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}</span>
+          <span className="calendar-title"><strong>{e.title || t("Termin")}</strong><small>{[e.location, e.calendar].filter(Boolean).join(" · ")}</small></span>
+        </div>)}
+      </section>)}
+    </div>
+  </div>;
+}
+
+/* ---------- Window switcher ---------- */
+type WindowEntry = { id: string; title: string; process: string; minimized: boolean; icon?: string | null };
+export function WindowsWidget() {
+  const { run, snapshot, toast } = useDeck();
+  const [windows, setWindows] = useState<WindowEntry[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void run<WindowEntry[]>("windows.list").then((list) => { if (live) setWindows(Array.isArray(list) ? list : []); });
+    load();
+    const timer = setInterval(load, 4000);
+    return () => { live = false; clearInterval(timer); };
+  }, [run]);
+  const other = snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName && m.primary) ?? snapshot.monitors.find((m) => m.deviceName !== snapshot.dashboardDeviceName);
+  if (windows === null) return <Empty icon={LoaderCircle} title={t("Fenster werden gesucht …")} />;
+  if (!windows.length) return <Empty icon={AppWindow} title={t("Keine offenen Fenster")} />;
+  return <div className="windows-widget">
+    {windows.map((w) => <div key={w.id} className={`window-tile ${w.minimized ? "minimized" : ""}`}>
+      <button className="window-focus" onClick={() => void run("windows.focus", { id: w.id })} aria-label={t("{title} nach vorne holen", { title: w.title })}>
+        <span className="window-icon">{w.icon ? <img src={w.icon} alt="" /> : <AppWindow size={22} />}</span>
+        <span className="window-text"><strong>{w.title}</strong><small>{w.process}{w.minimized ? " · minimiert" : ""}</small></span>
+      </button>
+      {other && <button className="icon-button window-move" aria-label={other.primary ? t("{title} auf Hauptmonitor maximieren", { title: w.title }) : t("{title} auf anderem Monitor maximieren", { title: w.title })}
+        onClick={async () => { if (await run("windows.move", { id: w.id, monitorId: other.id })) toast(other.primary ? t("{process} auf Hauptmonitor verschoben.", { process: w.process }) : t("{process} auf anderen Monitor verschoben.", { process: w.process })); }}><MonitorUp size={20} /></button>}
+    </div>)}
+  </div>;
+}

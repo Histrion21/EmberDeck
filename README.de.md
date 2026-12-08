@@ -1,0 +1,200 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark-de.webp">
+    <img src="docs/assets/banner-light-de.webp" width="100%" alt="EmberDeck-Logo und Name neben einem kleinen Touchpanel mit dem EmberDeck-Dashboard: Uhr, Wetter, Musik, CPU-, GPU- und RAM-Auslastung, Lautstärke und Shortcuts">
+  </picture>
+</p>
+
+<h3 align="center">Dein zweiter Bildschirm bekommt eine Aufgabe.</h3>
+
+<p align="center">
+  EmberDeck macht aus einem kleinen Touchscreen oder einem übrigen Monitor ein Live-Dashboard für deinen Windows-PC:
+  Leistung, Musik, Audio, Spiele und Shortcuts auf einen Blick, alles nur einen Tipp entfernt.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="docs/assets/download-de.png" width="300" alt="EmberDeck für Windows herunterladen"></a>
+</p>
+
+<p align="center">
+  <a href="docs/getting-started.md">Erste Schritte</a> ·
+  <a href="docs/README.md">Dokumentation</a> ·
+  <a href="../../issues/new/choose">Problem melden</a> ·
+  <a href="README.md">English</a>
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/morty8170/EmberDeck?include_prereleases&label=release&color=ff7a59" alt="Aktuelle Version"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-3a2f40" alt="Windows 10 und 11, 64 Bit">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3a2f40" alt="MIT-Lizenz"></a>
+  <a href="../../actions/workflows/build.yml"><img src="https://github.com/morty8170/EmberDeck/actions/workflows/build.yml/badge.svg" alt="Build-Status"></a>
+</p>
+
+> [!NOTE]
+> EmberDeck ist eine **öffentliche Vorschau** (Version 0.x), kostenlos und quelloffen. Die App spricht **Deutsch und
+> Englisch**; die Sprache wählst du gleich im ersten Schritt der Einrichtung. Die ausführliche Dokumentation unter
+> `docs/` ist auf Englisch und nennt die englischen Bedienelemente; die Bilder zeigen die englische Oberfläche.
+
+## Warum EmberDeck
+
+Viele haben neben dem Monitor einen kleinen zweiten Bildschirm: ein 7- oder 10-Zoll-Touchpanel, ein Leistendisplay
+oder einen alten Monitor. EmberDeck gibt ihm eine Aufgabe. Es zeigt, was dein PC gerade tut, und legt das, wonach du
+am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine Vollbild-App verlassen zu müssen.
+
+- **Für kleine Touchpanels gestaltet.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und Layouts, geprüft
+  bei 800 × 480, 1024 × 600 und 1280 × 720. Beim Antippen des Panels soll der Mauszeiger auf dem Hauptbildschirm bleiben.
+- **Folgt dem, was du tust.** Ansichten wechseln von selbst: Gaming, wenn ein Spiel läuft, Medien bei Musik,
+  Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist. Jede Regel lässt sich ändern oder abschalten.
+- **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
+  Widgets ohne Code bauen und aus neun Themes in Hell und Dunkel wählen.
+- **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst, keine Telemetrie. Fehlende Werte werden als nicht verfügbar
+  gezeigt, nie erfunden. Smart Home, KI-Agenten und Discord sind freiwillige Erweiterungen.
+
+## Einblicke
+
+<p align="center">
+  <img src="docs/media/clip-views.webp" width="88%" alt="Wechsel zwischen den Ansichten Start, Gaming, Medien und Standby von EmberDeck auf einem Panel mit 1280 × 720">
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/view-gaming.webp" alt="Gaming-Ansicht: Artwork des laufenden Spiels mit FPS samt 1-%- und 0,1-%-Lows, CPU-, GPU- und RAM-Auslastung, Schnellschaltern und Spielebibliothek"></td>
+    <td width="50%"><img src="docs/media/view-media.webp" alt="Medien-Ansicht: großes Albumcover, Titel, Zeitleiste, Wiedergabesteuerung, buntes Live-Spektrum, Musik-Apps und Audioausgabe"></td>
+  </tr>
+  <tr>
+    <td><b>Gaming</b>: FPS mit Lows, Temperaturen, Auslastung und deine Spielebibliothek.</td>
+    <td><b>Medien</b>: der aktuelle Titel aus jedem Windows-Mediaplayer, mit Live-Spektrum.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/view-development.webp" alt="Development-Ansicht: Karten für Codex und Claude Code mit aktueller Aufgabe, Status und Nutzungslimits für 5 Stunden und Woche"></td>
+    <td><img src="docs/media/view-standby.webp" alt="Standby-Ansicht: große Uhr, Wetter, nächste Termine, kurzer Status und OLED-Schutz"></td>
+  </tr>
+  <tr>
+    <td><b>Development</b> (optional): Aufgaben, Freigaben und Limits von Codex und Claude Code.</td>
+    <td><b>Standby</b>: ruhige Uhr mit Wetter, Terminen und kurzem Status.</td>
+  </tr>
+</table>
+
+Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshots.md).
+
+## Funktionen
+
+| Bereich | Was du bekommst |
+| --- | --- |
+| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster, dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, automatisches Speichern. |
+| **24 Widget-Arten** | Uhr, Wetter, Hardware-Sensoren, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer, Spiele, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, AI Development, Nutzungslimits und ein **Widget-Baukasten** für eigene. |
+| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel-Prozessoren, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
+| **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet installierte Steam- und Epic-Games-Titel. |
+| **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern. |
+| **Individualisierung** | Zehn Dashboard-Vorlagen, neun Themes in Hell und Dunkel, Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
+| **Komfort** | Oberfläche auf Deutsch oder Englisch, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour, globale Tastenkürzel, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
+| **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur; Einstellungen und Dashboards bleiben. |
+
+### Freiwillige Integrationen
+
+Nichts davon ist nötig, um EmberDeck zu nutzen. Einrichten jederzeit unter **Einstellungen**.
+
+| Integration | Was sie bringt | Was du brauchst |
+| --- | --- | --- |
+| [Home Assistant](docs/integrations.md#home-assistant) | Lichter, Steckdosen und Szenen schalten, Termine, Haushaltsmeldungen | Adresse deines Home Assistant und ein Long-Lived Access Token |
+| [Wetter](docs/integrations.md#weather) | Aktuell, stündlich und mehrere Tage (Open-Meteo) | Einen selbst gewählten Ort |
+| [Discord](docs/integrations.md#discord) | Sprachkanal mit Sprecheranzeige, Stummschalten, Schnellbeitritt | Discord-Desktop-App und eine eigene, kostenlose Discord-Anwendung |
+| [Codex und Claude Code](docs/integrations.md#ai-coding-agents-codex-and-claude-code) | Aufgabenstatus, Freigaben am Panel, Nutzungslimits | Die offiziellen CLI-Programme, installiert und angemeldet |
+| [Besseres Spiel-Artwork](docs/integrations.md#games-and-fps) | Cover und breite Bilder von SteamGridDB | Einen kostenlosen SteamGridDB-API-Schlüssel |
+
+## Anpassen
+
+<p align="center">
+  <img src="docs/media/clip-edit.webp" width="88%" alt="Bearbeitungsmodus: Widget verschieben, Änderung rückgängig machen und Widget-Bibliothek öffnen">
+</p>
+
+**Einstellungen → Layout anpassen** öffnen, dann Widgets am Kopf ziehen, an der Ecke vergrößern und neue aus der
+Bibliothek hinzufügen. Im normalen Betrieb ist das Layout gesperrt, ein Tipp verschiebt also nie aus Versehen etwas.
+
+<p align="center">
+  <img src="docs/media/theme-ocean.webp" width="32%" alt="Übersicht im Theme Tiefsee mit Quallen und Lichtstrahlen">
+  <img src="docs/media/theme-sakura-light.webp" width="32%" alt="Übersicht im hellen Theme Kirschblüte">
+  <img src="docs/media/theme-cyber.webp" width="32%" alt="Übersicht im Theme Neon-Horizont mit Neonraster und Skyline">
+</p>
+
+## Installation
+
+**Voraussetzungen:** Windows 10 ab Version 2004 oder Windows 11, 64 Bit (x64). Das Setup prüft die Microsoft Edge
+WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; Maus und Tastatur funktionieren überall.
+
+1. `EmberDeck-Setup-<version>.exe` aus dem [aktuellen Release](../../releases/latest) herunterladen.
+2. Starten. Oben rechts wählt **Deutsch | English** die Sprache. **Für alle Benutzer** beibehalten: Windows fragt
+   einmal nach Adminrechten, danach misst ein kleiner
+   EmberDeck-Dienst die FPS und bei Intel-Prozessoren die CPU-Temperatur. Dafür lädt das Setup bei Bedarf den signierten
+   PawnIO-Treiber von der offiziellen Quelle (vorausgewählt, abwählbar unter **Optionen**). Oder unter **Optionen**
+   **Nur für mich** wählen, um ohne Adminrechte zu installieren.
+3. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm, Interessen und Dashboard-Vorlage wählen. Überspringen
+   geht, wiederholen jederzeit unter **Einstellungen → Hilfe & Info**.
+
+> [!IMPORTANT]
+> Das Setup ist noch nicht signiert. Der Browser meldet eventuell, dass die Datei selten heruntergeladen wird, und
+> Windows SmartScreen zeigt beim ersten Start *„Der Computer wurde durch Windows geschützt“*: **Weitere Informationen →
+> Trotzdem ausführen**. Optional die Datei mit `SHA256SUMS.txt` aus dem Release vergleichen. Ist unter Windows 11 die
+> *Intelligente App-Steuerung* aktiv, lassen sich unsignierte Programme gar nicht installieren. Bitte SmartScreen oder
+> den Virenschutz nicht abschalten. Details: [Windows-Sicherheitswarnungen](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
+
+Jedes Release enthält zusätzlich eine portable ZIP-Datei und ein stilles Setup für automatische Installationen.
+Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release, prüft Signatur und Prüfsumme, zählt
+60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter **Einstellungen → Hilfe & Info**
+lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit Bildern: [Erste Schritte](docs/getting-started.md).
+
+## Datenschutz und Sicherheit
+
+- Alles läuft auf deinem PC. Es gibt keinen EmberDeck-Server, kein Konto, keine Telemetrie und keine Werbung.
+- Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
+  (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, mit einer winzigen Claude-Anfrage alle
+  15 Minuten; Cover deiner Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` alle
+  5 Sekunden) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar). Die vollständige Liste:
+  [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
+- Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in
+  Exporten, Logs oder Diagnoseberichten.
+- Jede Änderung durchläuft Secret-, Datenschutz-, Abhängigkeits- und statische Code-Prüfungen; Releases enthalten
+  SHA-256-Prüfsummen, eine Signatur der Prüfsummenliste, die der Updater in der App prüft, und eine
+  Software-Stückliste (SBOM). Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md).
+
+## Stand und bekannte Grenzen
+
+EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorschau:
+
+- Die Oberfläche gibt es auf Deutsch und Englisch; weitere Sprachen sind noch nicht übersetzt.
+- Noch nicht auf einem echten Touchpanel und nicht mit OLED-Schutz über zwei Monitore ausprobiert; Touch wurde mit
+  simulierter Eingabe getestet. Die Oberfläche wird mit automatischen Tests in der echten Windows-App geprüft, auf einem PC.
+- Einige Ecken der Oberfläche sind bekannt unrund, etwa die Musik-Insel, die oben auf Start-Seiten Widgets verdeckt.
+- Hochformat-Bildschirme werden skaliert statt neu angeordnet.
+- Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
+- Releases sind nicht signiert.
+
+Vollständige Liste: [BUGS.md](BUGS.md). Fragen: [FAQ](docs/faq.md) (Englisch).
+
+## Dokumentation
+
+| Anleitung | Inhalt |
+| --- | --- |
+| [Erste Schritte](docs/getting-started.md) | Herunterladen, installieren, Einrichtung |
+| [Benutzerhandbuch](docs/user-guide.md) | Ansichten, Widgets, Bearbeiten, Themes, Einstellungen, Touch |
+| [Integrationen](docs/integrations.md) | Home Assistant, Wetter, Discord, Codex und Claude Code, Spiele |
+| [Fehlerbehebung](docs/troubleshooting.md) | Häufige Probleme und Lösungen |
+| [FAQ](docs/faq.md) | Kurze Antworten |
+| [Entwicklung](docs/development.md) | Bauen, testen, Architektur, Releases |
+
+Die Anleitungen sind auf Englisch.
+
+## Mitmachen und Hilfe
+
+Fehlerberichte und Ideen sind willkommen: [Issue öffnen](../../issues/new/choose), gern auf Deutsch, und bitte ohne
+Tokens, Adressen oder persönliche Daten. EmberDeck wird von einer Person in der Freizeit gepflegt; Antworten können
+dauern. Für Code-Beiträge: [CONTRIBUTING.md](CONTRIBUTING.md) und [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+
+## Lizenz und Dank
+
+EmberDeck steht unter der [MIT-Lizenz](LICENSE). Es baut auf .NET, WPF und WebView2, React, TypeScript, GridStack,
+Lucide-Symbolen, LibreHardwareMonitor, NAudio, TraceEvent und Inno Setup auf; Wetterdaten kommen von
+[Open-Meteo](https://open-meteo.com/) (CC BY 4.0). Alle Drittanbieter-Lizenzen: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+EmberDeck ist ein unabhängiges Projekt ohne Verbindung zu Microsoft, Valve, Epic Games, Discord, Home Assistant,
+OpenAI oder Anthropic. Produktnamen dienen nur der Beschreibung der Kompatibilität.

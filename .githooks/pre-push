@@ -1,0 +1,7 @@
+#!/bin/sh
+# EmberDeck pre-push hook (installed by scripts/security/Install-Hooks.ps1).
+# Runs the push gate: secrets in the whole history (gitleaks, TruffleHog), personal data in all tracked files and in
+# the identities of the commits being pushed, Semgrep, workflow checks, dependency advisories and the build policy:
+# scripts/security/Invoke-SecurityAudit.ps1 -Mode Push. Git passes the refs being pushed on stdin.
+# "git push --no-verify" skips the hook; the CI workflow security.yml repeats the checks.
+exec "${SYSTEMROOT:-C:/Windows}/System32/WindowsPowerShell/v1.0/powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Push -ReadPushRefs

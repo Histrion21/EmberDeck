@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/morty8170/EmberDeck/security/advisories/new
+    about: Please do not open a public issue for security problems. Report them privately here (see SECURITY.md).
+  - name: Questions and help
+    url: https://github.com/morty8170/EmberDeck/discussions
+    about: Ask how something works or share your setup. / Fragen und Austausch.
+  - name: Documentation
+    url: https://github.com/morty8170/EmberDeck/tree/main/docs
+    about: Getting started, user guide, integrations, troubleshooting and FAQ.

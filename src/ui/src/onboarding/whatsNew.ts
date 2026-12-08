@@ -1,0 +1,77 @@
+// Short release notes shown in Hilfe & Info and once after an update. Keep in step with CHANGELOG.md
+// (this is the in-app summary, written for people, not the full list). Every entry in German and English;
+// `items` returns the list in the interface language.
+import { language } from "../i18n";
+
+export interface Release { version: string; de: string[]; en: string[]; readonly items: string[] }
+const release = (version: string, de: string[], en: string[]): Release =>
+  ({ version, de, en, get items() { return language() === "en" ? this.en : this.de; } });
+
+export const releases: Release[] = [
+  release("0.17.0", [
+    "EmberDeck spricht jetzt auch Englisch: Die Sprache wählst du in der Einrichtung oder unter Einstellungen → Darstellung.",
+    "Updates kommen automatisch über GitHub: nach einem kurzen Countdown, nur mit gültiger Signatur; umschaltbar unter Hilfe & Info.",
+    "Erste öffentliche Vorschau: Anleitungen, Bilder und Downloads gibt es jetzt auf GitHub, dort kannst du auch Fehler und Ideen melden.",
+    "Die kleine Musik-Insel oben verdeckt auf den Seiten Development und Discord Stream keine Kartentitel mehr.",
+  ], [
+    "EmberDeck now speaks English: choose the language in the setup or under Settings → Appearance.",
+    "Updates arrive automatically through GitHub: after a short countdown, only with a valid signature; switchable in Help & info.",
+    "First public preview: guides, pictures and downloads are now on GitHub, where you can also report bugs and ideas.",
+    "The small music island at the top no longer covers card titles on the Development and Discord Stream pages.",
+  ]),
+  release("0.16.1", [
+    "Setup installiert auf Wunsch den Treiber für die CPU-Temperatur (PawnIO) gleich mit, geprüft von der offiziellen Quelle.",
+    "Einrichtung und Hilfe & Info sagen klar, warum die CPU-Temperatur fehlt und wie sie kommt.",
+  ], [
+    "Setup can install the CPU temperature driver (PawnIO) along the way, verified from the official source.",
+    "Setup and Help & info say clearly why the CPU temperature is missing and how to get it.",
+  ]),
+  release("0.16.0", [
+    "FPS ohne Windows-Einstellungen: Bei der Installation für alle Benutzer misst der EmberDeck-Dienst sie direkt, ohne Neuanmeldung.",
+    "Hilfe & Info und die Einrichtung zeigen, ob FPS bereit sind, und helfen beim Freischalten.",
+  ], [
+    "FPS without Windows settings: with the installation for all users, the EmberDeck service measures them directly, without signing in again.",
+    "Help & info and the setup show whether FPS are ready and help to enable them.",
+  ]),
+  release("0.15.1", [
+    "Spiele werden jetzt zuverlässig erkannt, auch mit Anti-Cheat oder über einen anderen Launcher gestartet, und bleiben erkannt, solange sie laufen.",
+    "FPS für jedes erkannte Spiel; dazu Spiele von Ubisoft, Battle.net, EA, Xbox und unbekannte Vollbildspiele.",
+  ], [
+    "Games are now detected reliably, also with anti-cheat or started from another launcher, and stay detected while they run.",
+    "FPS for every detected game; plus games from Ubisoft, Battle.net, EA, Xbox and unknown fullscreen games.",
+  ]),
+  release("0.15.0", [
+    "Sicherheit: importierte Shortcuts und Widget-Aktionen fragen vor dem Ausführen nach; Netzwerkpfade werden nicht mehr geöffnet, ohne dass du sie siehst.",
+    "Home Assistant: Token jederzeit löschen, Hinweis bei unverschlüsselten http-Adressen.",
+    "Claude-Aufgaben im Hintergrund laden keine Hooks oder Server aus fremden Projektordnern mehr.",
+    "Setup prüft seine Installationsdateien vor dem Start; „für alle Benutzer“ nur noch unter „Programme“.",
+  ], [
+    "Security: imported shortcuts and widget actions ask before they run; network paths are no longer opened without you seeing them.",
+    "Home Assistant: delete the token at any time, warning for unencrypted http addresses.",
+    "Claude tasks in the background no longer load hooks or servers from other project folders.",
+    "Setup checks its installation files before it starts; “for all users” only under “Program Files”.",
+  ]),
+  release("0.14.0", [
+    "Ersteinrichtung: Bildschirm, Interessen, Dashboard, Design und Verbindungen in wenigen Schritten, mit Live-Vorschau.",
+    "Zehn Dashboard-Vorlagen von Gaming bis Smart Home; fehlt eine Verbindung, springt ein passendes Widget ein.",
+    "Kurze Tour über die echte Oberfläche, jederzeit pausier- und wiederholbar.",
+    "Hilfe & Info: Verbindungen prüfen, Diagnosebericht speichern, Design oder Dashboard zurücksetzen (mit Sicherung).",
+    "Neuer Installer: auch ohne Adminrechte für dich allein, Ordner wählbar, startet direkt in die Einrichtung.",
+  ], [
+    "First-run setup: display, interests, dashboard, design and connections in a few steps, with a live preview.",
+    "Ten dashboard templates from gaming to smart home; if a connection is missing, a suitable widget steps in.",
+    "Short tour over the real interface, can be paused and repeated at any time.",
+    "Help & info: check connections, save a diagnostic report, reset the design or dashboard (with a backup).",
+    "New installer: also without admin rights just for you, folder of your choice, starts straight into the setup.",
+  ]),
+  release("0.13.0", [
+    "Hintergründe bewegen sich wieder flüssig, Fenster blenden weich ein.",
+    "Seiten zum Wischen mit kleinen Punkten; volle Seite legt automatisch eine neue an.",
+    "Buntes Live-Spektrum in der Medienansicht, größere Audio-Insel.",
+  ], [
+    "Backgrounds move smoothly again, windows fade in softly.",
+    "Swipeable pages with small dots; a full page automatically creates a new one.",
+    "Colourful live spectrum in the media view, larger audio island.",
+  ]),
+];
+export const releaseFor = (version: string) => releases.find((r) => r.version === version);

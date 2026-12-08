@@ -1,0 +1,9 @@
+# Copy to .security-local/private-patterns.txt (git-ignored) and replace the examples with YOUR identifiers.
+# One regular expression per line (case-insensitive). The privacy scan (scripts/security/Test-Privacy.ps1), the
+# security gate and the hooks then refuse files, binaries and commit identities that contain them.
+# Keep the real file local: it lists exactly what must not be published.
+\bexample-user\b
+example\.person@example\.com
+\bexample\.person\b
+\bEXAMPLE-PC\b
+homeassistant-example\.local

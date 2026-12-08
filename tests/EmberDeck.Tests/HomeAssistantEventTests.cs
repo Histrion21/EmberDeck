@@ -1,0 +1,63 @@
+using System.Text.Json.Nodes;
+using EmberDeck.Services;
+
+namespace EmberDeck.Tests;
+
+public sealed class HomeAssistantEventTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "EmberDeck.HA." + Guid.NewGuid().ToString("N"));
+    private NotificationCenter Center() => new(_directory);
+
+    [Fact]
+    public void EventWithSameTagReplacesAndClearRemoves()
+    {
+        var center = Center();
+        Assert.True(HomeAssistantService.ApplyEvent(center, JsonNode.Parse("""{"title":"Haushalt: 2 Aufgaben offen","message":"Bad putzen","tag":"chores_open"}""")));
+        Assert.True(HomeAssistantService.ApplyEvent(center, JsonNode.Parse("""{"title":"Haushalt: 1 Aufgabe offen","message":"Müll","tag":"chores_open","priority":"high"}""")));
+        var item = Assert.Single(center.Read());
+        Assert.Equal("Haushalt: 1 Aufgabe offen", item.Title);
+        Assert.Equal("high", item.Priority);
+        Assert.Equal("Home Assistant", item.Source);
+        Assert.True(HomeAssistantService.ApplyEvent(center, JsonNode.Parse("""{"tag":"chores_open","clear":true}""")));
+        Assert.Empty(center.Read());
+    }
+
+    [Fact]
+    public void InvalidEventsAreIgnored()
+    {
+        var center = Center();
+        Assert.False(HomeAssistantService.ApplyEvent(center, JsonNode.Parse("""{"title":"x","tag":"bad tag!"}""")));
+        Assert.False(HomeAssistantService.ApplyEvent(center, JsonNode.Parse("""{"message":"ohne Titel","tag":"ok"}""")));
+        Assert.False(HomeAssistantService.ApplyEvent(center, null));
+        Assert.Empty(center.Read());
+    }
+
+    [Fact]
+    public void ReconcileRestoresActiveStatesAndClearsFinishedOnes()
+    {
+        var center = Center();
+        var rules = HomeAssistantService.ParseRules(JsonNode.Parse("""
+            [
+              {"tag":"dryer_done","entities":["input_boolean.example_done"],"activeState":"on","title":"Gerät fertig","message":"Raus damit."},
+              {"tag":"container_full","entities":["binary_sensor.a","binary_sensor.b"],"activeState":"on","title":"Behälter voll","message":"Bitte leeren: {names}.","labels":{"binary_sensor.a":"Büro","binary_sensor.b":"Wohnzimmer"}},
+              {"tag":"vacuum_problem","entities":["sensor.err"],"inactiveState":"no_error","title":"Saugroboter","message":"Störung: {state}"}
+            ]
+            """));
+        HomeAssistantService.ApplyEvent(center, JsonNode.Parse("""{"title":"Saugroboter","message":"alt","tag":"vacuum_problem"}"""));
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string>
+        {
+            ["input_boolean.example_done"] = "on", ["binary_sensor.a"] = "on", ["binary_sensor.b"] = "on", ["sensor.err"] = "no_error",
+        });
+        var items = center.Read();
+        Assert.Equal(2, items.Length);
+        Assert.Contains(items, n => n.Title == "Gerät fertig");
+        Assert.Contains(items, n => n.Message == "Bitte leeren: Büro, Wohnzimmer.");
+        Assert.DoesNotContain(items, n => n.Title == "Saugroboter");
+        // A reconnect with unchanged states must not duplicate or re-pop existing entries.
+        var before = center.Read().Select(n => n.Id).ToArray();
+        HomeAssistantService.Reconcile(center, rules, new Dictionary<string, string> { ["input_boolean.example_done"] = "on", ["binary_sensor.a"] = "on", ["binary_sensor.b"] = "unavailable", ["sensor.err"] = "unknown" });
+        Assert.Equal(before, center.Read().Select(n => n.Id).ToArray());
+    }
+
+    public void Dispose() { try { Directory.Delete(_directory, true); } catch (IOException) { } }
+}

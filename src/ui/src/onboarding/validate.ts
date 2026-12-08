@@ -1,0 +1,23 @@
+// Shape check for settings.onboarding (used by validateProfile; no other imports, so no cycle with profile.ts).
+import { interests, setupSteps, type Onboarding } from "../types";
+
+const chapterIds = /^[a-z]{2,20}$/;
+/** Shape check used by validateProfile. */
+export function validOnboarding(value: unknown): value is Onboarding | undefined {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object") return false;
+  const o = value as Record<string, unknown>;
+  const tour = o.tour as Record<string, unknown> | undefined;
+  const resume = tour?.resume as Record<string, unknown> | undefined;
+  return (o.setup === undefined || o.setup === "done" || o.setup === "skipped")
+    && (o.step === undefined || (setupSteps as readonly unknown[]).includes(o.step))
+    && (o.path === undefined || o.path === "quick" || o.path === "custom")
+    && (o.rerun === undefined || typeof o.rerun === "boolean")
+    && (o.apply === undefined || o.apply === "replace" || o.apply === "add")
+    && (o.interests === undefined || (Array.isArray(o.interests) && o.interests.length <= interests.length && o.interests.every((i) => (interests as readonly unknown[]).includes(i))))
+    && (o.preset === undefined || (typeof o.preset === "string" && o.preset.length <= 40))
+    && (o.seenVersion === undefined || (typeof o.seenVersion === "string" && o.seenVersion.length <= 20))
+    && (tour === undefined || (typeof tour === "object" && tour !== null && Array.isArray(tour.done) && tour.done.length <= 30 && tour.done.every((c) => typeof c === "string" && chapterIds.test(c))
+      && (tour.dismissed === undefined || typeof tour.dismissed === "boolean")
+      && (resume === undefined || (typeof resume === "object" && resume !== null && typeof resume.chapter === "string" && chapterIds.test(resume.chapter) && Number.isInteger(resume.step) && (resume.step as number) >= 0 && (resume.step as number) < 20))));
+}

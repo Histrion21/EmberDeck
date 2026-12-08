@@ -1,0 +1,88 @@
+# Privacy and data flows
+
+German version: [PRIVACY.de.md](PRIVACY.de.md).
+
+This page describes what EmberDeck stores and which connections it makes. It is a technical description, not a
+legal privacy policy.
+
+## Principles
+
+- EmberDeck runs locally on Windows. There is no EmberDeck server, no account, no telemetry, no crash reports to third
+  parties and no advertising.
+- Connections leave your PC for features you set up, for programs that are already installed and signed in (Claude
+  Code, Codex, Steam covers), for the network latency check and for the update check, which you can switch off
+  (table below).
+- Credentials are never stored in your profile or in exports, and never appear in logs or diagnostic reports.
+
+## What is stored on your PC
+
+Default folder: `%LOCALAPPDATA%\EmberDeck` (portable copy: `data\` next to `EmberDeck.exe`).
+
+| File or folder | Contents | Protection |
+| --- | --- | --- |
+| `profile.json`, `backups\`, `profiles\` | Layouts, appearance, shortcuts (paths, arguments), widget settings, backups | Your Windows user profile |
+| `home-assistant.json` | Address, chosen entities, state rules | Your Windows user profile |
+| `ha-token.bin` | Home Assistant token, bound to its address | Windows DPAPI (only this account on this PC) |
+| Windows Credential Manager entries `EmberDeck/…` | Discord application and access, SteamGridDB key | Windows Credential Manager |
+| `notifications.json` | Notification history (title, text, source) | Your Windows user profile |
+| `pending-requests.json` | Open approvals from Codex or Claude Code with the **exact action** (commands, file paths), so you know what you approve; after a restart only shown as outdated | Your Windows user profile, plain text |
+| `emberdeck.log` | Error type, area and time; no prompts, commands or credentials | Your Windows user profile |
+| `updates\` | The installer, checksum list and signature of an update you started; replaced by the next update | Your Windows user profile |
+| `backgrounds\`, `artwork\`, `discord-icons\`, `media-last.json` | Copies of chosen backgrounds, game covers, Discord icons, last played track (cache) | Your Windows user profile |
+| `claude-bridge\`, `claude-hooks\` | Hook scripts and short-lived plug-in folders for Claude Code | Your Windows user profile |
+| `webview\` | Cache and storage of the embedded interface (WebView2) | Your Windows user profile |
+| `backgrounds.json`, `taskbar-previous.txt`, `claude-limits-mcp.json` | Slideshow folder path, your previous Windows taskbar setting, an empty tool list for the Claude usage check | Your Windows user profile |
+
+If the game launcher *Console* is installed (folder `%LOCALAPPDATA%\io.local.consolelauncher`), EmberDeck reads its game
+library and artwork cache (read-only) and can reuse the Discord application it stored in the Windows Credential Manager,
+as long as you have not entered your own.
+
+AI agent sessions (task title, project folder, shortened output) are only kept in memory.
+
+Only with your consent does EmberDeck write outside its folder:
+
+- `%USERPROFILE%\.claude\settings.json`: hooks and status line for the Claude Code display (set up in the AI centre).
+  A backup is made first; removing the connection removes only EmberDeck's entries.
+- Windows autostart (`HKCU\…\Run`), if you turn it on.
+- Installation for all users: the EmberDeck service (LocalSystem). It reads the CPU temperature and, while EmberDeck
+  asks for it, counts the frames per second of running programs from Windows graphics events. It passes only process
+  numbers and frame counts to signed-in users over a local connection; nothing leaves the PC.
+
+## Connections to the outside
+
+| Destination | When | What is sent |
+| --- | --- | --- |
+| `1.1.1.1` (Cloudflare, ICMP ping) and your router | Every 5 seconds while EmberDeck runs | An empty ping, to measure latency and packet loss for the network widget |
+| Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address in your local network (the app warns about it); public `http://` addresses are refused |
+| `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Weather widget with a location | The chosen place or coordinates |
+| `discord.com` (OAuth) and the Discord desktop app (local pipe) | Discord set up | Client ID and secret to get access; commands go only to Discord on your PC |
+| `cdn.discordapp.com` | Discord icons and avatars | Requests for public images |
+| `cdn.cloudflare.steamstatic.com` | Game library with Steam games | Steam app IDs, to fetch public cover images |
+| `www.steamgriddb.com` | Game library, only with your own key | Game IDs and your SteamGridDB key |
+| Anthropic, through the installed Claude Code CLI | Claude Code signed in and the dashboard open | Every 15 minutes a minimal request (".", small model, no tools) only to refresh the usage display; tasks you start yourself with your text |
+| Codex, through the installed CLI's local app server | Codex connected | The same as normal Codex use |
+| `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
+| `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | When a new version is installed: by itself in the update mode **Automatic** (default), otherwise when you tap **Update now** | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
+| `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
+| `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on Intel PCs only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
+
+## Update check
+
+EmberDeck asks GitHub for its latest stable release shortly after it starts and then about every 12 hours. The request
+goes to `api.github.com` and contains no profile data, no usage data and no identifier; GitHub sees your IP address and
+the EmberDeck version. Portable copies and copies with their own data folder only check when you tap **Check now**.
+Set **Updates** to **Off** under **Settings → Help & info → Updates** (or in the setup); then EmberDeck contacts GitHub
+only when you ask it to.
+
+In the update mode **Automatic** (default) a new version is downloaded and installed after a 60-second countdown that
+you can postpone; in **Manual** only when you tap **Update now**. EmberDeck installs it only if the checksum list
+carries a valid signature from the EmberDeck release key built into the app and the installer matches its checksum.
+
+## Export, diagnostics, deletion
+
+- **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection.
+- **Diagnostic report** (Help & info): only states and counts, no credentials, contents, paths or names.
+- **Delete the Home Assistant token:** Settings → Home Assistant → **Delete token and disconnect**.
+- **Uninstall:** asks whether to delete settings, dashboards and credentials too. If you agree, the data folder,
+  EmberDeck's Windows credentials and the Claude Code hooks are removed. Otherwise (and for silent uninstalls)
+  everything stays for a later reinstall.

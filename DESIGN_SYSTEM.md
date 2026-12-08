@@ -1,0 +1,71 @@
+# EmberDeck Design System
+
+## Grundlage
+
+Visuelle Richtung: dunkles, warmes Anthrazit, pfirsichfarbene Orange-/Amber-Akzente, abgerundete Karten, dezenter Glaseindruck, große kräftige Uhr, klare Mediensteuerung und gut lesbare Hardwarekacheln.
+
+Rückmeldungen aus der Nutzung verlangten größere Touchflächen, verständliche Navigation, sichtbare optische Glaswirkung und mehrere farblich anpassbare Hintergründe. Die ruhige Landschaft gehört deshalb jetzt zum gesamten Dashboard. Keine RGB-, Science-Fiction-, Parallax- oder Daueranimationen.
+
+Der gewünschte Liquid-Glass-Skill ([haider-nawaz/liquid-glass-skill](https://github.com/haider-nawaz/liquid-glass-skill)) ist ohne Lizenz veröffentlicht und deshalb nicht Teil dieses Repositorys. Er beschreibt SwiftUI-APIs für Apple-Systeme. Windows/WebView2 übernimmt seine Materialregeln in CSS, nicht die nativen Apple-APIs: Glas für schwebende Navigation und Kontrollen, ruhige Inhaltsflächen, wenige überlagerte Materialien, klare Kontraste und reduzierte Bewegung/Transparenz.
+
+## Themes (ab 0.9)
+
+Ember ist das Hauptdesign und bleibt ruhig wie oben beschrieben. Auf ausdrücklichen Nutzerwunsch gibt es daneben vollständige Themes (Honigbär, Kaminabend, Neon-Horizont, Katzencafé, Winterzauber, Kirschblüte, Tiefsee, Sternennacht). Sie sind Opt-in und dürfen, was Ember nicht tut: helle Oberflächen, Science-Fiction-Optik, sichtbare leichte Daueranimationen (Partikel, Maskottchen, Szenen), Kartenverzierungen. Regeln dafür:
+
+- Ein Theme gilt global: Farben kommen aus dem Build-Farbumbau (`themableColors.ts`), nicht aus einzelnen Überschreibungen. Neue Farben im Stylesheet werden automatisch mitgenommen; Glanzlichter des Glases bleiben weiß (`/* keep-color */`).
+- Verzierungen liegen hinter dem Inhalt der Karte (`.surface-decor`, `z-index: -1`) und nehmen keine Eingaben an; Partikel und Maskottchen liegen über dem Dashboard, aber unter jedem Fenster, ohne Zeigerereignisse. Maskottchen sitzen nur in den freien Ecken neben der Menüleiste.
+- Bewegung nur über `transform` und `opacity` (Compositor). Partikel pausieren beim Spielen und im Standby; „Bewegung reduzieren“ und `prefers-reduced-motion` schalten Partikel, Feedback und Animationen ab.
+- Lesbarkeit: Helle Themes dunkeln die Akzentfarbe ab, dunkle hellen sie auf (`readableAccent`). Textschatten entfallen in hellen Themes.
+- Bedienfeedback für alle Themes: Federn beim Drücken (`scale`), kurzer Sprung bei Auswahl, Schalterknopf dehnt sich, Reglerknopf wächst mit Lichthof, Tipp-Welle mit Theme-Symbolen in einer eigenen Ebene (keine Layoutänderung).
+
+## Tokens
+
+| Rolle | Standard |
+| --- | --- |
+| Hintergrund | `#100e11` |
+| Inhaltsfläche | `#242025` |
+| Haupttext | `#fff5ee` |
+| Sekundärtext | `#bcb3bd` |
+| Kartenkontur | `#51464e` |
+| Akzent | `#ffb47a` |
+| Kartenradius | `22px` |
+| Kartenabstand | `12px` |
+| Glasdeckkraft | `0.78` |
+| Glasbrechung | SVG-Displacement `7`, geometrieabhängige Randtextur |
+| Glasunschärfe | `1.25` im optischen Filter; Blur-Fallback vor Texturerzeugung |
+| Schrift | Segoe UI Variable, Segoe UI, sans-serif |
+
+`--accent`, `--font-scale`, `--card-radius` und `--glass-opacity` sind zentral konfigurierbar. Tabellen und Messwerte verwenden tabellarische Ziffern. Primäraktionen haben dunklen Text auf Amber. Status wird zusätzlich als Text angegeben.
+
+Aus den Hexwerten berechnete WCAG-Kontraste auf `#242025`: Haupttext 14,94:1, Sekundärtext 7,89:1, Akzent 9,22:1. Verlaufsflächen und die Uhr sind zusätzlich gerendert zu beurteilen; diese Zahlen beziehen sich nicht auf das JPEG.
+
+## Layout und Eingaben
+
+- Eine feste Leiste am unteren Rand enthält Ansichten, Mixer, KI-Center, Meldungen und Einstellungen. Ihre Position bleibt beim Ansichtswechsel gleich. In der Layoutbearbeitung stehen dort die Werkzeuge und Fertig.
+- Standardraster: 12 Spalten, 6 Zeilen. Zielauflösungen der visuellen Softwareprüfung: 1280 × 720, 1024 × 600, 800 × 480.
+- Das Startraster hat zwei gleich hohe Reihen. Oben belegen Uhr, kompakte Wiedergabe und persönliche Shortcuts jeweils vier Spalten. Unten teilen sich Hardware und PC-Steuerung die zwölf Spalten. Die ersten zwei Shortcuts sind direkt erreichbar, Alle öffnet die vollständige Liste.
+- Medien zeigen nur die tatsächliche Windows-Mediensitzung. Kein Spotify-Logo, Albumcover, Titel oder Favoritenstatus wird ohne echte Daten vorgetäuscht. CPU-/GPU-Temperaturen und RAM-Größen erscheinen nur bei verfügbaren Messwerten.
+- Direkt unter Lautstärke liegen OLED-Schutz, Mikro stumm und Nicht stören. Das Mikrofon ist der Windows-Standardaufnahmeendpunkt. Der OLED-Schalter verwendet den expliziten Zielmonitor oder das einzige andere angeschlossene Display. Die bestehende Hardwarehelligkeitsabfrage liegt in den Monitoreinstellungen.
+- Kein Scrollen der normalen Dashboard-Seite. Lange Einstellungen, Sensorlisten und Agent-Verläufe scrollen innerhalb eines Dialogs. Das Bearbeitungsraster darf bei geringer Höhe scrollen, damit Griffe bedienbar bleiben. Die Seitenwahl ist bei nur einer Seite ausgeblendet; mehrere Seiten erhalten beschriftete Schaltflächen.
+- Container Queries reduzieren Details bei kleinen Widgets. Sie entfernen keine zentrale Sicherheitsaktion.
+- Hauptaktionen und Schrittasten erhalten mindestens 56 CSS-px, Ansichten- und Menükacheln mindestens 76 CSS-px Höhe. Regler besitzen 30-px-Griffe, eine 10-px-Spur und große Minus-/Plus-Aktionen in 1-%-Schritten. Zusätzliche Medien- und Mixeraktionen liegen in großen Dialogen. CSS-Maße sind keine Bestätigung der physischen Größe am noch nicht angeschlossenen Display.
+- Im Bedienmodus kein Widget-Drag. **Einstellungen → Layout anpassen** aktiviert den sichtbaren Bearbeitungsmodus. Dort folgt Touch-Drag der kurzen GridStack-Halteverzögerung. Keine versteckte Langdruckaktion zum Eintritt in die Bearbeitung.
+- Tastaturfokus bleibt sichtbar. Dialoge begrenzen die Tab-Reihenfolge und unterstützen Escape. Beschriftungen müssen auch dann vorhanden sein, wenn sichtbarer Text bei kleinen Fenstern entfällt.
+
+## Hintergründe und Material
+
+`Backgrounds.tsx` bietet acht unterschiedliche statische SVG-Motive: Dämmerung (`dusk`), Berge (`peaks`), Dünen (`dunes`), Nebel (`mist`), Seide (`silk`), Lichtbögen (`arcs`), Geometrie (`facets`) und Graphit (`graphite`). Die Galerie zeigt große Vorschauen; die Farbstimmung folgt dem gewählten Akzent. Acht Akzentvorgaben sind direkt auswählbar.
+
+Profilfelder: `background` (Standard `dusk`), `backgroundBrightness` (`.9`, Bereich `.35..1.4`), `backgroundTint` (`.72`, Bereich `0..1`), `backgroundDim` (`.25`, Bereich `0...75`). Alte v1-Profile erhalten diese Felder bei der Validierung, ohne persönliche Layouts zu ersetzen. Die separate Landschaft innerhalb der Uhr entfällt.
+
+`GlassSurface.tsx` und `glass.ts` erzeugen eine zur abgerundeten Oberfläche passende Normalentextur. `feDisplacementMap` bricht den tatsächlichen Hintergrund vor allem am Rand; die Mitte bleibt ruhig. Feine Konturen, gerichtete Lichtreflexe, Schatten und Druckfeedback ergänzen das Material. Jede Widgetfläche erhält dasselbe Material. Messwertspalten teilen sich einen getönten Untergrund. Die Navigation und die Dialoge nutzen dasselbe Licht und dieselbe Randform. Die Brechung klingt an beiden Seiten des zehn Pixel breiten Randes aus. Bei geöffnetem Dialog werden die darunterliegenden Glasfilter deaktiviert, damit sich die Materialien nicht gegenseitig abtasten.
+
+Die Textur wird nur bei Größenänderungen erzeugt und auf maximal 512 Pixel an der längsten Seite begrenzt. Es gibt keine kontinuierliche Refraktionsanimation. Dies ist eine optische Windows/WebView2-Umsetzung der Materialregeln, keine native SwiftUI-Liquid-Glass-API.
+
+## Barrierefreiheit und Performance
+
+`prefers-reduced-motion`, reduzierte Transparenz und Windows Forced Colors werden berücksichtigt. Einstellungen bieten zusätzliche Optionen für reduzierte Bewegung und Transparenz. Keine permanente Morphing-, Refraktions- oder Parallaxanimation. SVG-Icons stammen aus Lucide; Datenkarten erhalten keine Blur-Ebene.
+
+Die Umsetzung ist die Basis für die weitere Feinarbeit, keine pixelgenaue Kopie. Renderprüfungen liegen bei allen drei Zielauflösungen vor. Die acht Motive wurden mit Amber und zusätzlich Seide mit Blau gerendert; nicht jede Farb-/Helligkeitskombination wurde einzeln abgenommen. Vor der endgültigen Freigabe Schriftlesbarkeit auf dem 7-Zoll-Panel, DPI-Skalierung und physische Touch-Trefferflächen prüfen.
+
+Quellen: der Liquid-Glass-Skill (siehe oben) und [Applying Liquid Glass to custom views](https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views). Die aktuellen Apple-Unterlagen wurden während der Umsetzung abgerufen.

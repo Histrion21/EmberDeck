@@ -1,0 +1,239 @@
+# User guide
+
+How EmberDeck works once it is set up. New here? Start with [Getting started](getting-started.md).
+Interface labels are quoted as they appear in the English interface; the German interface uses the German labels
+quoted in the [German README](../README.de.md).
+
+- [Language](#language)
+- [Views](#views)
+- [Pages and widgets](#pages-and-widgets)
+- [Editing the layout](#editing-the-layout)
+- [The widget builder](#the-widget-builder)
+- [Themes and backgrounds](#themes-and-backgrounds)
+- [Automatic views](#automatic-views)
+- [Shortcuts, PC actions and hotkeys](#shortcuts-pc-actions-and-hotkeys)
+- [Audio, media and notifications](#audio-media-and-notifications)
+- [Screens, touch and OLED protection](#screens-touch-and-oled-protection)
+- [Profiles, backups and resetting](#profiles-backups-and-resetting)
+- [Updates](#updates)
+- [Settings overview](#settings-overview)
+
+## Language
+
+EmberDeck's interface is available in **English** and **German**. The setup asks first (preselected from the
+installer or your Windows language). To change it later, open **Settings → Appearance → Sprache · Language**; the
+interface switches at once and the settings stay open. Dates and numbers follow the chosen language. Names you gave
+things yourself (pages, shortcuts, widgets) stay as you wrote them.
+
+## Views
+
+**Views** in the menu bar switches between six views:
+
+| View | What it shows |
+| --- | --- |
+| **Home** | Your own pages with widgets. Up to 12 pages; swipe left or right to change. |
+| **Gaming** | The running (or last played) game with its artwork, FPS with 1 % and 0.1 % lows, frame time, CPU, GPU and RAM, quick toggles and your library to start another game. |
+| **Media** | A large player for whatever plays in Windows, with a live spectrum, your music apps and the audio output. When nothing plays, it offers to continue the last track. |
+| **Development** | Codex and Claude Code side by side: current task, approvals waiting for you and usage limits. Only useful if you use these tools. |
+| **Discord Stream** | The voice channel you are in, who is speaking, call time, quick join and mute buttons. Needs the [Discord integration](integrations.md#discord). |
+| **Standby** | A large clock with weather, appointments and a short status, and OLED protection. Shown after a while without activity. |
+
+The fixed views can be tuned in **Settings → Fixed pages**, for example which six values the Gaming view shows or
+whether Standby shows seconds.
+
+<p align="center"><img src="media/view-discord.webp" width="70%" alt="Discord Stream view with four people in a voice channel, the person speaking highlighted, call time and mute controls"></p>
+
+## Pages and widgets
+
+The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels). Every widget is
+its own instance with its own settings, so you can have two hardware widgets showing different sensors.
+
+| Widget | Notes |
+| --- | --- |
+| **Clock & date** | 12 or 24 hours, optional seconds |
+| **Weather** | Needs a location ([weather](integrations.md#weather)) |
+| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold |
+| **Network** | Download, upload, ping and packet loss |
+| **Media** | Any Windows media session |
+| **Audio mixer** | Per-app volume, output, microphones |
+| **Audio device** | Switch the default output with one tap |
+| **Volume**, **Mute mic**, **Do not disturb** | Single tiles |
+| **PC controls** | Volume, OLED protection, mic and do not disturb as tiles |
+| **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down |
+| **Shortcuts** | Programs, folders, websites, key combinations, scripts |
+| **Windows** | Bring open programs to the front or move them to a screen |
+| **Timer** | Pomodoro and countdown, optionally with do not disturb |
+| **Games** | Installed games, the running game |
+| **OLED protection** | Blacks out another monitor |
+| **Notifications** | Recent notifications |
+| **Calendar**, **Home switches** | Need [Home Assistant](integrations.md#home-assistant) |
+| **Discord** | Needs the [Discord integration](integrations.md#discord) |
+| **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) |
+| **Custom widget** | See [the widget builder](#the-widget-builder) |
+
+If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values.
+
+## Editing the layout
+
+<p align="center"><img src="media/edit-mode.webp" width="80%" alt="Edit mode: every widget shows a title bar with a drag handle and settings, resize corners, and the bar at the bottom offers undo, redo, Widget, Page and Done"></p>
+
+1. Open **Settings** and tap **Customise layout**. EmberDeck switches to the Home view.
+2. **Move** a widget by dragging its title bar. **Resize** it from the corner at the bottom right. On touch, simply
+   drag; there is no need to hold first.
+3. **Widget** opens the library. If the new widget does not fit, EmberDeck puts it on a new page.
+4. **Page** adds a page. An empty page offers to delete it again.
+5. The settings icon on each widget offers its options: sensors, display style, duplicate, move to another page and
+   **Remove**.
+6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
+7. **Done** locks the layout again. Everything is saved automatically.
+
+Outside edit mode, widgets cannot be moved, so tapping a busy panel never rearranges it.
+
+<p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library with all widget types, each with a short description"></p>
+
+## The widget builder
+
+**Custom widget** lets you build a widget without code:
+
+- **Blocks:** text, value, ring, bar, history graph, image, button and switch.
+- **Data:** sensors, media, Home Assistant, network, time, Discord, audio, the running game, EmberDeck itself and
+  simple formulas.
+- **Rules:** change a colour or hide a block above or below a threshold.
+- **Actions:** on tap or long press, for example run a shortcut or toggle a Home Assistant entity.
+
+Save a widget as a template, and export or import it as `*.emberdeck-widget.json`. Actions from an imported widget
+ask before they run for the first time.
+
+## Themes and backgrounds
+
+**Settings → Themes** offers nine themes, each with a light and a dark variant: Ember (the default), Honey bear,
+Fireside evening, Neon horizon, Cat café, Winter magic, Cherry blossom, Deep sea and Starry night. A theme changes the
+whole interface: colours, the drawn background with gentle animation, particles, card decoration and touch feedback.
+
+<p align="center">
+  <img src="media/theme-winter.webp" width="32%" alt="Overview in the Winter magic theme with a snowy forest">
+  <img src="media/theme-bear-light.webp" width="32%" alt="Overview in the light Honey bear theme">
+  <img src="media/settings-themes.webp" width="32%" alt="Theme settings with a card for every theme and buttons for light and dark">
+</p>
+
+Each theme can be adjusted: accent colour, background picture, kind and amount of particles, animation strength,
+touch feedback, mascot and card decoration. Save the result as your own theme, export or import it as
+`*.emberdeck-theme.json`, and give each view its own theme (for example a darker one for Standby).
+
+**Settings → Backgrounds** uses one of the drawn scenes or your own picture or GIF, a video, a slideshow from a folder
+or a Wallpaper Engine item (video and web wallpapers play live, scene wallpapers show their preview). Brightness, tint,
+dimming and blur are adjustable. **Appearance** sets the language, display size, text size, spacing, corner radius,
+card style (glass, solid, no fill or outline only), fonts and reduced motion or transparency.
+
+## Automatic views
+
+EmberDeck can switch views by itself (**Settings → Automatic modes**):
+
+| View | Switches on when |
+| --- | --- |
+| Gaming | A game runs (Steam, Epic Games, Ubisoft Connect, games from the Windows games list, typical game folders, unknown full-screen games) or a program you added |
+| Development | A Codex or Claude Code task is active, or a code editor is in the foreground |
+| Discord Stream | You join a voice channel or Discord is in the foreground |
+| Media | Music or video plays |
+| Standby | Nothing happens for a while (10 minutes by default) |
+
+You can turn each rule on or off, change their order and pick the view to return to. Choosing a view yourself pauses
+the automatic switching until your activity changes; it can be turned back on in the settings.
+
+## Shortcuts, PC actions and hotkeys
+
+**Settings → Shortcuts** manages buttons for programs, folders, websites, key combinations, scripts and multi-step
+actions, optionally in groups. For safety:
+
+- Programs and scripts need a full path on a local drive; network and device paths are refused.
+- Scripts, programs with arguments and a changed start folder ask for confirmation.
+- Shortcuts from an imported profile ask before they run the first time.
+
+**PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Everything
+that ends your session asks first.
+
+**Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to
+mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views or show and
+hide EmberDeck. Combinations already used by Windows or other programs are flagged. Hotkeys can be turned off
+completely.
+
+## Audio, media and notifications
+
+- **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices and
+  microphones.
+- **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
+  repeat and seeking appear when the player supports them. While music plays, a small *audio island* at the top of
+  the Home and Gaming views gives quick access to the player.
+- **Notifications:** EmberDeck collects notifications from hardware warnings, Home Assistant and AI tasks. Delete them
+  one by one or all at once. **Do not disturb** pauses pop-ups. Sources, pop-up time and sound are set in
+  **Settings → Notifications**.
+
+## Screens, touch and OLED protection
+
+**Settings → Windows & monitor** chooses the screen, full screen, autostart, the hardware brightness of the panel
+(DDC/CI, also per view) and whether the Windows taskbar is hidden on the panel.
+
+- **Touch:** targets are at least 56 pixels. Swipe down from the top edge for notifications and up from the menu bar
+  for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the panel leaves your
+  mouse pointer where it was.
+- **Touch on the wrong screen:** Windows sometimes maps a touch panel to the main monitor. Use
+  **Help & info → Assign touch to the screen**.
+- **Autostart** starts EmberDeck when you sign in, but only if the chosen panel is connected. If the panel is unplugged
+  while EmberDeck runs, it minimises and comes back when the panel returns.
+- **OLED protection** blacks out *another* monitor, for example your main OLED screen while you listen to music.
+  Double-tap (or double-click) the black screen or press the emergency hotkey
+  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> to end it. If EmberDeck stops responding, the black
+  screen disappears by itself after five seconds. EmberDeck never blacks out the only active screen.
+
+## Profiles, backups and resetting
+
+- **Settings → Pages & profiles**: keep several complete setups side by side (for example one per person), switch,
+  rename and delete them. Export and import a profile as a file; exports never contain tokens or passwords.
+- EmberDeck keeps a **daily backup** for 14 days, which you can restore from the same place.
+- **Help & info** can reset the design, the home dashboard or everything. The current state is saved as a profile
+  first, so a reset can be undone.
+- If a profile file cannot be read (for example after a disk problem), EmberDeck does not overwrite it. It offers the
+  latest backups or a fresh start instead.
+
+## Updates
+
+**Settings → Help & info → Updates** shows the installed version and whether a newer one is out.
+
+- **Updates**: **Automatic** (default), **Manual** or **Off**; also offered in the installer (**Install updates
+  automatically**) and at the end of the setup. **Automatic** and **Manual** ask GitHub about every 12 hours for the latest
+  stable release; with **Off** EmberDeck contacts GitHub only when you tap **Check now**.
+- **Automatic**: when an update is out, a card on the dashboard counts down 60 seconds and then installs it. **Update
+  now** starts at once, **Later** waits 6 hours. It never starts during a game, during the setup, the tour or while you
+  edit the layout. If an installation fails, EmberDeck falls back to the notice until the next check.
+- **Update now** downloads the release's silent installer, its checksum list and the signature of that list. EmberDeck
+  installs only when the signature matches the release key built into EmberDeck and the installer matches its
+  checksum; otherwise nothing runs and it says why. The installer then closes EmberDeck, updates it in place and starts
+  it again. An installation for all users asks Windows for permission.
+- **View on GitHub** opens the release page with the full notes.
+- **Manual**: when an update is available, a small card on the dashboard offers **Update now**, **Details** and
+  **Later**. **Later** hides it until the next version.
+- Portable copies and copies with their own data folder do not update themselves; they show the notice and the link.
+
+What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
+
+## Settings overview
+
+| Tab | Contents |
+| --- | --- |
+| Themes | Theme, light/dark, accent, particles, own themes, theme per view |
+| Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
+| Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
+| Menu bar | Which 2 to 7 buttons the bottom bar shows |
+| Windows & monitor | Screen, full screen, brightness, taskbar, autostart |
+| Pages & profiles | Pages, profiles, backups, export and import |
+| Fixed pages | What the Gaming, Media, Discord and Standby views show |
+| Shortcuts | Programs, folders, websites, scripts |
+| Hotkeys | Global key combinations |
+| Weather | Location and unit |
+| Automatic modes | When which view appears |
+| Integrations | SteamGridDB key, Discord application |
+| Home Assistant | Address, token, entities, test |
+| Notifications | Sources, pop-ups, sound, do not disturb |
+| Help & info | Tour, setup, what's new, updates, connection check, diagnostic report, reset, data folder, licences |
+
+<p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

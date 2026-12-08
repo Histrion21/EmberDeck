@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "url": "http://homeassistant.local:8123",
+  "entities": [
+    "binary_sensor.beispiel_fertig"
+  ],
+  "stateNotifications": [
+    {
+      "tag": "geraet-fertig",
+      "entities": ["input_boolean.example_done"],
+      "activeState": "on",
+      "inactiveState": "off",
+      "title": "Gerät fertig",
+      "message": "Das Programm ist durchgelaufen.",
+      "priority": "normal",
+      "labels": {}
+    }
+  ]
+}

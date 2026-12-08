@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj" />
+    <Project Path="src/EmberDeck/EmberDeck.csproj" />
+    <Project Path="src/EmberDeck.Setup/EmberDeck.Setup.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EmberDeck.Tests/EmberDeck.Tests.csproj" />
+  </Folder>
+</Solution>

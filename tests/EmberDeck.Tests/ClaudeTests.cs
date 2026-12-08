@@ -1,0 +1,246 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json.Nodes;
+using EmberDeck.Agents;
+using EmberDeck.Services;
+
+namespace EmberDeck.Tests;
+
+public sealed class ClaudeTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "EmberDeck.ClaudeTests." + Guid.NewGuid().ToString("N"));
+    private NotificationCenter Notifications => new(_directory);
+    private JsonNode Payload(string kind = "SessionStart", string id = "test-session") => JsonOptions.Node(new { session_id = id, cwd = _directory, hook_event_name = kind });
+    public ClaudeTests() => Directory.CreateDirectory(_directory);
+
+    [Fact]
+    public void StatuslineMapsIndependentLimitsWithoutConfusingContextOrCost()
+    {
+        var telemetry = new ClaudeTelemetry(Notifications);
+        var input = Payload();
+        input["model"] = JsonNode.Parse("""{"id":"claude-opus-5-5"}""");
+        input["context_window"] = JsonNode.Parse("""{"used_percentage":12.5,"context_window_size":200000,"total_input_tokens":999999}""");
+        input["cost"] = JsonNode.Parse("""{"total_cost_usd":42}""");
+        var reset = DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds();
+        input["rate_limits"] = JsonOptions.Node(new { five_hour = new { used_percentage = 29.5, resets_at = reset } });
+        var session = telemetry.Apply(input, true, true);
+        Assert.False(session["owned"]!.GetValue<bool>());
+        Assert.Equal("idle", session["status"]!.GetValue<string>());
+        Assert.Equal("claude-opus-5-5", session["model"]!.GetValue<string>());
+        Assert.Equal(12.5, session["context"]!["usedPercent"]!.GetValue<double>());
+        Assert.Null(session["tokenUsage"]);
+        var limits = telemetry.CurrentLimits()!["rateLimits"]!;
+        Assert.Equal(29.5, limits["primary"]!["usedPercent"]!.GetValue<double>());
+        Assert.Equal(300, limits["primary"]!["windowDurationMins"]!.GetValue<int>());
+        Assert.Equal(reset, limits["primary"]!["resetsAt"]!.GetValue<long>());
+        Assert.Null(limits["secondary"]);
+        Assert.NotNull(telemetry.LimitsAt);
+    }
+    [Fact]
+    public void MissingMalformedAndExpiredLimitsNeverBecomeZeroOrInventedWindows()
+    {
+        var telemetry = new ClaudeTelemetry(Notifications);
+        var input = Payload();
+        input["rate_limits"] = JsonNode.Parse("""{"five_hour":{"used_percentage":100,"resets_at":1},"seven_day":{"used_percentage":"29","resets_at":9999999999}}""");
+        telemetry.Apply(input, true, true);
+        Assert.Null(telemetry.CurrentLimits()!["rateLimits"]!["primary"]);
+        Assert.Null(telemetry.CurrentLimits()!["rateLimits"]!["secondary"]);
+        input["rate_limits"] = JsonOptions.Node(new { seven_day = new { used_percentage = 100, resets_at = DateTimeOffset.UtcNow.AddDays(1).ToUnixTimeSeconds() } });
+        telemetry.Apply(input, true, true);
+        Assert.Equal(10080, telemetry.CurrentLimits()!["rateLimits"]!["secondary"]!["windowDurationMins"]!.GetValue<int>());
+        input.AsObject().Remove("rate_limits");
+        telemetry.Apply(input, true, true);
+        Assert.Null(telemetry.CurrentLimits()!["rateLimits"]!["secondary"]);
+    }
+    [Fact]
+    public void HooksTrackLifecycleAndDeduplicateNotificationsPerTurn()
+    {
+        var notifications = Notifications;
+        var telemetry = new ClaudeTelemetry(notifications);
+        telemetry.Apply(Payload(), false, true);
+        telemetry.Apply(Payload("UserPromptSubmit"), false, true);
+        Assert.Equal("running", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+        telemetry.Apply(Payload("PermissionRequest"), false, true);
+        var notification = Payload("Notification"); notification["notification_type"] = "permission_prompt"; notification["message"] = "Approve?";
+        telemetry.Apply(notification, false, true);
+        Assert.Single(notifications.Read());
+        Assert.Equal("waiting", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+        var stop = Payload("Stop"); stop["last_assistant_message"] = "Done";
+        telemetry.Apply(stop, false, true); telemetry.Apply(stop, false, true);
+        notification["notification_type"] = "idle_prompt"; telemetry.Apply(notification, false, true);
+        Assert.Equal(2, notifications.Read().Length);
+        Assert.Equal("Done", telemetry.Sessions["test-session"]["output"]!.GetValue<string>());
+        telemetry.Apply(Payload("UserPromptSubmit"), false, true); telemetry.Apply(stop, false, true);
+        Assert.Equal(3, notifications.Read().Length);
+        telemetry.Apply(Payload("SessionEnd"), false, true);
+        Assert.Equal("ended", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+    }
+    [Fact]
+    public void StatuslineDoesNotChangeTaskStateAndAccountWarningsDeduplicateAcrossSessions()
+    {
+        var notifications = Notifications;
+        var telemetry = new ClaudeTelemetry(notifications);
+        telemetry.Apply(Payload("UserPromptSubmit"), false, true);
+        var input = Payload();
+        input["rate_limits"] = JsonOptions.Node(new { five_hour = new { used_percentage = 100, resets_at = DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds() } });
+        telemetry.Apply(input, true, true);
+        input["session_id"] = "other-session"; telemetry.Apply(input, true, true);
+        Assert.Equal("running", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+        Assert.Single(notifications.Read());
+        Assert.Equal("high", notifications.Read()[0].Priority);
+    }
+    [Fact]
+    public void TelemetryCannotChangeProjectOrTakeOwnershipOfExternalSession()
+    {
+        var telemetry = new ClaudeTelemetry(Notifications);
+        telemetry.Apply(Payload(), false, true);
+        Assert.Throws<InvalidOperationException>(() => telemetry.Apply(Payload("PermissionRequest"), false, false));
+        var wrongProject = Payload("Stop"); wrongProject["cwd"] = Path.GetTempPath();
+        Assert.Throws<InvalidOperationException>(() => telemetry.Apply(wrongProject, false, true));
+        Assert.Throws<InvalidOperationException>(() => telemetry.Apply(Payload("Stop", "unknown"), false, false));
+        Assert.Equal("idle", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+    }
+    [Fact]
+    public void ManagedSessionIgnoresDuplicateObserverHooksAndRecordsFailures()
+    {
+        var telemetry = new ClaudeTelemetry(Notifications);
+        telemetry.Sessions["test-session"] = JsonOptions.Node(new { id = "test-session", cwd = _directory, owned = true, status = "starting" });
+        telemetry.Apply(Payload("UserPromptSubmit"), false, false);
+        telemetry.Apply(Payload("UserPromptSubmit"), false, true);
+        Assert.Equal(1, telemetry.Sessions["test-session"]["turnNumber"]!.GetValue<int>());
+        var failure = Payload("StopFailure"); failure["error_details"] = "Provider unavailable";
+        telemetry.Apply(failure, false, false);
+        Assert.Equal("error", telemetry.Sessions["test-session"]["status"]!.GetValue<string>());
+        Assert.Equal("Provider unavailable", telemetry.Sessions["test-session"]["error"]!.GetValue<string>());
+    }
+    [Fact]
+    public async Task SetupPreservesExistingSettingsAndStatuslineAndRemovesOnlyOwnHooks()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        const string original = """{"env":{"EXAMPLE":"preserve"},"permissions":{"defaultMode":"plan"},"disableAllHooks":true,"statusLine":{"type":"command","command":"echo existing","padding":2},"hooks":{"Stop":[{"matcher":"","hooks":[{"type":"command","command":"echo existing hook"}]}]}}""";
+        File.WriteAllText(path, original);
+        var result = JsonNode.Parse(await Configure(path))!;
+        Assert.True(result["preservedStatusLine"]!.GetValue<bool>());
+        Assert.Equal(original, File.ReadAllText(result["backupPath"]!.GetValue<string>()));
+        var configured = JsonNode.Parse(File.ReadAllText(path))!;
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(original)!["statusLine"], configured["statusLine"]));
+        Assert.True(configured["disableAllHooks"]!.GetValue<bool>());
+        Assert.Equal(2, configured["hooks"]!["Stop"]!.AsArray().Count);
+        var first = File.ReadAllText(path);
+        await Configure(path); Assert.Equal(first, File.ReadAllText(path));
+        await Configure(path, true);
+        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(original), JsonNode.Parse(File.ReadAllText(path))));
+    }
+    [Fact]
+    public async Task SetupAddsOptionalStatuslineAndPreservesSubsequentUserChangesOnRemoval()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        var result = JsonNode.Parse(await Configure(path))!;
+        Assert.True(result["statusLineInstalled"]!.GetValue<bool>());
+        var configured = JsonNode.Parse(File.ReadAllText(path))!;
+        configured["statusLine"]!["command"] = "echo changed by user";
+        File.WriteAllText(path, configured.ToJsonString());
+        await Configure(path, true);
+        var remaining = JsonNode.Parse(File.ReadAllText(path))!;
+        Assert.Null(remaining["hooks"]);
+        Assert.Equal("echo changed by user", remaining["statusLine"]!["command"]!.GetValue<string>());
+    }
+    [Fact]
+    public async Task SetupWritesPowerShellByFullPathAndMatchesTheHostsCommand()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        await Configure(path);
+        var configured = JsonNode.Parse(File.ReadAllText(path))!;
+        var command = configured["hooks"]!["SessionStart"]![0]!["hooks"]![0]!["command"]!.GetValue<string>();
+        var bridge = Path.Combine(Path.GetFullPath(Path.Combine(_directory, "bridge")), "Claude-Observe.ps1");
+        Assert.StartsWith("\"" + AppPaths.PowerShell + "\" ", command);
+        Assert.True(Path.IsPathFullyQualified(AppPaths.PowerShell) && File.Exists(AppPaths.PowerShell));
+        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "Hook"), command);
+        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "StatusLine"), configured["statusLine"]!["command"]!.GetValue<string>());
+    }
+    [Fact]
+    public async Task UninstallerCanDisableWithoutKnowingThePipeName()
+    {
+        // The uninstaller calls Configure-Claude.ps1 -Disable without -PipeName; the script derives the host's name.
+        var path = Path.Combine(_directory, "settings.json");
+        var bridgeDirectory = Path.Combine(_directory, "bridge");
+        await RunScript("Configure-Claude.ps1", ["-BridgeDirectory", bridgeDirectory, "-SettingsPath", path]);
+        var bridge = Path.Combine(Path.GetFullPath(bridgeDirectory), "Claude-Observe.ps1");
+        var configured = JsonNode.Parse(File.ReadAllText(path))!;
+        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, ClaudeAdapter.ObservationPipe, "Hook"), configured["hooks"]!["SessionStart"]![0]!["hooks"]![0]!["command"]!.GetValue<string>());
+        await RunScript("Configure-Claude.ps1", ["-BridgeDirectory", bridgeDirectory, "-SettingsPath", path, "-Disable"]);
+        Assert.DoesNotContain("EncodedCommand", File.ReadAllText(path));
+    }
+    [Fact]
+    public async Task SetupReplacesTheBarePowerShellCommandsOfOlderVersions()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        var bridge = Path.Combine(Path.GetFullPath(Path.Combine(_directory, "bridge")), "Claude-Observe.ps1");
+        var legacyHook = ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "Hook", legacy: true);
+        Assert.StartsWith("powershell.exe ", legacyHook);
+        var old = new JsonObject
+        {
+            ["statusLine"] = new JsonObject { ["type"] = "command", ["command"] = ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "StatusLine", legacy: true) },
+            ["hooks"] = new JsonObject { ["Stop"] = new JsonArray(new JsonObject { ["hooks"] = new JsonArray(new JsonObject { ["type"] = "command", ["command"] = legacyHook }, new JsonObject { ["type"] = "command", ["command"] = "echo keep" }) }) },
+        };
+        File.WriteAllText(path, old.ToJsonString());
+        await Configure(path);
+        var text = File.ReadAllText(path);
+        Assert.DoesNotContain(legacyHook, text);
+        var configured = JsonNode.Parse(text)!;
+        Assert.Equal(ClaudeAdapter.ObserverCommand(bridge, "test-pipe", "StatusLine"), configured["statusLine"]!["command"]!.GetValue<string>());
+        Assert.Contains("echo keep", text);
+        await Configure(path, true);
+        var removed = JsonNode.Parse(File.ReadAllText(path))!;
+        Assert.Null(removed["statusLine"]);
+        Assert.DoesNotContain("powershell", File.ReadAllText(path), StringComparison.OrdinalIgnoreCase);
+    }
+    [Fact]
+    public async Task HookScriptAcceptsAnswersOnlyThroughAPipeOfThisAccountAndDeniesWithoutOne()
+    {
+        var name = "EmberDeck.Tests.Hook." + Guid.NewGuid().ToString("N");
+        using var server = new System.IO.Pipes.NamedPipeServerStream(name, System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+        var serve = Task.Run(async () =>
+        {
+            await server.WaitForConnectionAsync();
+            using var reader = new StreamReader(server, new UTF8Encoding(false), false, 8192, true);
+            var line = await reader.ReadLineAsync();
+            await using var writer = new StreamWriter(server, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
+            await writer.WriteLineAsync(line!.Contains("PermissionRequest") ? "{\"answer\":\"from-emberdeck\"}" : "{}");
+        });
+        // The pipe belongs to this account, so the owner check passes and EmberDeck's answer is returned.
+        Assert.Equal("{\"answer\":\"from-emberdeck\"}", (await RunScript("Claude-Hook.ps1", ["-PipeName", name], Payload("PermissionRequest").ToJsonString())).Trim());
+        await serve;
+        // Without EmberDeck there is never an approval.
+        Assert.Contains("\"behavior\":\"deny\"", await RunScript("Claude-Hook.ps1", ["-PipeName", "missing-" + name], Payload("PermissionRequest").ToJsonString()));
+    }
+    [Fact]
+    public async Task ObserverDeliversActualScriptPayloadOverPipeAndNeverOutputsApproval()
+    {
+        var pipe = "EmberDeck.Tests." + Guid.NewGuid().ToString("N");
+        var notifications = Notifications;
+        using var adapter = new ClaudeAdapter(new RequestBroker(_directory), notifications, pipe);
+        var payload = Payload("PermissionRequest");
+        Assert.Equal("", await RunScript("Claude-Observe.ps1", ["-PipeName", pipe], payload.ToJsonString()));
+        for (var attempt = 0; attempt < 50 && adapter.Snapshot()["sessions"]!.AsArray().Count == 0; attempt++) await Task.Delay(20);
+        var session = Assert.Single(adapter.Snapshot()["sessions"]!.AsArray());
+        Assert.Equal("waiting", session!["status"]!.GetValue<string>());
+        Assert.False(session["owned"]!.GetValue<bool>());
+        Assert.Single(notifications.Read());
+        Assert.Equal("", await RunScript("Claude-Observe.ps1", ["-PipeName", "missing-" + pipe], payload.ToJsonString()));
+    }
+    private Task<string> Configure(string path, bool disable = false) => RunScript("Configure-Claude.ps1", ["-BridgeDirectory", Path.Combine(_directory, "bridge"), "-PipeName", "test-pipe", "-SettingsPath", path, .. disable ? new[] { "-Disable" } : Array.Empty<string>()]);
+    private static async Task<string> RunScript(string name, string[] args, string? input = null)
+    {
+        var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, StandardOutputEncoding = Encoding.UTF8 };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", name) }.Concat(args)) start.ArgumentList.Add(arg);
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+        if (input != null) await process.StandardInput.WriteAsync(input);
+        process.StandardInput.Close();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.True(process.ExitCode == 0, await errors);
+        return await output;
+    }
+    public void Dispose() => Directory.Delete(_directory, true);
+}

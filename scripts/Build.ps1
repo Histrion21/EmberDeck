@@ -1,0 +1,138 @@
+﻿# Reproducible release build. Version comes from src/EmberDeck/EmberDeck.csproj (single source).
+#   -Installer   also builds the Inno engine, the branded setup (EmberDeck-Setup-<v>.exe), the portable ZIP and checksums
+#   -TestBuild   installer variant with its own AppId/name for install/update/uninstall tests beside a real installation
+#   -Sign        signs executables with signtool; needs EMBERDECK_SIGN_THUMBPRINT (certificate in the user store)
+#                and optionally EMBERDECK_SIGN_TIMESTAMP (RFC 3161 URL). See docs/RELEASE.md.
+param([switch]$Installer, [switch]$TestBuild, [switch]$Sign, [switch]$SkipUi)
+$ErrorActionPreference = 'Stop'
+$projectRoot = Split-Path $PSScriptRoot -Parent
+Push-Location -LiteralPath $projectRoot
+try {
+    $version = ([xml](Get-Content -LiteralPath 'src/EmberDeck/EmberDeck.csproj' -Raw)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+    if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Version in EmberDeck.csproj fehlt oder ist ungültig: '$version'" }
+    $uiVersion = (Get-Content -LiteralPath 'src/ui/package.json' -Raw | ConvertFrom-Json).version
+    if ($uiVersion -ne $version) { throw "src/ui/package.json ($uiVersion) und EmberDeck.csproj ($version) haben verschiedene Versionen." }
+    Write-Host "EmberDeck $version" -ForegroundColor Cyan
+
+    $signTool = $null
+    if ($Sign) {
+        if (-not $env:EMBERDECK_SIGN_THUMBPRINT) { throw '-Sign braucht EMBERDECK_SIGN_THUMBPRINT.' }
+        $signTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+        if (-not $signTool) { throw 'signtool.exe (Windows SDK) nicht gefunden.' }
+    }
+    function Sign-File([string]$path) {
+        if (-not $signTool) { return }
+        $timestamp = if ($env:EMBERDECK_SIGN_TIMESTAMP) { $env:EMBERDECK_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
+        & $signTool sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d 'EmberDeck' $path
+        if ($LASTEXITCODE) { throw "Signieren fehlgeschlagen: $path" }
+    }
+
+    if (-not $SkipUi) {
+        # No install scripts of dependencies run during the build (none is needed; see docs/security).
+        npm ci --prefix src/ui --no-fund --no-audit --ignore-scripts
+        if ($LASTEXITCODE) { throw 'npm ci failed' }
+        npm run build --prefix src/ui
+        if ($LASTEXITCODE) { throw 'UI build failed' }
+    }
+    # Locked mode: the build fails instead of resolving packages that differ from packages.lock.json.
+    dotnet publish src/EmberDeck/EmberDeck.csproj -c Release -r win-x64 --self-contained true -o artifacts/publish --nologo -v:q -p:RestoreLockedMode=true
+    if ($LASTEXITCODE) { throw 'Windows publish failed' }
+    Copy-Item -LiteralPath 'LICENSE','THIRD_PARTY_NOTICES.md' -Destination 'artifacts/publish'
+    $licenseDirectory = Join-Path $projectRoot 'artifacts/publish/licenses'
+    New-Item -ItemType Directory -Force $licenseDirectory | Out-Null
+    Copy-Item -Path 'licenses/*' -Destination $licenseDirectory
+    foreach ($packageName in @('react','react-dom','gridstack','lucide-react')) {
+        Copy-Item -LiteralPath (Join-Path $projectRoot "src/ui/node_modules/$packageName/LICENSE") -Destination (Join-Path $licenseDirectory ($packageName + '.txt'))
+    }
+    $webviewPackage = Join-Path $env:USERPROFILE '.nuget/packages/microsoft.web.webview2/1.0.4370.26'
+    Copy-Item -LiteralPath (Join-Path $webviewPackage 'LICENSE.txt') -Destination (Join-Path $licenseDirectory 'WebView2-SDK.txt')
+    Copy-Item -LiteralPath (Join-Path $webviewPackage 'NOTICE.txt') -Destination (Join-Path $licenseDirectory 'WebView2-NOTICE.txt')
+    $runtimeMetadata = Get-Content -LiteralPath 'artifacts/publish/EmberDeck.runtimeconfig.json' -Raw | ConvertFrom-Json
+    $coreVersion = ($runtimeMetadata.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App').version
+    $desktopVersion = ($runtimeMetadata.runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.WindowsDesktop.App').version
+    $runtimePackage = Join-Path $env:USERPROFILE ('.nuget/packages/microsoft.netcore.app.runtime.win-x64/' + $coreVersion)
+    Copy-Item -LiteralPath (Join-Path $runtimePackage 'LICENSE.TXT') -Destination (Join-Path $licenseDirectory 'dotnet-MIT.txt')
+    Copy-Item -LiteralPath (Join-Path $runtimePackage 'THIRD-PARTY-NOTICES.TXT') -Destination (Join-Path $licenseDirectory 'dotnet-THIRD-PARTY-NOTICES.txt')
+    Copy-Item -LiteralPath (Join-Path $env:USERPROFILE ('.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64/' + $desktopVersion + '/LICENSE')) -Destination (Join-Path $licenseDirectory 'WindowsDesktop-MIT.txt')
+    Sign-File (Join-Path $projectRoot 'artifacts/publish/EmberDeck.exe')
+
+    if ($Installer) {
+        dotnet publish src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj -c Release -r win-x64 --self-contained true -o artifacts/cpu-publish --nologo -v:q -p:RestoreLockedMode=true
+        if ($LASTEXITCODE) { throw 'CPU service publish failed' }
+        Sign-File (Join-Path $projectRoot 'artifacts/cpu-publish/EmberDeck.CpuSensor.exe')
+        $compilerPath = Join-Path $projectRoot '.tools/InnoSetup/ISCC.exe'
+        if (!(Test-Path -LiteralPath $compilerPath)) { $compilerPath = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
+        if (!$compilerPath) { throw 'Inno Setup compiler not found. Install Inno Setup 7 or provide .tools/InnoSetup/ISCC.exe.' }
+
+        # 1. Inno engine (installs, updates, uninstalls, CPU service).
+        $suffix = if ($TestBuild) { '-test' } else { '' }
+        $isccArgs = @('/Q', "/DAppVersion=$version")
+        if ($TestBuild) { $isccArgs += '/DTestBuild' }
+        if ($signTool) {
+            $timestamp = if ($env:EMBERDECK_SIGN_TIMESTAMP) { $env:EMBERDECK_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
+            $isccArgs += "/DSignTool=emberdeck"; $isccArgs += "/Semberdeck=`"$signTool`" sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 `$f"
+        }
+        Remove-Item artifacts/installer/uninst-*.e32 -ErrorAction SilentlyContinue
+        & $compilerPath @isccArgs installer/EmberDeck.iss
+        if ($LASTEXITCODE) { throw 'Installer build failed' }
+        $engine = Join-Path $projectRoot "artifacts/installer/EmberDeck-Setup-$version$suffix-engine.exe"
+
+        # 2. Branded setup with the engine embedded.
+        $payload = Join-Path $projectRoot "artifacts/setup-payload$suffix"
+        New-Item -ItemType Directory -Force $payload | Out-Null
+        Copy-Item -LiteralPath $engine -Destination (Join-Path $payload 'engine.exe') -Force
+        $installed = (Get-ChildItem artifacts/publish, artifacts/cpu-publish -Recurse -File | Measure-Object Length -Sum).Sum
+        $appId = if ($TestBuild) { '{3E1B2B57-6C1D-4E8A-9B51-2E7A0D7C9F11}' } else { '{80E97ACB-8BB5-4A3C-A064-AB146BDCC141}' }
+        $title = if ($TestBuild) { 'EmberDeck Test' } else { 'EmberDeck' }
+        # The setup front end checks the extracted engine against this hash before Windows elevates it.
+        $engineHash = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $payload 'engine.exe')).Hash.ToLowerInvariant()
+        [IO.File]::WriteAllText((Join-Path $payload 'payload.txt'), "version=$version`nappId=$appId`ntitle=$title`ntestBuild=$(if ($TestBuild) { 'true' } else { 'false' })`ninstalledBytes=$installed`nengineSha256=$engineHash`n", (New-Object Text.UTF8Encoding($false)))
+        dotnet build src/EmberDeck.Setup/EmberDeck.Setup.csproj -c Release --nologo -v:q "-p:Version=$version" "-p:PayloadDir=$payload" -o "artifacts/setup-build$suffix"
+        if ($LASTEXITCODE) { throw 'Setup front end build failed' }
+
+        # 3. Release folder: setup, engine (silent/IT installs), portable ZIP, checksums.
+        $release = Join-Path $projectRoot "artifacts/release/$version$suffix"
+        if (Test-Path $release) { Remove-Item -Recurse -Force $release }
+        New-Item -ItemType Directory -Force $release | Out-Null
+        $setup = Join-Path $release "EmberDeck-Setup-$version$suffix.exe"
+        Copy-Item -LiteralPath (Join-Path $projectRoot "artifacts/setup-build$suffix/EmberDeck-Setup.exe") -Destination $setup
+        Sign-File $setup
+        Copy-Item -LiteralPath $engine -Destination (Join-Path $release "EmberDeck-Setup-$version$suffix-silent.exe")
+        if (-not $TestBuild) {
+            $portable = Join-Path $projectRoot 'artifacts/portable/EmberDeck'
+            if (Test-Path $portable) { Remove-Item -Recurse -Force $portable }
+            New-Item -ItemType Directory -Force $portable | Out-Null
+            Copy-Item -Path 'artifacts/publish/*' -Destination $portable -Recurse
+            Set-Content -LiteralPath (Join-Path $portable 'EmberDeck.portable') -Value 'Daten liegen im Ordner data neben EmberDeck.exe. Ohne CPU-Temperatursensor (der braucht die Installation für alle Benutzer).' -Encoding utf8
+            Compress-Archive -Path $portable -DestinationPath (Join-Path $release "EmberDeck-$version-portable-win-x64.zip") -CompressionLevel Optimal
+        }
+        Copy-Item -LiteralPath 'CHANGELOG.md' -Destination $release
+        # SBOM (CycloneDX) of the program folder. Scanned as "." with a fixed source name, so no local path ends up in it.
+        $syft = Join-Path $projectRoot '.tools/security/syft.exe'
+        if (-not (Test-Path -LiteralPath $syft)) { throw 'syft fehlt für die SBOM: scripts/security/Install-SecurityTools.ps1 ausführen.' }
+        $sbom = Join-Path $release "EmberDeck-$version$suffix-sbom.cdx.json"
+        Push-Location -LiteralPath (Join-Path $projectRoot 'artifacts/publish')
+        try { & $syft scan 'dir:.' --source-name 'EmberDeck' --source-version $version -o "cyclonedx-json=$sbom" -q }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $sbom)) { throw 'SBOM konnte nicht erzeugt werden.' }
+        # Second SBOM for the CPU sensor service (separate program folder, runs as LocalSystem).
+        $cpuSbom = Join-Path $release "EmberDeck-$version$suffix-cpu-sensor-sbom.cdx.json"
+        Push-Location -LiteralPath (Join-Path $projectRoot 'artifacts/cpu-publish')
+        try { & $syft scan 'dir:.' --source-name 'EmberDeck.CpuSensor' --source-version $version -o "cyclonedx-json=$cpuSbom" -q }
+        finally { Pop-Location }
+        if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $cpuSbom)) { throw 'SBOM des Sensordienstes konnte nicht erzeugt werden.' }
+        $sums = Get-ChildItem $release -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" }
+        [IO.File]::WriteAllLines((Join-Path $release 'SHA256SUMS.txt'), $sums, (New-Object Text.UTF8Encoding($false)))
+        # Update signature (in-app updater): signed with the release key kept on this PC (.security-local). Without the
+        # key (CI, other PCs) the build still works; Publish-Release.ps1 refuses a release without a valid signature.
+        if (-not $TestBuild -and (Test-Path (Join-Path $projectRoot '.security-local/update-signing-key.bin'))) {
+            & (Join-Path $PSScriptRoot 'release/UpdateSigningKey.ps1') -Sign $release
+            if ($LASTEXITCODE) { throw 'Update-Signatur fehlgeschlagen.' }
+        } elseif (-not $TestBuild) { Write-Warning 'Kein Update-Signaturschlüssel auf diesem PC: SHA256SUMS.txt.sig fehlt (Veröffentlichen verlangt sie).' }
+        # What ships is checked before it counts as built: file allowlist, no debug files or personal data, no secrets.
+        & (Join-Path $PSScriptRoot 'security/Test-ReleaseArtifacts.ps1') -Publish (Join-Path $projectRoot 'artifacts/publish') -CpuPublish (Join-Path $projectRoot 'artifacts/cpu-publish') -Release $release
+        if ($LASTEXITCODE) { throw 'Release-Artefaktprüfung fehlgeschlagen (Details oben). Release nicht verwenden.' }
+        Write-Host "Release: $release" -ForegroundColor Green
+        Get-ChildItem $release | ForEach-Object { Write-Host ("  {0,-48} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
+    }
+} finally { Pop-Location }

@@ -1,0 +1,63 @@
+# Frequently asked questions
+
+**What does EmberDeck cost?**
+Nothing. EmberDeck is free and open source under the MIT License. There is no paid version, account, advertising or
+data collection.
+
+**Do I need a touchscreen?**
+No. EmberDeck is designed for small touch panels but works with mouse and keyboard on any monitor, including your
+main screen if you just want to try it.
+
+**Which screens work best?**
+Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
+Wide bar displays work too. Portrait panels are scaled rather than rearranged.
+
+**Is there an English interface?**
+Yes. EmberDeck speaks English and German. The setup asks first (preselected from your Windows language), and you can
+switch any time under **Settings → Appearance → Sprache · Language**. Other languages are welcome; see
+[CONTRIBUTING.md](../CONTRIBUTING.md).
+
+**Do I need Home Assistant, Discord, Codex or Claude Code?**
+No. They are optional integrations. Without them, EmberDeck shows performance, music, audio, games, weather (if you
+choose a place), shortcuts and everything else that runs on your PC.
+
+**Does EmberDeck slow down my games?**
+EmberDeck pauses particles and decorative animation while you play and in Standby. How much it costs depends on
+your PC, your theme and the background (a video wallpaper costs more than a drawn scene). If you notice an
+impact, choose a calm theme, reduce animations in **Appearance**, or use a drawn background. A systematic measurement
+of the effect on frame rates has not been published yet.
+
+**Does EmberDeck send data anywhere?**
+Only for the features you use, plus a small network latency check (a ping to `1.1.1.1` every 5 seconds) and, unless you
+turn it off, the update check on GitHub about every 12 hours and the download of new versions. The complete list is in
+[PRIVACY.md](PRIVACY.md).
+
+**Why does Windows warn me about the setup?**
+The setup is not code-signed yet. See [SmartScreen](troubleshooting.md#windows-protected-your-pc-smartscreen).
+
+**Why does the setup need administrator rights?**
+Only for the installation *for all users*, which adds the small service that measures FPS and the Intel CPU
+temperature. EmberDeck itself always runs without administrator rights. Choose **Just for me** under **Options** to
+install without them.
+
+**Can I use EmberDeck on several PCs or for several people?**
+Yes. Export a profile on one PC and import it on another (**Settings → Pages & profiles**). One PC can keep
+several profiles, for example one per person. Tokens and keys are never part of an export.
+
+**How do I update?**
+You do not have to: EmberDeck installs new versions by itself after a 60-second countdown (with **Later**), only with a
+valid signature, and keeps your dashboards and settings. If you prefer to decide yourself, choose **Manual** under
+**Settings → Help & info → Updates**. You can also run the setup of the new version by hand. The portable version is
+updated by hand.
+
+**Does it work on ARM, Linux or macOS?**
+No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and
+windows.
+
+**Can I run EmberDeck without installing it?**
+Yes, with the portable ZIP from the release. Data stays next to `EmberDeck.exe`. The CPU temperature is not available
+in the portable version.
+
+**How can I help?**
+Report bugs and ideas as issues, help with testing on different panels, or contribute code: see
+[CONTRIBUTING.md](../CONTRIBUTING.md).

@@ -1,0 +1,51 @@
+# Gitleaks configuration: the default rules plus EmberDeck-specific ones. Every allowlist entry names the exact
+# file and why it is harmless; no rule is disabled because it reports something.
+title = "EmberDeck"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "emberdeck-home-assistant-token"
+description = "Home Assistant long-lived access token (JWT) – HA tokens grant full account access"
+regex = '''eyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{20,}'''
+keywords = ["eyj"]
+
+[[rules]]
+id = "emberdeck-steamgriddb-key"
+description = "SteamGridDB API key next to its name"
+regex = '''(?i)steamgrid\w*[\s"':=]{1,6}[0-9a-f]{32}\b'''
+keywords = ["steamgrid"]
+
+[[rules]]
+id = "emberdeck-windows-user-path"
+description = "Absolute Windows user profile path (contains a personal user name)"
+regex = '''(?i)\b[A-Z]:[\\/]{1,2}Users[\\/]{1,2}[A-Za-z0-9._ -]{2,40}[\\/]'''
+keywords = ["users"]
+
+[[rules]]
+id = "emberdeck-private-network-address"
+description = "Private IPv4 or Tailscale address (part of a personal network)"
+regex = '''\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01])|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.\d{1,3}\.\d{1,3}\b'''
+
+[[rules]]
+id = "emberdeck-tailnet-host"
+description = "Tailscale MagicDNS host name"
+regex = '''(?i)\b[a-z0-9-]+\.[a-z0-9-]+\.ts\.net\b'''
+keywords = ["ts.net"]
+
+[[allowlists]]
+description = "SafetyTests deliberately feeds unsafe Home Assistant URLs (private/Tailscale addresses, user:password URLs) to prove they are rejected; all values are artificial."
+paths = ['''tests/EmberDeck\.Tests/SafetyTests\.cs''']
+targetRules = ["emberdeck-private-network-address", "generic-api-key"]
+
+[[allowlists]]
+description = "Placeholder user folders in docs and scripts (<user>, %USERPROFILE%) and runner paths are not personal."
+regexTarget = "match"
+regexes = ['''(?i)Users[\\/]{1,2}(?:<user>|%USERNAME%|Public|Default|runneradmin)[\\/]''']
+targetRules = ["emberdeck-windows-user-path"]
+
+[[allowlists]]
+description = "Build outputs: assembly versions (10.0.0.0) in deps.json and numbers in the minified UI bundle look like private addresses. Real addresses are caught in the source files these outputs are built from."
+paths = ['''\.deps\.json$''', '''wwwroot/assets/index-[A-Za-z0-9_-]+\.js$''']
+targetRules = ["emberdeck-private-network-address"]

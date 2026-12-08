@@ -1,0 +1,1660 @@
+import { dockLabels, type CardStyle, type DockItem, type Place } from "./types";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  LifeBuoy,
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  Bell,
+  CloudSun,
+  House,
+  LayoutGrid,
+  PanelBottom,
+  Palette,
+  Plug,
+  Workflow,
+  Zap,
+  type LucideIcon as LucideIconType,
+  Check,
+  LoaderCircle,
+  ChevronRight,
+  Copy,
+  Download,
+  AppWindow,
+  FileCode2,
+  FolderOpen,
+  Globe,
+  Image as ImageIcon,
+  Keyboard,
+  Minus,
+  Monitor,
+  Pencil,
+  Plus,
+  Sparkles,
+  Blocks,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import { useDeck } from "./DeckContext";
+import {
+  defaultProfile,
+  freePosition,
+  newWidget,
+  uid,
+  validateProfile,
+  markImportedActions,
+  widgetCatalog,
+} from "./profile";
+import {
+  modes,
+  modeLabels,
+  type Mode,
+  type Profile,
+  type Shortcut,
+  type Widget,
+  type WidgetKind,
+} from "./types";
+import { GameCover, WidgetIcon, type LibraryGame } from "./widgets";
+import {GlassSurface} from "./GlassSurface";
+import { BackgroundSources, LookSettings, ThemeSettings } from "./ThemeSettings";
+import { cardStyleLabels, cardStyles } from "./themes";
+import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "./MoreSettings";
+import { powerActions } from "./PowerWidget";
+import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
+import { sampleCustom } from "./custom";
+import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds";
+import {BrandMark} from "./Splash";
+import {resolveDecor} from "./themePacks";
+import { activeModes, detectMode, modeRules, type AutoMode, type ModeRules } from "./modes";
+import { labels, languages, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
+
+/** True on 7-10" panels (up to 1100 px wide or 650 px high): dialogs go full screen. */
+export function useCompactScreen() {
+  const query = "(max-width: 1100px), (max-height: 650px)";
+  const [compact, setCompact] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const change = () => setCompact(list.matches);
+    list.addEventListener("change", change);
+    return () => list.removeEventListener("change", change);
+  }, []);
+  return compact;
+}
+export function Dialog({
+  title,
+  subtitle,
+  children,
+  onClose,
+  wide = false,
+  onBack,
+  className = "",
+}: {
+  title: string;
+  subtitle?: string;
+  children: ReactNode;
+  onClose: () => void;
+  wide?: boolean;
+  /** Shows a back button left of the title (sub-pages on small screens). */
+  onBack?: () => void;
+  /** Extra class on the dialog (e.g. the large approval dialog). */
+  className?: string;
+}) {
+  const root = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    root.current?.focus();
+    const key = (event: KeyboardEvent) => {
+      if (
+        Array.from(document.querySelectorAll(".dialog")).at(-1) !== root.current
+      )
+        return;
+      if (event.key === "Escape") {
+        event.stopImmediatePropagation();
+        closeRef.current();
+      }
+      if (event.key === "Tab" && root.current) {
+        const items = Array.from(
+          root.current.querySelectorAll<HTMLElement>(
+            'button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]',
+          ),
+        ).filter((x) => x.offsetParent !== null);
+        if (!items.length) {
+          event.preventDefault();
+          return;
+        }
+        const first = items[0],
+          last = items.at(-1)!;
+        if (
+          event.shiftKey &&
+          (document.activeElement === first ||
+            document.activeElement === root.current)
+        ) {
+          event.preventDefault();
+          last.focus();
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last ||
+            document.activeElement === root.current)
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("keydown", key);
+      previous?.focus();
+    };
+  }, []);
+  // Rendered into the app root: a dialog opened inside a card or another dialog would otherwise be
+  // clipped by that container (transforms and container queries make it the fixed-position frame).
+  return createPortal(
+    <div
+      className="dialog-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <GlassSurface
+        className={`dialog ${wide ? "wide" : ""} ${className}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        ref={root}
+      >
+        <header className="dialog-header">
+          {onBack && <button className="icon-button dialog-back" aria-label={t("Zurück")} onClick={onBack}><ArrowLeft size={22} /></button>}
+          {/* The EmberDeck mark in every window; it stays the same in every theme. */}
+          <BrandMark size={26} className="dialog-logo" />
+          <div className="dialog-title">
+            <h2>{title}</h2>
+            {subtitle && <p>{subtitle}</p>}
+          </div>
+          <button
+            className="icon-button"
+            aria-label={t("Schließen")}
+            onClick={onClose}
+          >
+            <X size={21} />
+          </button>
+        </header>
+        <div className="dialog-content">{children}</div>
+      </GlassSurface>
+    </div>,
+    document.querySelector(".app") ?? document.body,
+  );
+}
+export function WidgetLibrary({
+  mode,
+  pageId,
+  onClose,
+  onPage,
+}: {
+  mode: Mode;
+  pageId: string;
+  onClose: () => void;
+  /** Shows the page with this index (after a widget was put on a new page). */
+  onPage?: (index: number) => void;
+}) {
+  const { profile, update, toast } = useDeck();
+  const pageCount = profile.layouts[mode].length;
+  const canAddPage = pageCount < 12;
+  /** Full page: the widget goes onto a new page right after this one, which is then shown. */
+  const addOnNewPage = (kind: WidgetKind, config?: Widget["config"]) => {
+    if (!canAddPage) { toast(t("Höchstens 12 Seiten. Ein Widget verkleinern oder entfernen.")); return; }
+    const widget = newWidget(kind);
+    if (config) widget.config = structuredClone(config);
+    const spec = widgetCatalog[kind];
+    Object.assign(widget, freePosition([], widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1) ?? { x: 0, y: 0 });
+    const at = profile.layouts[mode].findIndex((p) => p.id === pageId) + 1;
+    update((p) => { p.layouts[mode].splice(at, 0, { id: uid(), name: t("Seite {v}", { v: p.layouts[mode].length + 1 }), widgets: [widget] }); });
+    onPage?.(at);
+    toast(t("Neue Seite {v} mit „{name}“ angelegt. Wische zwischen den Seiten.", { v: at + 1, name: spec.name }));
+    onClose();
+  };
+  const newEmptyPage = () => {
+    if (!canAddPage) return;
+    const at = profile.layouts[mode].findIndex((p) => p.id === pageId) + 1;
+    update((p) => { p.layouts[mode].splice(at, 0, { id: uid(), name: t("Seite {v}", { v: p.layouts[mode].length + 1 }), widgets: [] }); });
+    onPage?.(at);
+    onClose();
+  };
+  const add = (kind: WidgetKind, config?: Widget["config"]) => {
+    const page = profile.layouts[mode].find((p) => p.id === pageId)!;
+    const widget = newWidget(kind);
+    if (config) widget.config = structuredClone(config);
+    const spec = widgetCatalog[kind];
+    const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
+    if (!pos) { addOnNewPage(kind, config); return; }
+    Object.assign(widget, pos);
+    update((p) =>
+      p.layouts[mode].find((page) => page.id === pageId)!.widgets.push(widget),
+    );
+    onClose();
+  };
+  // Show up front what fits: the largest free area of the page, and per widget whether it fits there
+  // (each widget is placed at the largest size that fits, down to its minimum).
+  const current = profile.layouts[mode].find((p) => p.id === pageId)!;
+  const step = profile.settings.columns === 6 ? 2 : 1;
+  const largest = freePosition(current.widgets, 12, 6, step, 1, step);
+  const fits = (kind: WidgetKind) => { const spec = widgetCatalog[kind]; return !!freePosition(current.widgets, spec.w, spec.h, spec.minW, spec.minH, step); };
+  const kinds = (Object.keys(widgetCatalog) as WidgetKind[]).sort((a, b) => Number(fits(b)) - Number(fits(a)));
+  return (
+    <Dialog
+      title={t("Dein Dashboard erweitern")}
+      subtitle={t("Jedes Widget lässt sich mehrfach hinzufügen und einzeln konfigurieren.")}
+      onClose={onClose}
+      wide
+    >
+      {largest ? <p className="library-free">{t("Größte freie Fläche:")}{" "}{largest.w} × {largest.h}{t(". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.")}</p>
+        : <div className="library-full">
+          <p><strong>{t("Diese Seite ist voll.")}</strong> {" "}{t("Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.")}</p>
+          <button className="secondary-button" disabled={!canAddPage} onClick={newEmptyPage}><Plus size={18} />{t("Leere Seite anlegen")}</button>
+        </div>}
+      {!!profile.settings.widgetTemplates?.length && <>
+        <h3>{t("Deine Vorlagen aus dem Baukasten")}</h3>
+        <div className="library-grid">
+          {profile.settings.widgetTemplates.map((tpl) => <div key={tpl.id} className="library-card template-card">
+            <button className="template-add" disabled={!fits("custom") && !canAddPage} onClick={() => add("custom", { title: tpl.name, custom: tpl.custom })}>
+              <span className="library-icon"><WidgetIcon kind="custom" /></span><strong>{tpl.name}</strong><span>{t("{n} Bausteine", { n: tpl.custom.blocks.length })}</span><Plus size={18} />
+            </button>
+            <button className="icon-button small" aria-label={t("Vorlage {name} löschen", { name: tpl.name })} onClick={() => update((p) => { p.settings.widgetTemplates = (p.settings.widgetTemplates ?? []).filter((x) => x.id !== tpl.id); })}><Trash2 size={16} /></button>
+          </div>)}
+        </div>
+        <h3>{t("Alle Widgets")}</h3>
+      </>}
+      <div className="library-grid">
+        {kinds.map((kind) => {
+          const spec = widgetCatalog[kind];
+          const ok = fits(kind);
+          return (
+            <button
+              className="library-card"
+              key={kind}
+              disabled={!ok && !canAddPage}
+              onClick={() => add(kind)}
+            >
+              <span className="library-icon">
+                <WidgetIcon kind={kind} />
+              </span>
+              <strong>{spec.name}</strong>
+              <span>{spec.description}</span>
+              {!ok && <span className="library-fit">{canAddPage ? t("Kommt auf eine neue Seite") : t("Braucht mindestens {minW} × {minH}", { minW: spec.minW, minH: spec.minH })}</span>}
+              <Plus size={18} />
+            </button>
+          );
+        })}
+      </div>
+    </Dialog>
+  );
+}
+export function WidgetSettings({
+  mode,
+  pageId,
+  widget,
+  onClose,
+}: {
+  mode: Mode;
+  pageId: string;
+  widget: Widget;
+  onClose: () => void;
+}) {
+  const { profile, update, snapshot, toast } = useDeck();
+  const [draft, setDraft] = useState(structuredClone(widget.config));
+  const [search, setSearch] = useState("");
+  const [targetPage, setTargetPage] = useState(pageId);
+  const [builder, setBuilder] = useState(false);
+  const spec = widgetCatalog[widget.kind];
+  const save = () => {
+    update((p) => {
+      p.layouts[mode]
+        .find((x) => x.id === pageId)!
+        .widgets.find((w) => w.id === widget.id)!.config = draft;
+    });
+    onClose();
+  };
+  const duplicate = () => {
+    const page = profile.layouts[mode].find((p) => p.id === pageId)!;
+    const position = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
+    if (!position) {
+      toast(t("Keine freie Fläche für eine Kopie."));
+      return;
+    }
+    update((p) =>
+      p.layouts[mode]
+        .find((x) => x.id === pageId)!
+        .widgets.push({ ...structuredClone(widget), id: uid(), ...position }),
+    );
+    onClose();
+  };
+  const move = () => {
+    const page = profile.layouts[mode].find((p) => p.id === targetPage);
+    if (!page) return;
+    const pos = freePosition(page.widgets, widget.w, widget.h, spec.minW, spec.minH, profile.settings.columns === 6 ? 2 : 1);
+    if (!pos) {
+      toast(t("Zielseite hat keinen freien Platz."));
+      return;
+    }
+    update((p) => {
+      p.layouts[mode].find((x) => x.id === pageId)!.widgets = p.layouts[mode]
+        .find((x) => x.id === pageId)!
+        .widgets.filter((w) => w.id !== widget.id);
+      p.layouts[mode]
+        .find((x) => x.id === targetPage)!
+        .widgets.push({ ...widget, ...pos, config: draft });
+    });
+    onClose();
+  };
+  return (
+    <Dialog
+      title={t("{name} einstellen", { name: spec.name })}
+      subtitle={t("Diese Einstellungen gelten nur für diese Widget-Instanz.")}
+      onClose={onClose}
+    >
+      <label className="field">
+        {t("Beschriftung")}<input
+          value={draft.title ?? ""}
+          placeholder={spec.name}
+          maxLength={60}
+          onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+        />
+      </label>
+      <ChoiceChips label={t("Kartenstil")} value={draft.cardStyle ?? "theme"} columns={5}
+        options={[["theme", t("Wie Theme")], ...cardStyles.map((c) => [c, cardStyleLabels[c]] as const)] as const}
+        onChange={(style) => setDraft({ ...draft, cardStyle: style === "theme" ? undefined : style as CardStyle })} />
+      <div className="widget-style-row" role="group" aria-label={t("Akzentfarbe dieses Widgets")}>
+        <button className="secondary-button" aria-pressed={!draft.accent} onClick={() => setDraft({ ...draft, accent: undefined })}>{t("Wie Theme")}</button>
+        {["#ffb47a", "#76d1ca", "#7fbcff", "#c5a5ff", "#f2a3c2", "#b5d77b", "#ff9c87", "#ff5fd2"].map((color) =>
+          <button key={color} className="accent-dot" style={{ background: color }} aria-label={`Akzent ${color}`} aria-pressed={draft.accent === color}
+            onClick={() => setDraft({ ...draft, accent: color })} />)}
+        <input type="color" aria-label={t("Eigene Akzentfarbe")} value={draft.accent ?? profile.settings.accent} onChange={(e) => setDraft({ ...draft, accent: e.target.value })} />
+      </div>
+      {widget.kind === "power" && <ChoiceChips label={t("Aktion")} value={draft.powerAction ?? "group"} columns={4}
+        options={[["group", t("Alle als Gruppe")], ...Object.entries(powerActions).map(([id, a]) => [id, a.title] as const)] as const}
+        onChange={(action) => setDraft({ ...draft, powerAction: action === "group" ? undefined : action as import("./power").PowerAction })} />}
+      {widget.kind === "custom" && <button className="primary-button builder-open" onClick={() => setBuilder(true)}><Blocks size={18} />{t("Im Baukasten bearbeiten")}</button>}
+      {builder && <CustomWidgetEditor initial={draft.custom ?? sampleCustom()} onClose={() => setBuilder(false)}
+        onSave={(custom) => { setDraft({ ...draft, custom }); setBuilder(false); }} />}
+      <ActionPicker label={t("Lang drücken auf die Karte")} value={draft.longPress} onChange={(longPress) => setDraft({ ...draft, longPress })} />
+      <Toggle label={t("Titelzeile ausblenden")} detail={t("Nur der Inhalt ist zu sehen; im Bearbeiten-Modus bleibt die Zeile zum Verschieben.")}
+        checked={draft.hideTitle ?? false} onChange={(hideTitle) => setDraft({ ...draft, hideTitle: hideTitle || undefined })} />
+      {widget.kind === "sensors" && (
+        <>
+          <ChoiceChips label={t("Darstellung")} value={draft.display ?? "bars"}
+            options={[["bars", t("Werte & Balken")], ["numbers", t("Zahlenwerte")], ["graph", t("Verlauf")]] as const}
+            onChange={(display) => setDraft({ ...draft, display })} />
+          <div className="form-row">
+            <Stepper label={t("Intervall")} unit="s" value={draft.pollSeconds ?? 2} min={2} max={60}
+              onChange={(pollSeconds) => setDraft({ ...draft, pollSeconds: pollSeconds ?? 2 })} />
+            <Stepper label={t("Warnschwelle")} value={draft.warning} min={0} max={200} step={5} offLabel="Aus" start={80}
+              onChange={(warning) => setDraft({ ...draft, warning })} />
+          </div>
+          <label className="field">
+            {t("Sensoren auswählen")}<input
+              placeholder={t("Sensor oder Hardware suchen …")}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </label>
+          <p className="muted">
+            {t("Ohne Auswahl: CPU, GPU und RAM. Sensoren ohne Messwert bleiben als „Nicht verfügbar“ sichtbar.")}</p>
+          <div className="sensor-picker">
+            {snapshot.sensors
+              .filter((s) =>
+                `${s.group} ${s.name}`
+                  .toLowerCase()
+                  .includes(search.toLowerCase()),
+              )
+              .map((sensor) => (
+                <label key={sensor.id} className="check-row">
+                  <input
+                    type="checkbox"
+                    checked={draft.sensorIds?.includes(sensor.id) ?? false}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        sensorIds: e.target.checked
+                          ? [...(draft.sensorIds ?? []), sensor.id]
+                          : (draft.sensorIds ?? []).filter(
+                              (id) => id !== sensor.id,
+                            ),
+                      })
+                    }
+                  />
+                  <span>
+                    <strong>{t(sensor.name)}</strong>
+                    <small>{sensor.group}</small>
+                  </span>
+                  <span>
+                    {sensor.value === null ? "—" : sensor.value.toFixed(1)}{" "}
+                    {sensor.unit}
+                  </span>
+                </label>
+              ))}
+          </div>
+        </>
+      )}
+      {widget.kind === "clock" && <>
+        <Toggle label={t("Sekunden anzeigen")} checked={draft.showSeconds ?? false} onChange={(showSeconds) => setDraft({ ...draft, showSeconds })} />
+        <Toggle label={t("Datum anzeigen")} checked={draft.showDate ?? true} onChange={(showDate) => setDraft({ ...draft, showDate })} />
+      </>}
+      {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
+        options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
+        onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}
+      {widget.kind === "shortcuts" && <ChoiceChips label={t("Gruppe")} value={draft.shortcutGroup ?? ""}
+        options={[["", t("Alle Shortcuts")], ...[...new Set(profile.shortcuts.map((s) => s.group).filter((g): g is string => !!g))].map((g) => [g, g] as const)]}
+        onChange={(group) => setDraft({ ...draft, shortcutGroup: group || undefined })} />}
+      {widget.kind === "timer" && <Toggle label={t("Nicht stören während der Timer läuft")} checked={draft.timerDnd ?? false} onChange={(timerDnd) => setDraft({ ...draft, timerDnd })} />}
+      {widget.kind === "media" && <Toggle label={t("Wetter zeigen, solange nichts läuft")} detail={profile.settings.weather.enabled ? t("Pausierte Wiedergabe bleibt zwei Minuten stehen.") : t("Dafür in den Einstellungen unter Wetter einen Standort wählen.")}
+        checked={draft.idleWeather ?? true} onChange={(idleWeather) => setDraft({ ...draft, idleWeather })} />}
+      {widget.kind === "homecontrols" && <HomeEntityPicker value={draft.haEntities ?? []} onChange={(haEntities) => setDraft({ ...draft, haEntities })} />}
+      {widget.kind === "agents" && (
+        <>
+          <ChoiceChips label={t("Agent")} value={draft.agent ?? "codex"} options={[["codex", "Codex"], ["claude", "Claude Code"]] as const}
+            onChange={(agent) => setDraft({ ...draft, agent, pinnedSession: undefined })} />
+          <ChoiceList label={t("Sitzung anheften")} value={draft.pinnedSession ?? ""}
+            options={[{ value: "", label: t("Aktive Sitzung automatisch wählen") },
+              ...snapshot[draft.agent ?? "codex"].sessions.slice(0, 12).map((session) => ({ value: session.id, label: session.title.slice(0, 100) || t("Ohne Titel"), detail: session.cwd }))]}
+            onChange={(id) => setDraft({ ...draft, pinnedSession: id || undefined })} />
+        </>
+      )}
+      {(widget.kind === "oled" || widget.kind === "controls") && (
+        <>
+          <ChoiceList label={t("Zu schützender Monitor")} value={draft.monitorId ?? ""}
+            options={[{ value: "", label: t("Automatisch"), detail: t("Bei genau einem weiteren Monitor") },
+              ...snapshot.monitors.filter(m => m.deviceName !== snapshot.dashboardDeviceName).map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}` }))]}
+            onChange={(monitorId) => setDraft({ ...draft, monitorId: monitorId || undefined })} />
+          {widget.kind === "oled" && <><div className="field">
+            <span className="field-label">{t("Notfall-Hotkey: Strg + Alt + Umschalt +")}{" "}{String.fromCharCode(draft.hotkey ?? 79)}</span>
+            <div className="choice-chips hotkey-chips" role="radiogroup" aria-label={t("Notfall-Hotkey")}>
+              {"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((c) => (
+                <button key={c} role="radio" aria-checked={(draft.hotkey ?? 79) === c.charCodeAt(0)} className={(draft.hotkey ?? 79) === c.charCodeAt(0) ? "active" : ""}
+                  onClick={() => setDraft({ ...draft, hotkey: c.charCodeAt(0) })}>{c}</button>
+              ))}
+            </div>
+          </div>
+          <Toggle
+            checked={draft.exitOnInput ?? false}
+            onChange={(value) => setDraft({ ...draft, exitOnInput: value })}
+            label={t("Bei Maus- oder Tastaturaktivität beenden")}
+          />
+          <p className="info-box">
+            {t("Nur ein anderer Monitor als das Dashboard ist erlaubt. Der separate Schutzprozess schließt ohne Heartbeat nach spätestens 5 Sekunden.")}</p>
+          </>}
+        </>
+      )}
+      <div className="section-divider" />
+      {profile.layouts[mode].length > 1 ? <div className="form-row">
+        <ChoiceChips label={t("Auf andere Seite verschieben")} value={targetPage}
+          options={profile.layouts[mode].map((page) => [page.id, page.name] as const)} onChange={setTargetPage} />
+        <button
+          className="secondary-button align-bottom"
+          disabled={targetPage === pageId}
+          onClick={move}
+        >
+          {t("Verschieben")}</button>
+      </div> : <p className="muted">{t("Zum Verschieben auf eine andere Seite zuerst im Bearbeiten-Modus eine Seite hinzufügen.")}</p>}
+      <div className="dialog-actions split">
+        <button
+          className="danger-button"
+          onClick={() => {
+            update((p) => {
+              const page = p.layouts[mode].find((x) => x.id === pageId)!;
+              page.widgets = page.widgets.filter((w) => w.id !== widget.id);
+            });
+            onClose();
+          }}
+        >
+          <Trash2 size={16} />
+          {t("Entfernen")}</button>
+        <button className="secondary-button" onClick={duplicate}>
+          <Copy size={16} />
+          {t("Duplizieren")}</button>
+        <button className="primary-button" onClick={save}>
+          <Check size={16} />
+          {t("Übernehmen")}</button>
+      </div>
+    </Dialog>
+  );
+}
+/** Touch replacement for short <select>s: large chips in a radiogroup. */
+export function ChoiceChips<T extends string | number>({ label, value, options, onChange, columns }: {
+  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; columns?: number;
+}) {
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="choice-chips" role="radiogroup" aria-label={label} style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined}>
+        {options.map(([option, text]) => (
+          <button key={String(option)} role="radio" aria-checked={option === value} className={option === value ? "active" : ""} onClick={() => onChange(option)}>{text}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+/** The option closest to a stored value, so values saved before the steps existed still mark a chip. */
+const nearest = (value: number, options: number[]) => options.reduce((best, option) => Math.abs(option - value) < Math.abs(best - value) ? option : best, options[0]);
+/** Touch replacement for long <select>s: one row per option. */
+export function ChoiceList<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: readonly { value: T; label: string; detail?: string }[]; onChange: (value: T) => void;
+}) {
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="choice-list" role="radiogroup" aria-label={label}>
+        {options.map((option) => (
+          <button key={option.value} role="radio" aria-checked={option.value === value} className={option.value === value ? "active" : ""} onClick={() => onChange(option.value)}>
+            <span className="choice-dot" aria-hidden="true" />
+            <span><strong>{option.label}</strong>{option.detail && <small>{option.detail}</small>}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+/** Touch replacement for number inputs: − value +. `value === undefined` shows "Aus" when allowed. */
+export function Stepper({ label, value, min, max, step = 1, unit = "", onChange, offLabel, start }: {
+  label: string; value: number | undefined; min: number; max: number; step?: number; unit?: string;
+  onChange: (value: number | undefined) => void; offLabel?: string; start?: number;
+}) {
+  const clamp = (n: number) => Math.min(max, Math.max(min, Math.round(n / step) * step));
+  const off = value === undefined;
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="stepper" role="group" aria-label={label}>
+        <button aria-label={t("{label} verringern", { label })} disabled={!off && value! <= min && !offLabel} onClick={() => onChange(off ? clamp(start ?? min) : value! <= min && offLabel ? undefined : clamp(value! - step))}><Minus size={22} /></button>
+        <output aria-live="polite">{off ? offLabel : `${value}${unit ? " " + unit : ""}`}</output>
+        <button aria-label={t("{label} erhöhen", { label: label })} disabled={!off && value! >= max} onClick={() => onChange(off ? clamp(start ?? min) : clamp(value! + step))}><Plus size={22} /></button>
+      </div>
+    </div>
+  );
+}
+/** Multi-select of controllable Home Assistant entities with search and order. */
+function HomeEntityPicker({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const { snapshot } = useDeck();
+  const [search, setSearch] = useState("");
+  const all = (snapshot.haControls ?? []).filter((c) => c.domain !== "calendar");
+  const domainName: Record<string, string> = { light: t("Licht"), switch: t("Schalter"), input_boolean: t("Helfer"), fan: t("Ventilator"), scene: t("Szene"), script: t("Skript") };
+  if (snapshot.haStatus !== "Verbunden") return <p className="info-box">{t("Home Assistant ist nicht verbunden. Zuerst unter Einstellungen → Home Assistant verbinden.")}</p>;
+  const filtered = all.filter((c) => `${c.name} ${c.id}`.toLowerCase().includes(search.toLowerCase()));
+  const move = (id: string, by: number) => { const next = [...value]; const i = next.indexOf(id); const j = i + by; if (j < 0 || j >= next.length) return; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
+  return <div className="field">
+    <span className="field-label">{t("Ausgewählt (")}{value.length}/24)</span>
+    {value.length ? <div className="ha-selected">{value.map((id, i) => <div key={id}>
+      <span><strong>{all.find((c) => c.id === id)?.name ?? id}</strong><small>{domainName[id.split(".")[0]] ?? id.split(".")[0]}</small></span>
+      <button className="icon-button" aria-label={t("Nach vorn")} disabled={i === 0} onClick={() => move(id, -1)}><ArrowUp size={18} /></button>
+      <button className="icon-button" aria-label={t("Nach hinten")} disabled={i === value.length - 1} onClick={() => move(id, 1)}><ArrowDown size={18} /></button>
+      <button className="icon-button" aria-label={t("Entfernen")} onClick={() => onChange(value.filter((x) => x !== id))}><X size={18} /></button>
+    </div>)}</div> : <p className="muted">{t("Noch nichts ausgewählt.")}</p>}
+    <span className="field-label">{t("Hinzufügen")}</span>
+    <input placeholder={t("Licht, Steckdose, Szene suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} />
+    <div className="ha-available">{filtered.filter((c) => !value.includes(c.id)).slice(0, 40).map((c) =>
+      <button key={c.id} disabled={value.length >= 24} onClick={() => onChange([...value, c.id])}>
+        <Plus size={18} /><span><strong>{c.name}</strong><small>{domainName[c.domain] ?? c.domain} · {c.state}</small></span></button>)}
+      {!filtered.length && <p className="muted">{t("Keine passenden Geräte.")}</p>}
+    </div>
+  </div>;
+}
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  detail,
+  disabled = false,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  detail?: string;
+  disabled?: boolean;
+}) {
+  const detailId = useId();
+  // Accessible name = label only; the detail is announced as description.
+  return (
+    <label className="toggle-row">
+      <span>
+        <strong>{label}</strong>
+        {detail && <small id={detailId}>{detail}</small>}
+      </span>
+      <input
+        type="checkbox"
+        role="switch"
+        aria-label={label}
+        aria-describedby={detail ? detailId : undefined}
+        disabled={disabled}
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  );
+}
+export function SettingsDialog({
+  actions,
+  onClose,
+  mode,
+  initialTab = "",
+  help,
+}: {
+  actions: React.ReactNode;
+  onClose: () => void;
+  mode: Mode;
+  /** Open on this section (e.g. "themes" or "help" from the tour). */
+  initialTab?: string;
+  /** Content of the "Hilfe & Info" section (setup, tour, what's new, diagnostics). */
+  help?: React.ReactNode;
+}) {
+  const { profile, update, replace, snapshot, run, toast, version } = useDeck();
+  const [tab, setTab] = useState(initialTab);
+  const [displayId, setDisplayId] = useState(profile.settings.displayId);
+  const [fullscreen, setFullscreen] = useState(profile.settings.fullscreen);
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  const [ha, setHa] = useState({
+    enabled: false,
+    url: "",
+    entities: "",
+    token: "",
+  });
+  const [brightness, setBrightness] = useState<number | null>(null);
+  // DDC/CI is read automatically for the chosen monitor when this page opens (no extra button press).
+  const [ddc, setDdc] = useState<"idle" | "reading" | "none">("idle");
+  useEffect(() => {
+    if (tab !== "display" || !displayId) return;
+    let live = true; setDdc("reading"); setBrightness(null);
+    void run<number | null>("display.brightness", { id: displayId }).then((result) => {
+      if (!live) return;
+      setBrightness(typeof result === "number" ? result : null); setDdc(typeof result === "number" ? "idle" : "none");
+    });
+    return () => { live = false; };
+  }, [tab, displayId, run]);
+  const [reset, setReset] = useState(false);
+  useEffect(() => {
+    void run<{
+      autostartEnabled: boolean;
+      autostartAvailable?: boolean;
+      ha?: { enabled: boolean; url: string; entities: string[] };
+    }>("settings.read").then((result) => {
+      if (result) {
+        setAutostart(result.autostartAvailable === false ? null : result.autostartEnabled);
+        if (result.ha)
+          setHa({
+            ...result.ha,
+            entities: result.ha.entities.join("\n"),
+            token: "",
+          });
+      }
+    });
+  }, [run]);
+  const setting = <K extends keyof Profile["settings"]>(
+    key: K,
+    value: Profile["settings"][K],
+  ) =>
+    update((p) => {
+      p.settings[key] = value;
+    });
+  const tabs = [
+    ["themes", t("Themes")],
+    ["appearance", t("Darstellung")],
+    ["background", t("Hintergründe")],
+    ["navigation", t("Menüleiste")],
+    ["display", t("Windows & Monitor")],
+    ["layouts", t("Seiten & Profile")],
+    ["pages", t("Feste Seiten")],
+    ["shortcuts", t("Shortcuts")],
+    ["hotkeys", t("Tastenkürzel")],
+    ["weather", t("Wetter")],
+    ["automation", t("Automatische Modi")],
+    ["integrations", t("Integrationen")],
+    ["ha", t("Home Assistant")],
+    ["notifications", t("Mitteilungen")],
+    ["help", t("Hilfe & Info")],
+  ];
+  const tabInfo: Record<string, [LucideIconType, string]> = {
+    themes: [Sparkles, t("Vorlagen, eigene, je Ansicht")], appearance: [Palette, t("Farbe, Schrift, Kartenstil")], background: [ImageIcon, t("Motiv, Bild, Video, Wallpaper Engine")],
+    navigation: [PanelBottom, t("Ziele der unteren Leiste")], display: [Monitor, t("Monitor, Vollbild, Helligkeit")],
+    layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
+    weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
+    integrations: [Plug, t("SteamGridDB, Discord")], ha: [House, t("Meldungen aus dem Haushalt")],
+    notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Diagnose")],
+  };
+  // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
+  const compact = useCompactScreen();
+  const current = compact ? tab : tab || "themes";
+  return (
+    <Dialog
+      title={compact && current ? tabs.find(([id]) => id === current)?.[1] ?? t("Dein EmberDeck") : t("Dein EmberDeck")}
+      onClose={onClose}
+      wide
+      onBack={compact && current ? () => setTab("") : undefined}
+    >
+      {compact && !current ? (
+        <div className="settings-overview">
+          <div className="settings-quick">{actions}</div>
+          <div className="settings-tiles">
+            {tabs.map(([id, label]) => { const [Icon, hint] = tabInfo[id]; return (
+              <button key={id} className="settings-tile" aria-label={label} data-tour={`settings-tab-${id}`} onClick={() => setTab(id)}>
+                <span className="settings-tile-icon"><Icon size={24} /></span>
+                <span><strong>{label}</strong><small>{hint}</small></span>
+                <ChevronRight size={18} />
+              </button>); })}
+          </div>
+        </div>
+      ) : (
+      <>
+      {!compact && <div className="settings-quick">{actions}</div>}
+      <div className={`settings-layout ${compact ? "compact" : ""}`}>
+        {!compact && <nav className="settings-tabs" aria-label={t("Einstellungsbereiche")}>
+          {tabs.map(([id, label]) => (
+            <button
+              key={id}
+              className={current === id ? "active" : ""}
+              data-tour={`settings-tab-${id}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+              <ChevronRight size={14} />
+            </button>
+          ))}
+        </nav>}
+        <div className="settings-pane">
+          {compact && <nav className="settings-strip" aria-label={t("Einstellungsbereiche")}>
+            {tabs.map(([id, label]) => <button key={id} className={current === id ? "active" : ""} aria-current={current === id ? "page" : undefined} data-tour={`settings-tab-${id}`}
+              ref={current === id ? (el) => el?.scrollIntoView({ inline: "center", block: "nearest" }) : undefined} onClick={() => setTab(id)}>{label}</button>)}
+          </nav>}
+          {current === "appearance" && (
+            <>
+              {/* Both names, so the choice is found whatever language is active. */}
+              <ChoiceChips label="Sprache · Language" value={profile.settings.language ?? "de"} columns={2}
+                options={languages.map((l) => [l.id, l.name] as const)}
+                onChange={(language) => { reopenAfterLanguageChange("appearance"); setting("language", language); }} />
+              <p className="info-box">{t("Farben, Hintergrundbild, Partikel und Akzentfarbe stellst du unter „Themes“ ein. Hier geht es um Größen, Abstände und Schriften.")}</p>
+              <ChoiceChips
+                label={t("Anzeigegröße")}
+                value={profile.settings.uiScale}
+                columns={3}
+                options={[[1, "100 %"], [1.1, "110 %"], [1.25, "125 %"], [1.35, "135 %"], [1.5, "150 %"], [1.75, "175 %"]] as const}
+                onChange={(value) => setting("uiScale", value)}
+              />
+              <p className="muted">{t("Vergrößert die gesamte Oberfläche wie die Windows-Skalierung. Die Schrift wächst bereits automatisch mit der Auflösung; flache Displays wie 1540 × 720 bleiben am besten bei 100 %. Hilfreich für hohe Auflösungen wie 1920 × 1200 auf 10 Zoll.")}</p>
+
+              {/* Touch: one tap per step instead of thin sliders. Values set before (e.g. 0.78) mark the nearest step. */}
+              <ChoiceChips label={t("Schriftgröße")} value={nearest(profile.settings.fontScale, [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4])} columns={4}
+                options={[[0.8, "80 %"], [0.9, "90 %"], [1, "100 %"], [1.1, "110 %"], [1.2, "120 %"], [1.3, "130 %"], [1.4, "140 %"]] as const}
+                onChange={(value) => setting("fontScale", value)} />
+              <ChoiceChips label={t("Kartenabrundung")} value={nearest(profile.settings.radius, [4, 14, 22, 32])} columns={4}
+                options={[[4, t("Eckig")], [14, t("Leicht")], [22, t("Rund")], [32, t("Sehr rund")]] as const}
+                onChange={(value) => setting("radius", value)} />
+              <ChoiceChips label={t("Kartenabstand")} value={nearest(profile.settings.gap, [6, 12, 18, 24])} columns={4}
+                options={[[6, t("Eng")], [12, t("Normal")], [18, t("Weit")], [24, t("Sehr weit")]] as const}
+                onChange={(value) => setting("gap", value)} />
+              <ChoiceChips label={t("Deckkraft der Menüleiste")} value={nearest(profile.settings.transparency, [0.4, 0.6, 0.8, 1])} columns={4}
+                options={[[0.4, t("Klar")], [0.6, t("Leicht")], [0.8, t("Kräftig")], [1, t("Deckend")]] as const}
+                onChange={(value) => setting("transparency", value)} />
+              <LookSettings />
+              <FormatSettings />
+              <Toggle
+                checked={profile.settings.reducedTransparency}
+                onChange={(value) => setting("reducedTransparency", value)}
+                label={t("Transparenz reduzieren")}
+                detail={t("Deckende Flächen, klarer Kontrast.")}
+              />
+              <Toggle
+                checked={profile.settings.reducedMotion}
+                onChange={(value) => setting("reducedMotion", value)}
+                label={t("Bewegung reduzieren")}
+              />
+              <Toggle
+                checked={profile.settings.splash !== false}
+                onChange={(value) => update((p) => { p.settings.splash = value; })}
+                label={t("Startanimation")}
+                detail={t("Das Logo baut sich beim Start von EmberDeck kurz auf (etwa 2 Sekunden, Tippen überspringt). Mit „Bewegung reduzieren“ erscheint nur das Logo.")}
+              />
+              <p className="muted">
+                {t("Glaseffekte folgen dem Liquid-Glass-Skill. Inhaltskarten bleiben ruhig und gut lesbar.")}</p>
+            </>
+          )}
+          {current === "themes" && <ThemeSettings mode={mode} />}
+          {current === "hotkeys" && <HotkeySettings />}
+          {current === "pages" && <PageSettings />}
+          {current === "navigation" && <DockSettings />}
+          {current === "integrations" && <IntegrationSettings />}
+          {current === "background" && <>
+            <BackgroundSources />
+            <div className="section-divider" />
+            <h3>{t("Motiv")}</h3>
+            <p className="muted">{t("Alle Motive folgen deiner Akzentfarbe. Bei Bild, Video oder Wallpaper Engine liegt das Motiv darunter und erscheint, falls die Datei fehlt.")}</p>
+            <div className="background-gallery">
+              {(Object.entries(backgroundCatalog) as [BackgroundId, typeof backgroundCatalog[BackgroundId]][]).map(([id,item])=><button key={id} className={`background-choice ${profile.settings.background===id?"selected":""}`} aria-pressed={profile.settings.background===id} onClick={()=>setting("background",id)}>
+                <span className="background-swatch"><BackgroundArt id={id} scheme={resolveDecor(profile.settings.style, profile.settings.decor).scheme}/></span><strong>{item.name}</strong><small>{item.description}</small>
+              </button>)}
+            </div>
+            {([['backgroundBrightness',t("Helligkeit"),.35,1.4],['backgroundTint',t("Akzentintensität"),0,1],['backgroundDim',t("Abdunkelung"),0,.75],['backgroundBlur',t("Unschärfe (Bild/Video)"),0,30]] as const).map(([key,label,min,max])=><BackgroundSlider key={key} setting={key} label={label} min={min} max={max}/>)}
+            <Toggle label={t("Albumcover als Hintergrund")} detail={t("Auf der Medien-Seite liegt das aktuelle Cover unscharf hinter allem.")}
+              checked={profile.settings.dynamicBackground ?? false} onChange={(v) => setting("dynamicBackground", v)} />
+            <p className="muted"><small>{t("Beim Ziehen wird alles außer dem Regler ausgeblendet, damit du den Hintergrund siehst.")}</small></p>
+            <div className="section-divider" />
+            <h3>{t("Abends dunkler")}</h3>
+            <Toggle label={t("Abendprofil")} detail={t("Der Hintergrund wird in diesem Zeitraum gedimmt.")}
+              checked={profile.settings.evening?.enabled ?? false}
+              onChange={(enabled) => update((p) => { p.settings.evening = { from: 21, to: 7, brightness: 0.55, ...p.settings.evening, enabled }; })} />
+            {profile.settings.evening?.enabled && <div className="form-row">
+              <Stepper label={t("Ab")} unit="Uhr" value={profile.settings.evening.from} min={0} max={23} onChange={(from) => update((p) => { p.settings.evening = { ...p.settings.evening!, from: from ?? 21 }; })} />
+              <Stepper label={t("Bis")} unit="Uhr" value={profile.settings.evening.to} min={0} max={23} onChange={(to) => update((p) => { p.settings.evening = { ...p.settings.evening!, to: to ?? 7 }; })} />
+              <Stepper label={t("Helligkeit")} unit="%" value={Math.round(profile.settings.evening.brightness * 100)} min={20} max={100} step={5} onChange={(v) => update((p) => { p.settings.evening = { ...p.settings.evening!, brightness: (v ?? 55) / 100 }; })} />
+            </div>}
+          </>}
+          {current === "display" && (
+            <>
+              <h3>{t("Auf dem richtigen Bildschirm")}</h3>
+              {snapshot.monitors.length ? <ChoiceList label={t("Dashboard-Monitor")} value={displayId}
+                options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}${m.deviceName === snapshot.dashboardDeviceName ? t(" · EmberDeck läuft hier") : ""}` }))}
+                onChange={(id) => { setDisplayId(id); setBrightness(null); }} />
+                : <p className="muted">{t("Keine Monitore erkannt.")}</p>}
+              <Toggle
+                checked={fullscreen}
+                onChange={setFullscreen}
+                label={t("Vollbild ohne Titelleiste")}
+              />
+              <button
+                className="primary-button"
+                disabled={fullscreen && !displayId}
+                onClick={async () => {
+                  const result = await run("display.apply", {
+                    id: displayId,
+                    fullscreen,
+                  });
+                  if (result) {
+                    setting("displayId", displayId);
+                    setting("fullscreen", fullscreen);
+                    toast(t("Monitorzuordnung übernommen."));
+                  }
+                }}
+              >
+                <Monitor size={16} />
+                {t("Monitorzuordnung übernehmen")}</button>
+              <Toggle
+                checked={profile.settings.keepCursor ?? true}
+                onChange={(value) => setting("keepCursor", value)}
+                label={t("Mauszeiger bleibt auf dem Hauptmonitor")}
+                detail={t("Tippen auf das Touchdisplay zieht den Mauszeiger nicht mehr dorthin; er springt an seine vorige Stelle zurück.")}
+              />
+              <Toggle
+                checked={profile.settings.hideTaskbar ?? true}
+                onChange={(value) => setting("hideTaskbar", value)}
+                label={t("Keine Windows-Taskleiste auf dem Panel")}
+                detail={t("Schaltet in Windows „Taskleiste auf allen Bildschirmen anzeigen“ aus, solange das Panel ein Zweitbildschirm ist; auch Hochwischen holt sie dann nicht mehr. Ausschalten stellt deine vorige Windows-Einstellung wieder her.")}
+              />
+              <div className="section-divider" />
+              <h3>{t("Hardwarehelligkeit")}</h3>
+              <p className="muted">
+                {t("DDC/CI muss vom gewählten Monitor unterstützt werden. Softwareabdunkelung wird nicht als Hardwarehelligkeit ausgegeben.")}</p>
+              {ddc === "reading" && <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Helligkeit wird gelesen …")}</p>}
+              {ddc === "none" && <p className="info-box">{t("Dieser Monitor stellt keine DDC/CI-Helligkeitssteuerung bereit (oder sie ist im Monitormenü ausgeschaltet).")}</p>}
+              {brightness !== null && (
+                <label className="field range-field">
+                  {t("Monitorhelligkeit:")}{" "}{brightness}%
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={brightness}
+                    onChange={(e) => setBrightness(Number(e.target.value))}
+                    onPointerUp={() =>
+                      void run("display.brightness", {
+                        id: displayId,
+                        value: brightness,
+                      })
+                    }
+                    onKeyUp={() =>
+                      void run("display.brightness", {
+                        id: displayId,
+                        value: brightness,
+                      })
+                    }
+                  />
+                </label>
+              )}
+              <div className="section-divider" />
+              {autostart !== null && (
+                <Toggle
+                  checked={autostart}
+                  onChange={async (enabled) => {
+                    const result = await run("autostart.set", { enabled });
+                    if (result) setAutostart(enabled);
+                  }}
+                  label={t("EmberDeck mit Windows starten")}
+                  detail={t("Nur für das aktuelle Windows-Konto. Startet nur, wenn der eingestellte Dashboard-Monitor angeschlossen ist; sonst bleibt EmberDeck zu.")}
+                />
+              )}
+              <p className="info-box">
+                {t("Aktuell erkannt:")}{" "}{snapshot.monitors.length} {" "}{t("Monitor(e). Touch auf einem getrennten Display kann den Fokus eines exklusiven Vollbildspiels verändern.")}</p>
+            </>
+          )}
+          {current === "layouts" && (
+            <>
+              <h3>{t("Seiten ·")}{" "}{modeLabels[mode]}</h3>
+              {profile.layouts[mode].map((page, index) => (
+                <div className="page-setting" key={page.id}>
+                  <input
+                    aria-label={t("Seitenname")}
+                    maxLength={80}
+                    value={page.name}
+                    onChange={(e) =>
+                      update((p) => {
+                        p.layouts[mode][index].name = e.target.value;
+                      })
+                    }
+                  />
+                  <button
+                    className="icon-button"
+                    aria-label={t("Seite nach vorn")}
+                    disabled={index === 0}
+                    onClick={() =>
+                      update((p) => {
+                        const pages = p.layouts[mode];
+                        [pages[index - 1], pages[index]] = [
+                          pages[index],
+                          pages[index - 1],
+                        ];
+                      })
+                    }
+                  >
+                    <ArrowUp size={20} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label={t("Seite nach hinten")}
+                    disabled={index === profile.layouts[mode].length - 1}
+                    onClick={() =>
+                      update((p) => {
+                        const pages = p.layouts[mode];
+                        [pages[index + 1], pages[index]] = [
+                          pages[index],
+                          pages[index + 1],
+                        ];
+                      })
+                    }
+                  >
+                    <ArrowDown size={20} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    aria-label={t("Seite entfernen")}
+                    disabled={profile.layouts[mode].length === 1}
+                    onClick={() =>
+                      update((p) => {
+                        p.layouts[mode].splice(index, 1);
+                      })
+                    }
+                  >
+                    <Trash2 size={17} />
+                  </button>
+                </div>
+              ))}
+              <button
+                className="secondary-button"
+                onClick={() =>
+                  update((p) =>
+                    p.layouts[mode].push({
+                      id: uid(),
+                      name: t("Seite {v}", { v: p.layouts[mode].length + 1 }),
+                      widgets: [],
+                    }),
+                  )
+                }
+              >
+                <Plus size={16} />
+                {t("Seite hinzufügen")}</button>
+              <ChoiceChips label={t("Raster")} value={profile.settings.columns} options={[[12, "12 Spalten · fein"], [6, "6 Spalten · grob"]] as const}
+                onChange={(columns) => {
+                  if (columns === 6 && modes.some((m) => profile.layouts[m].some((page) => page.widgets.some((w) => w.x % 2 || w.w % 2)))) {
+                    toast(t("Für das 6er-Raster müssen Widget-Breiten und X-Positionen gerade sein."));
+                    return;
+                  }
+                  setting("columns", columns);
+                }} />
+              <div className="section-divider" />
+              <ProfileSlotsSettings />
+              <div className="section-divider" />
+              <h3>{t("Dein Profil mitnehmen")}</h3>
+              <p className="muted">
+                {t("Enthält Layouts, Darstellung und Shortcuts. Zugangstoken und Home-Assistant-Verbindung bleiben auf diesem PC.")}</p>
+              <div className="button-row">
+                <button
+                  className="secondary-button"
+                  onClick={() => void run("profile.export", profile)}
+                >
+                  <Download size={16} />
+                  {t("Exportieren")}</button>
+                <button
+                  className="secondary-button"
+                  onClick={async () => {
+                    const imported = await run<Profile | null>(
+                      "profile.import",
+                    );
+                    if (imported) {
+                      try {
+                        replace(markImportedActions(validateProfile(imported)));
+                        toast(
+                          t("Profil importiert. Importierte Shortcuts fragen vor dem Ausführen nach – abschaltbar pro Shortcut."),
+                        );
+                      } catch (error) {
+                        toast((error as Error).message);
+                      }
+                    }
+                  }}
+                >
+                  <Upload size={16} />
+                  {t("Importieren")}</button>
+              </div>
+              <div className="section-divider" />
+              {reset ? (
+                <div className="info-box">
+                  {t("Standardlayout wiederherstellen? Deine Shortcuts und Verbindungseinstellungen bleiben erhalten.")}<div className="button-row">
+                    <button
+                      className="danger-button"
+                      onClick={() => {
+                        const layouts = defaultProfile().layouts;
+                        update((p) => {
+                          p.layouts = layouts;
+                        });
+                        setReset(false);
+                      }}
+                    >
+                      {t("Layouts zurücksetzen")}</button>
+                    <button
+                      className="secondary-button"
+                      onClick={() => setReset(false)}
+                    >
+                      {t("Abbrechen")}</button>
+                  </div>
+                </div>
+              ) : (
+                <button className="text-button" onClick={() => setReset(true)}>
+                  {t("Standardlayouts wiederherstellen")}</button>
+              )}
+            </>
+          )}
+          {current === "shortcuts" && <ShortcutSettings />}
+          {current === "weather" && <WeatherLocation />}
+          {current === "automation" && <ModeSettings />}
+          {current === "ha" && (
+            <>
+              <h3>{t("Nur die Meldungen, die zählen")}</h3>
+              <p className="muted">
+                {t("Status:")}{" "}{t(snapshot.haStatus)}{t(". Deine Automationen in Home Assistant entscheiden, was wichtig ist, und senden das Ereignis „emberdeck_notification“. EmberDeck zeigt es als Mitteilung an und ändert keine Automationen.")}</p>
+              <Toggle
+                label={t("Home Assistant verbinden")}
+                checked={ha.enabled}
+                onChange={(enabled) => setHa({ ...ha, enabled })}
+              />
+              <label className="field">
+                {t("Home-Assistant-Adresse")}<input
+                  placeholder={t("http://homeassistant.local:8123")}
+                  value={ha.url}
+                  onChange={(e) => setHa({ ...ha, url: e.target.value })}
+                />
+              </label>
+              {/^http:\/\//i.test(ha.url.trim()) && (
+                <p className="info-box" role="note">
+                  {t("Ohne HTTPS gehen Token und Meldungen unverschlüsselt durch dein Netzwerk. Wenn Home Assistant HTTPS anbietet, die Adresse mit https:// eintragen.")}</p>
+              )}
+              <label className="field">
+                {t("Long-Lived Access Token")}<input
+                  type="password"
+                  autoComplete="off"
+                  value={ha.token}
+                  placeholder={t("Gespeicherten Token beibehalten")}
+                  onChange={(e) => setHa({ ...ha, token: e.target.value })}
+                />
+              </label>
+              <label className="field">
+                {t("Zusätzlich jede Zustandsänderung melden (optional, eine Entitäts-ID pro Zeile)")}<textarea
+                  value={ha.entities}
+                  onChange={(e) => setHa({ ...ha, entities: e.target.value })}
+                  placeholder={t("binary_sensor.beispiel_fertig")}
+                />
+              </label>
+              <button
+                className="primary-button"
+                onClick={async () => {
+                  const result = await run("ha.configure", {
+                    enabled: ha.enabled,
+                    url: ha.url,
+                    token: ha.token,
+                    entities: ha.entities
+                      .split("\n")
+                      .map((x) => x.trim())
+                      .filter(Boolean),
+                  });
+                  if (result) {
+                    setHa({ ...ha, token: "" });
+                    toast(t("Home-Assistant-Einstellungen gespeichert."));
+                  }
+                }}
+              >
+                {t("Verbindung speichern")}</button>
+              <button
+                className="secondary-button"
+                disabled={snapshot.haStatus !== "Verbunden"}
+                onClick={async () => {
+                  if (await run("ha.test")) toast(t("Testmeldung angefordert."));
+                }}
+              >
+                {t("Testmeldung senden")}</button>
+              <button
+                className="secondary-button"
+                onClick={async () => {
+                  if (await run("ha.forget")) {
+                    setHa({ ...ha, enabled: false, token: "" });
+                    toast(t("Verbindung getrennt und Token von diesem PC gelöscht."));
+                  }
+                }}
+              >
+                {t("Token löschen und trennen")}</button>
+              {!!snapshot.haCheck?.length && (
+                <div className="info-box">
+                  <strong>{t("Abgleich beim Verbinden")}</strong>
+                  {snapshot.haCheck.map((line) => <p key={line}><small>{line}</small></p>)}
+                </div>
+              )}
+              <p className="info-box">
+                {t("Token wird mit Windows DPAPI für dein Konto gespeichert. Eingerichtete Zustandsregeln werden beim Verbinden abgeglichen; was schon ansteht, erscheint sofort und Erledigtes verschwindet. Wichtige Meldungen kommen auch bei „Nicht stören“ durch.")}</p>
+            </>
+          )}
+          {current === "notifications" && (
+            <>
+              <h3>{t("Du bestimmst die Ruhe")}</h3>
+              <Toggle
+                label={t("Nicht stören")}
+                checked={profile.settings.dnd}
+                onChange={(value) => setting("dnd", value)}
+                detail={t("Normale Hinweise bleiben im Verlauf. KI-Freigaben werden weiterhin angezeigt.")}
+              />
+              <Toggle
+                label={t("Hinweiston")}
+                checked={profile.settings.sound}
+                onChange={(value) => setting("sound", value)}
+              />
+              <Stepper label={t("Anzeigedauer der Pop-ups")} unit="s" value={profile.settings.popupSeconds} min={3} max={60}
+                onChange={(value) => setting("popupSeconds", value ?? 7)} />
+              <h3>{t("Quellen für Pop-ups")}</h3>
+              {["Home Assistant", "Hardware", "Codex", "Claude Code"].map(
+                (source) => (
+                  <Toggle
+                    key={source}
+                    label={source}
+                    checked={profile.settings.notificationSources.includes(
+                      source,
+                    )}
+                    onChange={(enabled) =>
+                      setting(
+                        "notificationSources",
+                        enabled
+                          ? [...profile.settings.notificationSources, source]
+                          : profile.settings.notificationSources.filter(
+                              (x) => x !== source,
+                            ),
+                      )
+                    }
+                  />
+                ),
+              )}
+            </>
+          )}
+          {current === "help" && help}
+          {current === "help" && (
+            <>
+              <h3>{t("Direkt von diesem PC")}</h3>
+              <dl className="diagnostic-list">
+                <dt>{t("Version")}</dt>
+                <dd>{version || t("Browser-Vorschau")}</dd>
+                <dt>{t("Monitore")}</dt>
+                <dd>
+                  {snapshot.monitors
+                    .map((m) => `${m.width} × ${m.height}`)
+                    .join(", ") || t("Nicht verbunden")}
+                </dd>
+                <dt>{t("Sensoren")}</dt>
+                <dd>
+                  {snapshot.sensors.length} {" "}{t("erkannt ·")}{" "}
+                  {snapshot.sensors.filter((s) => s.value !== null).length} {" "}{t("mit Messwert")}</dd>
+                <dt>{t("Windows-Host RAM")}</dt>
+                <dd>
+                  {snapshot.resources
+                    ? `${snapshot.resources.workingSetMB.toFixed(1)} MB`
+                    : t("Nicht verfügbar")}
+                </dd>
+                <dt>{t("Windows-Host CPU-Zeit")}</dt>
+                <dd>
+                  {snapshot.resources
+                    ? `${snapshot.resources.cpuSeconds.toFixed(1)} s`
+                    : t("Nicht verfügbar")}
+                </dd>
+                <dt>Codex</dt>
+                <dd>{t(snapshot.codex.status)}</dd>
+                <dt>Claude Code</dt>
+                <dd>{t(snapshot.claude.status)}</dd>
+                <dt>Home Assistant</dt>
+                <dd>{t(snapshot.haStatus)}</dd>
+              </dl>
+              <p className="info-box">
+                {t("RAM-Wert umfasst den .NET-Host. WebView2-Unterprozesse sind zusätzlich zu messen. Noch keine Gaming-Performancefreigabe. Logs und automatische Profilsicherung liegen unter %LOCALAPPDATA%\\EmberDeck.")}</p>
+              {snapshot.sensorError && (
+                <p className="muted">{t(snapshot.sensorError)}</p>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+      </>
+      )}
+    </Dialog>
+  );
+}
+const modeHints: Record<AutoMode, string> = labels({
+  gaming: msg("Ein erkanntes Spiel läuft."),
+  development: msg("Du arbeitest an Code oder mit einem KI-Agenten."),
+  discord: msg("Du bist in Discord unterwegs."),
+  media: msg("Musik oder ein Video läuft."),
+  standby: msg("Du warst eine Weile nicht am PC."),
+});
+/** Installed games (from the library scan) with their cover; each one can be kept from switching to Gaming. */
+function GamingGames({ excluded, onChange }: { excluded: string[]; onChange: (excluded: string[]) => void }) {
+  const { run } = useDeck();
+  const [games, setGames] = useState<LibraryGame[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void run<LibraryGame[]>("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list : []); });
+    return () => { live = false; };
+  }, [run]);
+  if (games === null) return <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Spiele werden gelesen …")}</p>;
+  if (!games.length) return <p className="muted">{t("Keine installierten Spiele gefunden (Steam, Epic, Konsole-Bibliothek).")}</p>;
+  const on = games.filter((g) => !excluded.includes(g.id)).length;
+  return <div className="mode-games">
+    <p className="muted"><small>{on} {" "}{t("von")}{" "}{games.length} {" "}{t("Spielen schalten auf Gaming. Antippen zum Ändern.")}</small></p>
+    <div className="mode-game-list">
+      {games.map((game) => {
+        const active = !excluded.includes(game.id);
+        return <button key={game.id} className={`mode-game ${active ? "on" : ""}`} role="switch" aria-checked={active}
+          aria-label={t("{title} schaltet auf Gaming", { title: game.title })}
+          onClick={() => onChange(active ? [...excluded, game.id] : excluded.filter((id) => id !== game.id))}>
+          <GameCover game={game} />
+          <span className="mode-game-text"><strong>{game.title}</strong><small>{game.source}</small></span>
+          <span className="mode-game-state" aria-hidden="true">{active ? <Check size={18} /> : null}</span>
+        </button>;
+      })}
+    </div>
+  </div>;
+}
+function ModeSettings() {
+  const { profile, update, snapshot } = useDeck();
+  const rules = modeRules(profile.settings);
+  const active = activeModes(snapshot, profile.settings);
+  const current = detectMode(snapshot, profile.settings);
+  const set = (change: Partial<ModeRules>) => update((p) => { p.settings.modeRules = { ...modeRules(p.settings), ...change }; });
+  const move = (mode: AutoMode, by: number) => {
+    const order = [...rules.order]; const i = order.indexOf(mode); const j = i + by;
+    if (j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    set({ order });
+  };
+  const lines = (value: string) => value.split("\n").map((s) => s.trim()).filter(Boolean);
+  return <>
+    <h3>{t("Der passende Modus")}</h3>
+    <Toggle label={t("Ansicht automatisch wechseln")} checked={profile.settings.autoMode} onChange={(value) => update((p) => { p.settings.autoMode = value; })}
+      detail={profile.settings.autoMode ? t("Gerade passend: {v}", { v: modeLabels[current] }) : t("Die Ansicht wechselt nur, wenn du sie auswählst.")} />
+    <h4 className="editor-label">{t("Reihenfolge und Regeln")}</h4>
+    <p className="muted"><small>{t("Oben gewinnt. Treffen mehrere Regeln zu, zeigt EmberDeck die höchste eingeschaltete.")}</small></p>
+    <div className="mode-rules">
+      {rules.order.map((mode, index) => {
+        const enabled = !rules.disabled.includes(mode);
+        return <section key={mode} className={`mode-rule ${enabled ? "" : "off"}`}>
+          <div className="mode-rule-head">
+            <span className="mode-rank">{index + 1}</span>
+            <div className="mode-rule-title"><strong>{modeLabels[mode]}</strong><small>{modeHints[mode]}{active[mode] && enabled ? t(" · trifft gerade zu") : ""}</small></div>
+            <div className="mode-rule-move">
+              <button className="icon-button" aria-label={t("{v} höher", { v: modeLabels[mode] })} disabled={index === 0} onClick={() => move(mode, -1)}><ArrowUp size={20} /></button>
+              <button className="icon-button" aria-label={`${modeLabels[mode]} tiefer`} disabled={index === rules.order.length - 1} onClick={() => move(mode, 1)}><ArrowDown size={20} /></button>
+            </div>
+            <label className="mode-switch"><input type="checkbox" role="switch" aria-label={`${modeLabels[mode]} automatisch`} checked={enabled}
+              onChange={(e) => set({ disabled: e.target.checked ? rules.disabled.filter((m) => m !== mode) : [...rules.disabled, mode] })} /></label>
+          </div>
+          {enabled && mode === "gaming" && <>
+            <GamingGames excluded={rules.gamingExcluded} onChange={(gamingExcluded) => set({ gamingExcluded })} />
+            <details className="mode-more"><summary>{t("Weitere Spielprozesse (nicht in der Bibliothek)")}</summary>
+              <label className="field">{t("Einer pro Zeile")}<textarea value={profile.settings.gameProcesses.join("\n")} placeholder={t("z. B. valorant.exe")} onChange={(e) => update((p) => { p.settings.gameProcesses = lines(e.target.value); })} /></label>
+            </details>
+          </>}
+          {enabled && mode === "development" && <>
+            <div className="mode-chips">
+              <button aria-pressed={rules.developmentAgents} onClick={() => set({ developmentAgents: !rules.developmentAgents })}>{t("Aktive KI-Sitzung")}</button>
+              <button aria-pressed={rules.developmentEditors} onClick={() => set({ developmentEditors: !rules.developmentEditors })}>{t("Editor im Vordergrund")}</button>
+            </div>
+            <label className="field">{t("Weitere Programme (Prozessname, einer pro Zeile)")}<textarea value={rules.developmentApps.join("\n")} placeholder={t("z. B. WindowsTerminal")} onChange={(e) => set({ developmentApps: lines(e.target.value) })} /></label>
+          </>}
+          {enabled && mode === "discord" && <div className="mode-chips">
+            <button aria-pressed={rules.discordVoice} onClick={() => set({ discordVoice: !rules.discordVoice })}>{t("Im Sprachkanal")}</button>
+            <button aria-pressed={rules.discordForeground} onClick={() => set({ discordForeground: !rules.discordForeground })}>{t("Discord im Vordergrund")}</button>
+          </div>}
+          {enabled && mode === "standby" && <Stepper label={t("Nach Inaktivität")} unit="min" value={Math.round(profile.settings.standbyAfter / 60)} min={1} max={240}
+            onChange={(minutes) => update((p) => { p.settings.standbyAfter = Math.min(86400, Math.max(60, (minutes ?? 10) * 60)); })} />}
+        </section>;
+      })}
+    </div>
+    <ChoiceChips label={t("Wenn nichts zutrifft")} value={rules.fallback} options={modes.filter((m) => m !== "standby").map((m) => [m, m === "standard" ? t("Start") : modeLabels[m]] as const)}
+      onChange={(fallback) => set({ fallback })} />
+    <Stepper label={t("Wechselverzögerung")} unit="s" value={profile.settings.modeDelay} min={1} max={60}
+      onChange={(delay) => update((p) => { p.settings.modeDelay = delay ?? 5; })} />
+    <p className="info-box">{t("Ein manuell gewählter Modus bleibt, bis sich die Lage ändert oder du „Auto“ wählst. Die Verzögerung verhindert Hin- und Herspringen.")}</p>
+  </>;
+}
+const shortcutTypes: { type: Shortcut["type"]; label: string; hint: string; Icon: typeof Monitor }[] = [
+  { type: "app", label: msg("Programm"), hint: msg("Spiel oder Anwendung starten"), Icon: AppWindow },
+  { type: "folder", label: msg("Ordner"), hint: msg("Ordner im Explorer öffnen"), Icon: FolderOpen },
+  { type: "url", label: msg("Webseite"), hint: msg("Adresse im Browser öffnen"), Icon: Globe },
+  { type: "hotkey", label: msg("Tasten"), hint: msg("Tastenkombination senden"), Icon: Keyboard },
+  { type: "script", label: msg("Skript"), hint: msg("Skript oder Makro ausführen"), Icon: FileCode2 },
+  { type: "system", label: msg("Windows"), hint: msg("Windows-Einstellung öffnen"), Icon: Monitor },
+];
+for (const item of shortcutTypes) localize(item, ["label", "hint"]);
+const systemTargets = [["audio", msg("Sound")], ["display", msg("Anzeige")], ["discord", msg("Discord")]] as const;
+function ShortcutGlyph({ shortcut, size = 24 }: { shortcut: Pick<Shortcut, "type" | "icon">; size?: number }) {
+  if (shortcut.icon) return <img src={shortcut.icon} alt="" width={size} height={size} />;
+  const Icon = shortcutTypes.find((t) => t.type === shortcut.type)?.Icon ?? Monitor;
+  return <Icon size={size} />;
+}
+function ShortcutSettings() {
+  const { profile, update, run, toast } = useDeck();
+  const [draft, setDraft] = useState<Shortcut | null>(null);
+  const [chain, setChain] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const edit = (shortcut: Shortcut) => {
+    setDraft(structuredClone(shortcut));
+    setChain(shortcut.steps ? JSON.stringify(shortcut.steps, null, 2) : "");
+    setAdvanced(!!(shortcut.arguments || shortcut.workingDirectory || shortcut.steps));
+  };
+  const browse = async () => {
+    if (!draft) return;
+    const path = draft.type === "folder" ? await run<string | null>("project.pick") : await run<string | null>("file.pick", { kind: draft.type });
+    if (!path) return;
+    const name = path.split(/[\\/]/).pop()?.replace(/\.(exe|lnk|url|bat|cmd|ps1)$/i, "") ?? "";
+    let icon = draft.icon;
+    if (!icon && draft.type === "app") icon = (await run<string | null>("icon.fromFile", { path })) ?? undefined;
+    setDraft({ ...draft, target: path, label: draft.label || name, icon });
+  };
+  if (draft) {
+    const existing = profile.shortcuts.some((s) => s.id === draft.id);
+    const type = shortcutTypes.find((t) => t.type === draft.type)!;
+    const save = () => {
+      try {
+        const steps = chain.trim() ? JSON.parse(chain) : undefined;
+        if (steps && (!Array.isArray(steps) || steps.length < 1 || steps.length > 12))
+          throw new Error(t("Aktionskette benötigt 1 bis 12 Schritte."));
+        const next = { ...draft, label: draft.label.trim(), steps };
+        update((p) => {
+          const i = p.shortcuts.findIndex((s) => s.id === draft.id);
+          if (i < 0) p.shortcuts.push(next);
+          else p.shortcuts[i] = next;
+        });
+        setDraft(null);
+      } catch (error) {
+        toast((error as Error).message);
+      }
+    };
+    return (
+      <div className="shortcut-editor">
+        <div className="shortcut-editor-head">
+          <button className="text-button" onClick={() => setDraft(null)}><ChevronRight size={16} className="flip" />{t("Alle Shortcuts")}</button>
+          <h3>{existing ? t("Shortcut bearbeiten") : t("Neuer Shortcut")}</h3>
+        </div>
+        <div className="shortcut-preview">
+          <span className="shortcut-preview-tile"><ShortcutGlyph shortcut={draft} size={30} /></span>
+          <label className="field">
+            {t("Name")}<input value={draft.label} maxLength={60} placeholder={t("z. B. Steam")} onChange={(e) => setDraft({ ...draft, label: e.target.value })} />
+          </label>
+        </div>
+        <h4 className="editor-label">{t("Was soll passieren?")}</h4>
+        <div className="shortcut-types" role="radiogroup" aria-label={t("Aktion")}>
+          {shortcutTypes.map(({ type: value, label, Icon }) => (
+            <button key={value} role="radio" aria-checked={draft.type === value} className={draft.type === value ? "active" : ""}
+              onClick={() => setDraft({ ...draft, type: value, target: value === "system" ? "audio" : draft.type === "system" ? "" : draft.target })}>
+              <Icon size={22} /><span>{label}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted editor-hint">{type.hint}</p>
+        {draft.type === "system" ? (
+          <div className="shortcut-types compact" role="radiogroup" aria-label={t("Windows-Aktion")}>
+            {systemTargets.map(([value, label]) => (
+              <button key={value} role="radio" aria-checked={draft.target === value} className={draft.target === value ? "active" : ""}
+                onClick={() => setDraft({ ...draft, target: value, label: draft.label || t(label) })}>{t(label)}</button>
+            ))}
+          </div>
+        ) : (
+          <label className="field">
+            {draft.type === "hotkey" ? t("Tastenkombination") : draft.type === "url" ? t("Adresse") : t("Ziel")}
+            <div className="input-action">
+              <input value={draft.target}
+                placeholder={draft.type === "url" ? "https://…" : draft.type === "hotkey" ? "CTRL+SHIFT+M" : draft.type === "folder" ? t("Ordner wählen") : t("Programm wählen")}
+                onChange={(e) => setDraft({ ...draft, target: e.target.value })} />
+              {["app", "folder", "script"].includes(draft.type) && (
+                <button className="secondary-button" onClick={() => void browse()}><FolderOpen size={18} />{t("Durchsuchen")}</button>
+              )}
+            </div>
+          </label>
+        )}
+        <Toggle label={t("Vor dem Ausführen bestätigen")} checked={draft.confirm ?? false} onChange={(confirm) => setDraft({ ...draft, confirm })}
+          detail={t("Skripte, Tastenkombinationen und Aktionsketten fragen immer nach.")} />
+        <div className="button-row">
+          <button className="secondary-button" onClick={async () => { const icon = await run<string | null>("icon.pick"); if (icon) setDraft({ ...draft, icon }); }}>
+            <ImageIcon size={18} />{t("Eigenes Icon")}</button>
+          {draft.icon && <button className="text-button" onClick={() => setDraft({ ...draft, icon: undefined })}>{t("Icon entfernen")}</button>}
+        </div>
+        <button className="disclosure" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
+          <ChevronRight size={18} />{t("Erweitert")}</button>
+        {advanced && (
+          <div className="shortcut-advanced">
+            {["app", "script"].includes(draft.type) && (
+              <div className="form-row">
+                <label className="field">{t("Startargumente")}<input value={draft.arguments ?? ""} onChange={(e) => setDraft({ ...draft, arguments: e.target.value })} /></label>
+                <label className="field">{t("Arbeitsverzeichnis")}<input value={draft.workingDirectory ?? ""} onChange={(e) => setDraft({ ...draft, workingDirectory: e.target.value })} /></label>
+              </div>
+            )}
+            <label className="field">{t("Gruppe")}<input value={draft.group ?? ""} placeholder={t("z. B. Spiele")} onChange={(e) => setDraft({ ...draft, group: e.target.value })} /></label>
+            <label className="field">
+              {t("Aktionskette (JSON, maximal 12 Schritte)")}<textarea value={chain} onChange={(e) => setChain(e.target.value)} placeholder={'[{"type":"url","target":"https://example.com"}]'} />
+            </label>
+          </div>
+        )}
+        <div className="dialog-actions split">
+          {existing ? (
+            <button className="danger-button" onClick={() => { update((p) => { p.shortcuts = p.shortcuts.filter((s) => s.id !== draft.id); }); setDraft(null); }}>
+              <Trash2 size={18} />{t("Löschen")}</button>
+          ) : <span />}
+          <div className="button-row">
+            <button className="secondary-button" onClick={() => setDraft(null)}>{t("Abbrechen")}</button>
+            <button className="primary-button" disabled={!draft.label.trim() || (!draft.target.trim() && !chain.trim())} onClick={save}>{t("Speichern")}</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      <h3>{t("Ein Tippen. Dein nächster Schritt.")}</h3>
+      <p className="muted">{t("Die ersten zwei erscheinen im Shortcut-Widget, alle unter „Alle“.")}</p>
+      <div className="shortcut-cards">
+        {profile.shortcuts.map((shortcut) => (
+          <button key={shortcut.id} className="shortcut-card" onClick={() => edit(shortcut)}>
+            <span className="shortcut-preview-tile"><ShortcutGlyph shortcut={shortcut} /></span>
+            <span className="shortcut-card-text">
+              <strong>{shortcut.label}</strong>
+              <small>{shortcutTypes.find((t) => t.type === shortcut.type)?.label}{shortcut.group ? ` · ${shortcut.group}` : ""}</small>
+            </span>
+            <Pencil size={16} className="shortcut-card-edit" />
+          </button>
+        ))}
+        <button className="shortcut-card add" onClick={() => edit({ id: uid(), label: "", type: "app", target: "" })}>
+          <span className="shortcut-preview-tile"><Plus size={24} /></span>
+          <span className="shortcut-card-text"><strong>{t("Neuer Shortcut")}</strong><small>{t("Programm, Ordner, Webseite …")}</small></span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+export type BackgroundPreview = { values: Partial<Record<BackgroundSetting, number>>; hideUi: boolean } | null;
+type BackgroundSetting = "backgroundBrightness" | "backgroundTint" | "backgroundDim" | "backgroundBlur";
+export const backgroundPreviewEvent = "emberdeck:background-preview";
+/**
+ * Fine-grained background slider. While dragging, the value is only previewed (App applies it to
+ * the wallpaper and fades out the rest of the UI); it is saved once on release, so one drag is one
+ * undo step and one profile save.
+ */
+function BackgroundSlider({ setting, label, min, max }: { setting: BackgroundSetting; label: string; min: number; max: number }) {
+  const { profile, update } = useDeck();
+  const [draft, setDraft] = useState<number | null>(null);
+  const dragging = useRef(false);
+  const value = draft ?? profile.settings[setting] ?? 0;
+  const px = setting === "backgroundBlur";
+  const send = (preview: BackgroundPreview) => window.dispatchEvent(new CustomEvent(backgroundPreviewEvent, { detail: preview }));
+  const commit = () => {
+    dragging.current = false;
+    if (draft === null) return send(null);
+    const next = draft;
+    setDraft(null);
+    send(null);
+    if (next !== profile.settings[setting]) update((p) => { p.settings[setting] = next; });
+  };
+  return (
+    <label className={`field range-field background-slider ${draft !== null && dragging.current ? "preview-active" : ""}`}>
+      <span>{label}<strong>{px ? `${Math.round(value)} px` : `${Math.round(value * 100)}%`}</strong></span>
+      <input type="range" min={min} max={max} step={px ? "1" : "0.005"} value={value}
+        onPointerDown={() => { dragging.current = true; setDraft(profile.settings[setting] ?? 0); send({ values: { [setting]: profile.settings[setting] ?? 0 }, hideUi: true }); }}
+        onChange={(event) => { const next = Number(event.target.value); setDraft(next); send({ values: { [setting]: next }, hideUi: dragging.current }); }}
+        onPointerUp={commit} onPointerCancel={commit} onKeyUp={commit} onBlur={commit} />
+    </label>
+  );
+}
+type IntegrationStatus ={ games: { steamGridDb: boolean }; discord: { configured: boolean; consoleFallback: boolean } };
+function IntegrationSettings() {
+  const { run, toast } = useDeck();
+  const [status, setStatus] = useState<IntegrationStatus>();
+  const [apiKey, setApiKey] = useState("");
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void run<{ integrations?: IntegrationStatus }>("settings.read").then(result => setStatus(result?.integrations));
+  }, [run]);
+  async function save<T>(method: string, args: unknown, done: string, apply: (value: T) => void) {
+    setBusy(true);
+    try {
+      const result = await run<T>(method, args);
+      if (result !== undefined) { apply(result); toast(done); }
+    } finally { setBusy(false); }
+  }
+  return <section className="integration-settings">
+    <h3>{t("Spiele & Artwork")}</h3>
+    <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, danach von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
+    <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
+    <label className="field">{t("SteamGridDB-API-Schlüssel")}<input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
+        placeholder={status?.games.steamGridDb ? t("Gespeichert · zum Ersetzen neu eingeben") : t("Nicht hinterlegt")}/>
+    </label>
+    <div className="button-row">
+      <button className="primary-button" disabled={busy || !apiKey.trim()} onClick={() => void save<IntegrationStatus["games"]>("games.configure", { apiKey }, t("SteamGridDB-Schlüssel gespeichert."), games => { setApiKey(""); setStatus(s => s && { ...s, games }); })}>{t("Schlüssel speichern")}</button>
+      {status?.games.steamGridDb && <button className="secondary-button" disabled={busy} onClick={() => void save<IntegrationStatus["games"]>("games.configure", { remove: true }, t("SteamGridDB-Schlüssel entfernt."), games => setStatus(s => s && { ...s, games }))}>{t("Entfernen")}</button>}
+    </div>
+    <div className="section-divider" />
+    <h3>{t("Discord-Anwendung")}</h3>
+    <p className="muted">{t("Für Sprachkanäle, Stummschaltung und Kanalwechsel braucht die lokale Discord-Schnittstelle eine eigene Anwendung aus dem Discord Developer Portal (Client-ID und Client Secret).")}</p>
+    <p className="muted"><small>{status?.discord.configured ? t("Eigene Anwendung hinterlegt.") : status?.discord.consoleFallback ? t("Derzeit wird die vorhandene Console-Anbindung mitbenutzt.") : t("Noch keine Anwendung hinterlegt.")}</small></p>
+    <label className="field">{t("Client-ID")}<input inputMode="numeric" autoComplete="off" value={clientId} onChange={e => setClientId(e.target.value.replace(/\D/g, ""))}/></label>
+    <label className="field">{t("Client Secret")}<input type="password" autoComplete="off" value={clientSecret} onChange={e => setClientSecret(e.target.value)}/></label>
+    <div className="button-row">
+      <button className="primary-button" disabled={busy || !clientId || !clientSecret.trim()} onClick={() => void save<IntegrationStatus["discord"]>("discord.configure", { clientId, clientSecret }, t("Discord-Anwendung gespeichert."), discord => { setClientSecret(""); setStatus(s => s && { ...s, discord }); })}>{t("Discord verbinden")}</button>
+      {status?.discord.configured && <button className="secondary-button" disabled={busy} onClick={() => void save<IntegrationStatus["discord"]>("discord.configure", { remove: true }, t("Discord-Anwendung entfernt."), discord => setStatus(s => s && { ...s, discord }))}>{t("Entfernen")}</button>}
+    </div>
+  </section>;
+}
+function DockSettings() {
+  const { profile, update } = useDeck();
+  const items = profile.settings.dockItems;
+  function toggle(item: DockItem) {
+    update(p => { p.settings.dockItems = items.includes(item) ? items.filter(x => x !== item) : [...items, item]; });
+  }
+  function move(item: DockItem, amount: number) {
+    const next = [...items], index = next.indexOf(item);
+    [next[index], next[index + amount]] = [next[index + amount], next[index]];
+    update(p => { p.settings.dockItems = next; });
+  }
+  return <section className="dock-settings">
+    <h3>{t("Deine Menüleiste")}</h3><p className="muted">{t("Wähle bis zu sieben Ziele. Oben in der Liste steht links in der Leiste.")}</p>
+    <div className="dock-preview" aria-hidden="true">{items.map(item => <span key={item}>{dockLabels[item]}</span>)}</div>
+    <div className="dock-order">{items.map((item, index) => <div key={item}><span className="order-rank">{index + 1}</span><strong>{dockLabels[item]}</strong>
+      <button className="secondary-button" aria-label={dockLabels[item] + " weiter nach links"} disabled={index === 0} onClick={() => move(item,-1)}><ArrowUp size={20}/></button>
+      <button className="secondary-button" aria-label={dockLabels[item] + " weiter nach rechts"} disabled={index === items.length-1} onClick={() => move(item,1)}><ArrowDown size={20}/></button>
+    </div>)}</div>
+    {(Object.keys(dockLabels) as DockItem[]).map(item => <Toggle key={item} label={dockLabels[item]}
+      checked={items.includes(item)} onChange={() => toggle(item)}
+      disabled={item === "settings" || (items.includes(item) ? items.length <= 2 : items.length >= 7)}/>)}
+  </section>;
+}
+export function WeatherLocation() {
+  const { profile, update, run } = useDeck();
+  const weather = profile.settings.weather;
+  const [query, setQuery] = useState(weather.name === "Mein Standort" ? "" : weather.name);
+  const [places, setPlaces] = useState<Place[]>([]);
+  const [search, setSearch] = useState(false);
+  const [status, setStatus] = useState("");
+  const [active, setActive] = useState(-1);
+  useEffect(() => {
+    if (!search || query.trim().length < 2) { setPlaces([]); setStatus(""); return; }
+    let live = true;
+    const timer = setTimeout(async () => {
+      setStatus(t("Orte werden gesucht …"));
+      const result = await run<Place[]>("weather.search", {name:query.trim()});
+      if (!live) return;
+      setPlaces(result ?? []); setActive(-1);
+      setStatus(!result ? t("Ortsuche momentan nicht erreichbar.") : result.length ? "" : t("Kein Ort gefunden."));
+    },350);
+    return () => { live = false; clearTimeout(timer); };
+  },[query,search,run]);
+  function choose(place: Place) {
+    setQuery(place.name); setSearch(false); setPlaces([]); setStatus("");
+    update(p => { p.settings.weather = {...weather, enabled:true, name:place.name, latitude:place.latitude, longitude:place.longitude}; });
+  }
+  return <section>
+    <h3>{t("Dein Wetter")}</h3>
+    <Toggle label={t("Wetter abrufen")} checked={weather.enabled} onChange={enabled => update(p => {p.settings.weather.enabled = enabled;})}/>
+    <label className="field">{t("Ortsname")}<input role="combobox" aria-autocomplete="list" aria-expanded={places.length > 0} aria-controls="weather-places"
+        aria-activedescendant={active >= 0 ? "place-"+places[active]?.id : undefined} value={query} autoComplete="off"
+        placeholder={t("Ort oder Postleitzahl eingeben")} onChange={e => {setQuery(e.target.value); setSearch(true);}}
+        onKeyDown={e => {
+          if (e.key === "ArrowDown" && places.length) {e.preventDefault(); setActive(i => (i+1)%places.length);}
+          if (e.key === "ArrowUp" && places.length) {e.preventDefault(); setActive(i => (i-1+places.length)%places.length);}
+          if (e.key === "Enter" && active >= 0) {e.preventDefault(); choose(places[active]);}
+          if (e.key === "Escape") {e.stopPropagation(); setPlaces([]);setSearch(false);}
+        }}/>
+    </label>
+    {status && <p role="status" className="muted">{status}</p>}
+    <div id="weather-places" role="listbox" aria-label={t("Ortsvorschläge")} className="place-results">
+      {places.map((place,i) => <button key={place.id} id={"place-"+place.id} role="option" aria-selected={active === i} onClick={() => choose(place)}>
+        <strong>{place.name}</strong><span>{[place.admin1,place.country].filter(Boolean).join(" · ")}</span>
+      </button>)}
+    </div>
+    <ChoiceChips label={t("Einheit")} value={weather.unit} options={[["celsius", t("Celsius")], ["fahrenheit", t("Fahrenheit")]] as const}
+      onChange={(unit) => update(p => {p.settings.weather.unit = unit;})} />
+    <details><summary>{t("Koordinaten")}</summary><div className="form-row">
+      {(["latitude","longitude"] as const).map(key => <label className="field" key={key}>{key === "latitude" ? t("Breitengrad") : t("Längengrad")}
+        <input type="number" step=".0001" value={weather[key]} onChange={e => update(p => {p.settings.weather[key] = Number(e.target.value);})}/></label>)}
+    </div></details><p className="muted">{t("Ortsuche und Wetter von Open-Meteo.")}</p>
+  </section>;
+}

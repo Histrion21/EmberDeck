@@ -1,0 +1,500 @@
+import { labels, msg } from "./i18n";
+
+export const modes = [
+  "standard",
+  "gaming",
+  "development",
+  "media",
+  "discord",
+  "standby",
+] as const;
+export type Mode = (typeof modes)[number];
+export const modeLabels: Record<Mode, string> = labels({
+  standard: msg("Übersicht"),
+  gaming: msg("Gaming"),
+  development: msg("Development"),
+  media: msg("Medien"),
+  discord: msg("Discord Stream"),
+  standby: msg("Standby"),
+});
+export const dockLabels = labels({ views: msg("Ansichten"), audio: msg("Mixer"), agents: msg("KI-Center"), notifications: msg("Meldungen"),
+  media: msg("Medien"), discord: msg("Discord"), hardware: msg("Sensoren"), shortcuts: msg("Shortcuts"), settings: msg("Einstellungen") });
+export type DockItem = keyof typeof dockLabels;
+export const defaultDock: DockItem[] = ["views", "audio", "agents", "notifications", "settings"];
+export type WidgetKind =
+  | "game"
+  | "clock"
+  | "weather"
+  | "sensors"
+  | "media"
+  | "mixer"
+  | "controls"
+  | "agents"
+  | "shortcuts"
+  | "oled"
+  | "discord"
+  | "notifications"
+  | "limits"
+  | "audiodevices"
+  | "homecontrols"
+  | "network"
+  | "timer"
+  | "calendar"
+  | "windows"
+  | "volume"
+  | "micmute"
+  | "dnd"
+  | "power"
+  | "custom";
+export interface WidgetConfig {
+  title?: string;
+  sensorIds?: string[];
+  display?: "numbers" | "bars" | "graph";
+  warning?: number;
+  pollSeconds?: number;
+  agent?: "codex" | "claude";
+  pinnedSession?: string;
+  monitorId?: string;
+  exitOnInput?: boolean;
+  hotkey?: number;
+  /** Clock: seconds and date line. */
+  showSeconds?: boolean;
+  showDate?: boolean;
+  /** Usage limits: only one agent. */
+  limitsAgent?: "codex" | "claude";
+  /** Shortcuts: only one group. */
+  shortcutGroup?: string;
+  /** Home Assistant switches widget: entity ids in display order. */
+  haEntities?: string[];
+  /** Timer: switch on "Nicht stören" while running. */
+  timerDnd?: boolean;
+  /** Media: show the weather while nothing plays (default on, needs a weather location). */
+  idleWeather?: boolean;
+  /** Card look of this widget; missing = the theme's card style. */
+  cardStyle?: CardStyle;
+  /** Own accent colour for this widget (#rrggbb). */
+  accent?: string;
+  /** Hide the title row (the widget still has its accessible name). */
+  hideTitle?: boolean;
+  /** PC actions widget: one action as a single tile; missing = the whole group. */
+  powerAction?: import("./power").PowerAction;
+  /** Built widget: blocks, data and actions from the widget builder. */
+  custom?: import("./custom").CustomWidget;
+  /** Action when the whole card is held (any widget). */
+  longPress?: import("./custom").Action;
+}
+/** How cards look: glass (default), solid surface, clear (only content) or a thin outline. */
+export type CardStyle = "glass" | "solid" | "clear" | "outline";
+/** A picture, video, slideshow or Wallpaper Engine item behind the dashboard instead of a drawn motif. */
+export type BackgroundMedia =
+  | { type: "image" | "video"; url: string; name: string }
+  | { type: "folder"; seconds: number; name: string }
+  | { type: "wallpaper"; id: string; kind: "video" | "web" | "scene"; url: string; name: string };
+/** Everything a theme changes. */
+export interface ThemeValues {
+  accent: string;
+  background: import("./Backgrounds").BackgroundId;
+  backgroundMedia?: BackgroundMedia | null;
+  backgroundBrightness: number;
+  backgroundTint: number;
+  backgroundDim: number;
+  backgroundBlur?: number;
+  radius: number;
+  gap: number;
+  transparency: number;
+  fontFamily?: string;
+  clockFont?: string;
+  cardStyle?: CardStyle;
+  /** Theme style: palette, scene, logo, mascot, particles and card decoration. Missing = Ember. */
+  style?: StyleId;
+  decor?: Decor;
+}
+export interface Theme { id: string; name: string; values: ThemeValues }
+export const styleIds = ["ember", "bear", "cozy", "cyber", "cats", "winter", "sakura", "ocean", "space"] as const;
+export type StyleId = (typeof styleIds)[number];
+export type Scheme = "dark" | "light";
+export const particleIds = ["none", "embers", "pollen", "motes", "data", "paws", "snow", "petals", "bubbles", "stars", "fireflies", "hearts", "leaves"] as const;
+export type ParticleId = (typeof particleIds)[number];
+export const logoIds = ["deck", "flame", "bear", "mug", "core", "cat", "flake", "blossom", "jelly", "planet"] as const;
+export type LogoId = (typeof logoIds)[number];
+/** Personal adjustments of a theme style. Missing fields use the style's defaults. */
+export interface Decor {
+  scheme?: Scheme;
+  particles?: ParticleId;
+  /** 1 few, 2 some, 3 many. */
+  amount?: 1 | 2 | 3;
+  mascot?: boolean;
+  cardDecor?: boolean;
+  /** Touch feedback: themed burst, plain ripple or none. */
+  feedback?: "theme" | "ripple" | "off";
+  /** Animation strength: 1 calm, 2 gentle, 3 lively. */
+  motion?: 1 | 2 | 3;
+  logo?: LogoId;
+}
+export const gamingStats = ["fps", "frametime", "cpu", "gpu", "ram", "ping", "cputemp", "gputemp", "vram"] as const;
+export type GamingStat = (typeof gamingStats)[number];
+export interface PageOptions {
+  gamingStats?: GamingStat[];
+  gamingLibrary?: boolean;
+  gamingQuick?: boolean;
+  mediaOutput?: boolean;
+  discordTiles?: boolean;
+  standbyWeather?: boolean;
+  standbyCalendar?: boolean;
+  standbyStatus?: boolean;
+  standbySeconds?: boolean;
+}
+export interface Widget {
+  id: string;
+  kind: WidgetKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  config: WidgetConfig;
+}
+export interface Page {
+  id: string;
+  name: string;
+  widgets: Widget[];
+}
+export interface Shortcut {
+  id: string;
+  label: string;
+  type: "app" | "folder" | "url" | "hotkey" | "script" | "system";
+  target: string;
+  arguments?: string;
+  workingDirectory?: string;
+  confirm?: boolean;
+  icon?: string;
+  group?: string;
+  steps?: Omit<Shortcut, "id" | "label">[];
+}
+export interface Profile {
+  version: 1;
+  layouts: Record<Mode, Page[]>;
+  shortcuts: Shortcut[];
+  settings: {
+    /** Interface language (missing = German: profiles from before 0.17 were German-only). */
+    language?: import("./i18n").Language;
+    background: import("./Backgrounds").BackgroundId;
+    backgroundBrightness: number;
+    backgroundTint: number;
+    backgroundDim: number;
+    accent: string;
+    fontScale: number;
+    /** Whole-interface zoom applied by the host (WebView2 ZoomFactor), like Windows display scaling. 1–2. */
+    uiScale: number;
+    /** Touching the panel leaves the mouse cursor where it was (host TouchCursorGuard). Default on. */
+    keepCursor?: boolean;
+    radius: number;
+    gap: number;
+    transparency: number;
+    reducedTransparency: boolean;
+    reducedMotion: boolean;
+    /** No Windows taskbar on the panel while it is a secondary display (missing = on; host TaskbarService). */
+    hideTaskbar?: boolean;
+    /** Startup animation of the logo (missing = on). */
+    splash?: boolean;
+    displayId: string;
+    fullscreen: boolean;
+    weather: {
+      enabled: boolean;
+      name: string;
+      latitude: number;
+      longitude: number;
+      unit: "celsius" | "fahrenheit";
+    };
+    dockItems: DockItem[];
+    autoMode: boolean;
+    gameProcesses: string[];
+    modeDelay: number;
+    standbyAfter: number;
+    dnd: boolean;
+    sound: boolean;
+    popupSeconds: number;
+    notificationSources: string[];
+    columns: 6 | 12;
+    /** Evening profile: darker background between two hours (wraps past midnight). */
+    evening?: { enabled: boolean; from: number; to: number; brightness: number };
+    /** Customised automatic mode switching; missing = previous fixed behaviour. */
+    modeRules?: Partial<import("./modes").ModeRules>;
+    /** Discord voice channels pinned for one-tap joining in the Discord widget. */
+    discordFavorites?: { id: string; name: string; guildId: string; guildName: string }[];
+    /** Own picture/video/slideshow/Wallpaper Engine background; null or missing = drawn motif. */
+    backgroundMedia?: BackgroundMedia | null;
+    /** Blur of a picture or video background in px (0–30). */
+    backgroundBlur?: number;
+    /** Installed Windows font for the whole interface and for clocks; missing = Segoe UI Variable. */
+    fontFamily?: string;
+    clockFont?: string;
+    /** Default card look. */
+    cardStyle?: CardStyle;
+    /** Theme style and its personal adjustments (missing = Ember with defaults). */
+    style?: StyleId;
+    decor?: Decor;
+    /** Accent follows the album cover or the game artwork while one is shown. */
+    autoAccent?: boolean;
+    /** Media view shows the blurred album cover as background. */
+    dynamicBackground?: boolean;
+    /** Own saved themes and the theme each view uses (missing = the normal settings). */
+    themes?: Theme[];
+    modeThemes?: Partial<Record<Mode, string>>;
+    /** Global hotkeys (registered by the host only while enabled). */
+    hotkeys?: import("./hotkeys").HotkeySettings;
+    /** Clock with 24 hours (default) or 12 hours (AM/PM). */
+    clock24?: boolean;
+    /** Network rates in Mbit/s (default, like internet contracts) or MB/s (like downloads). */
+    rateUnit?: "mbit" | "mbyte";
+    /** What the fixed pages show. */
+    pages?: PageOptions;
+    /** Hardware brightness (DDC/CI, 0–100) of the dashboard monitor per view; missing = unchanged. */
+    viewBrightness?: Partial<Record<Mode, number>>;
+    /** Saved widget builder templates. */
+    widgetTemplates?: import("./custom").WidgetTemplate[];
+    /** Updates from GitHub (missing = "auto"): see UpdateMode. */
+    updateMode?: UpdateMode;
+    /** Before 0.17: false = no automatic check; read once as updateMode "off" (loadSavedProfile), then removed. */
+    updateCheck?: boolean;
+    /** Version whose update notice the person dismissed with "Später" (mode "manual"). */
+    updateSkip?: string;
+    /** First-run setup, tour and "what's new" state (missing = profile from before 0.14: no setup). */
+    onboarding?: Onboarding;
+  };
+}
+export const interests = ["gaming", "monitor", "media", "smarthome", "ai", "communication", "productivity", "info"] as const;
+export type Interest = (typeof interests)[number];
+export const setupSteps = ["welcome", "display", "interests", "preset", "design", "integrations", "summary"] as const;
+export type SetupStep = (typeof setupSteps)[number];
+export interface Onboarding {
+  /** Finished or skipped: the setup does not open by itself again (it can be restarted from Hilfe & Info). */
+  setup?: "done" | "skipped";
+  /** Step of a setup in progress (resumes here after a restart). */
+  step?: SetupStep;
+  path?: "quick" | "custom";
+  /** Opened again from Hilfe & Info: the current profile is saved as a profile slot before anything is replaced. */
+  rerun?: boolean;
+  /** Re-run: the chosen preset replaces the Start pages or is added as new pages. */
+  apply?: "replace" | "add";
+  interests?: Interest[];
+  preset?: string;
+  tour?: { done: string[]; dismissed?: boolean; resume?: { chapter: string; step: number } };
+  /** Version whose "what's new" was shown. */
+  seenVersion?: string;
+}
+export interface Sensor {
+  id: string;
+  name: string;
+  group: string;
+  kind: string;
+  unit: string;
+  value: number | null;
+}
+export interface AudioDevice {
+  id: string;
+  name: string;
+  flow: "Render" | "Capture";
+  volume: number;
+  mute: boolean;
+  active: boolean;
+}
+export interface AudioSession {
+  id: string;
+  deviceId: string;
+  name: string;
+  pid: number;
+  volume: number;
+  mute: boolean;
+}
+export interface Media {
+  available: boolean;
+  source?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  cover?: string;
+  playing?: boolean;
+  position?: number;
+  /** Unix ms at which the player reported `position`; the UI extrapolates from there while playing. */
+  positionAt?: number;
+  duration?: number;
+  controls?: {
+    play: boolean;
+    next: boolean;
+    previous: boolean;
+    seek: boolean;
+    shuffle: boolean;
+    repeat: boolean;
+  };
+  shuffle?: boolean;
+  repeat?: string;
+}
+export interface AgentSession {
+  id: string;
+  title: string;
+  cwd: string;
+  status: string;
+  owned: boolean;
+  /** Claude session run natively by EmberDeck (print mode) instead of a terminal. */
+  headless?: boolean;
+  startedAt?: string;
+  model?: string;
+  turnId?: string;
+  step?: string;
+  output?: string;
+  error?: string;
+  updatedAt?: string;
+  telemetryAt?: string;
+  context?: { usedPercent: number | null; size: number | null; updatedAt: string };
+  tokenUsage?: { total?: { totalTokens: number }; modelContextWindow?: number };
+  plan?: { step: string; status: string }[];
+}
+export interface RateWindow {
+  usedPercent: number;
+  windowDurationMins: number | null;
+  resetsAt: number | null;
+}
+export interface AgentState {
+  status: string;
+  connectionId?: string;
+  installed?: boolean;
+  observationEnabled?: boolean;
+  statusLineEnabled?: boolean;
+  telemetryAt?: string;
+  auth?: { loggedIn: boolean; authMethod: string };
+  account?: { type: string; email?: string; planType?: string };
+  limits?: { rateLimits?: { primary?: RateWindow; secondary?: RateWindow } };
+  limitsAt?: string;
+  models?: {
+    id: string;
+    model: string;
+    displayName: string;
+    isDefault: boolean;
+  }[];
+  sessions: AgentSession[];
+}
+export interface Monitor {
+  id: string;
+  deviceName: string;
+  primary: boolean;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** Windows display scaling (1 = 100 %). */
+  scale?: number;
+  portrait?: boolean;
+}
+/** One person in the selected voice channel (Discord RPC voice state; avatarData is added by the host). */
+export interface DiscordVoiceMember {
+  nick?: string;
+  /** Muted locally by this user. */
+  mute?: boolean;
+  user: { id: string; username: string; global_name?: string | null; avatar?: string | null; avatarData?: string };
+  voice_state?: { mute?: boolean; deaf?: boolean; self_mute?: boolean; self_deaf?: boolean; suppress?: boolean };
+}
+export interface DiscordState {
+  ready: boolean;
+  message?: string;
+  /** The signed-in user; avatarData is the profile picture as a data URI (GIF when animated), added by the host. */
+  user?: {id: string; username: string; global_name?: string; avatar?: string | null; avatarData?: string | null};
+  voice?: {id: string; name: string; guild_id?: string; voice_states?: DiscordVoiceMember[]};
+  audio?: {mute: boolean; deaf: boolean; input?: {volume: number}; output?: {volume: number}};
+}
+export interface Game { id: string; title: string; source: string; process: string; artwork?: string }
+export interface Place { id: number; name: string; latitude: number; longitude: number; admin1?: string; country?: string }
+export interface Snapshot {
+  game?: Game;
+  /** Frames per second of the running game (ETW, host FpsService); status explains a missing value. */
+  fps?: { value: number | null; low1?: number | null; low01?: number | null; frameTime?: number | null; frames?: number[] | null; status: string | null; source?: "app" | "service" | null; needsPermission: boolean };
+  /** Last track that played (kept by the host), for "Weiterhören" on the Media page. */
+  mediaLast?: { title: string; artist?: string; album?: string; cover?: string | null; source?: string; app?: string | null; appName?: string | null; at?: string } | null;
+  discord?: DiscordState;
+  /** User ids speaking right now in the selected voice channel (pushed live from Discord events). */
+  discordSpeaking?: string[];
+  dashboardDeviceName?: string;
+  cpuTemperatureIssue?: string | null;
+  time?: string;
+  sensors: Sensor[];
+  sensorError?: string;
+  audio?: { devices: AudioDevice[]; sessions: AudioSession[] };
+  audioError?: string;
+  media?: Media;
+  mediaError?: string;
+  oledActive: boolean;
+  monitors: Monitor[];
+  haStatus: string;
+  /** States read from Home Assistant on the last connect (one line per rule). */
+  haCheck?: string[];
+  /** Controllable Home Assistant entities (lights, switches, scenes …) and calendars with live state. */
+  haControls?: { id: string; domain: string; state: string; name: string }[];
+  network?: { connected: boolean; name?: string; wireless?: boolean; linkMbps?: number | null; downBytes?: number | null; upBytes?: number | null; pingRouter?: number | null; pingInternet?: number | null; lossPercent?: number | null };
+  codex: AgentState;
+  claude: AgentState;
+  activity?: { foreground: string; idleSeconds: number; processes: string[] };
+  resources?: { workingSetMB: number; cpuSeconds: number };
+  /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */
+  update?: UpdateState;
+}
+/**
+ * "auto": the host checks GitHub, and a newer signed release is downloaded and installed by itself after a short
+ * countdown with "Später" (not while a game runs). "manual": only the notice; installing waits for "Jetzt
+ * aktualisieren". "off": no automatic check ("Jetzt suchen" still works).
+ */
+export type UpdateMode = "auto" | "manual" | "off";
+export const updateModes: readonly UpdateMode[] = ["auto", "manual", "off"];
+export interface UpdateState {
+  status: "idle" | "checking" | "current" | "available" | "downloading" | "verifying" | "installing" | "error";
+  current: string;
+  latest?: string | null;
+  notes?: string | null;
+  /** Release page on GitHub (opened through the host command "update.page"). */
+  page?: string | null;
+  error?: string | null;
+  checkedAt?: string | null;
+  /** Download progress of the installer in percent. */
+  progress?: number | null;
+  /** Installed copies update themselves; portable and test copies only get the notice. */
+  canInstall: boolean;
+}
+export interface PendingRequest {
+  key: string;
+  agent: string;
+  connectionId: string;
+  sessionId: string;
+  project: string;
+  method: string;
+  payload: Record<string, unknown>;
+  choices: string[];
+  createdAt: string;
+  stale: boolean;
+}
+export interface Notification {
+  id: string;
+  source: string;
+  title: string;
+  message: string;
+  priority: string;
+  time: string;
+  read: boolean;
+}
+export interface Weather {
+  provider: string;
+  attribution: string;
+  updatedAt: string;
+  data: {
+    current: { time: string; temperature_2m: number; weather_code: number; is_day: number };
+    hourly: {
+      time: string[];
+      temperature_2m: number[];
+      weather_code: number[];
+    };
+    daily: {
+      time: string[];
+      weather_code: number[];
+      temperature_2m_max: number[];
+      temperature_2m_min: number[];
+    };
+    current_units: { temperature_2m: string };
+  };
+}

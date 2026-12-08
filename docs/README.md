@@ -1,0 +1,17 @@
+# EmberDeck documentation
+
+| Guide | For |
+| --- | --- |
+| [Getting started](getting-started.md) | Download, install, first-run setup, update, uninstall |
+| [User guide](user-guide.md) | Views, widgets, editing, themes, automatic views, shortcuts, touch, profiles, settings |
+| [Integrations](integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games and FPS, sensors |
+| [Troubleshooting](troubleshooting.md) | SmartScreen, screens and touch, missing data, integrations, restoring settings |
+| [FAQ](faq.md) | Short answers |
+| [Screenshot gallery](screenshots.md) | Every view, template and theme |
+| [Privacy](PRIVACY.md) | What is stored and which connections EmberDeck makes |
+| [Development](development.md) | Architecture, build, tests, security gate, screenshots, releases |
+
+EmberDeck speaks English and German. The guides quote the labels of the English interface; the pictures show it too.
+
+Project files: [README](../README.md) · [Deutsch](../README.de.md) · [Changelog](../CHANGELOG.md) ·
+[Security](../SECURITY.md) · [Contributing](../CONTRIBUTING.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)

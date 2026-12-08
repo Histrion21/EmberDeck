@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- README header. Rendered twice (?scheme=dark / ?scheme=light) with a transparent background, so it sits on
+     GitHub's own page colour. The screenshot is the real overview capture from docs/media. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="brand.css">
+<style>
+  body { width: 1280px; height: 440px; position: relative; overflow: hidden; }
+  .text { position: absolute; left: 64px; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+  .lockup { font-size: 74px; }
+  .line { margin-top: 24px; font-size: 26px; font-weight: 400; letter-spacing: -0.005em; line-height: 1.32; max-width: 470px; }
+  .glow { left: 560px; top: -60px; width: 800px; height: 560px; }
+  .panel { position: absolute; left: 624px; top: 36px; width: 632px; }
+  body.dark { color: var(--bone); }
+  body.dark .line { color: rgb(244 236 230 / 0.72); }
+  body.light { color: var(--ink); }
+  body.light .line { color: rgb(29 24 32 / 0.68); }
+  body.light .glow { opacity: 0.6; }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="text">
+    <div class="lockup"><span class="mark"></span><span class="wordmark">EmberDeck</span></div>
+    <p class="line">A touch dashboard for the small screen next to your monitor.</p>
+  </div>
+  <div class="panel"><img src="../../media/view-overview.webp" alt=""></div>
+  <script>
+    const query = new URLSearchParams(location.search);
+    document.body.className = query.get("scheme") === "light" ? "light" : "dark";
+    if (query.get("lang") === "de") {
+      document.documentElement.lang = "de";
+      document.querySelector(".line").textContent = "Ein Touch-Dashboard für den kleinen Bildschirm neben deinem Monitor.";
+    }
+  </script>
+</body>
+</html>

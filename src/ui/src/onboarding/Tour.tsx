@@ -1,0 +1,147 @@
+// Interactive tour over the real interface. A spotlight cut-out leaves the highlighted control usable (four
+// shades around it instead of one overlay), a card explains it, and "waitFor: click" steps move on when the
+// person taps the control. Esc or "Pause" stops and remembers the place; "Beenden" ends the tour.
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import type { TourAction, TourChapter } from "./tourChapters";
+import { t } from "../i18n";
+
+export interface TourRun { chapters: TourChapter[]; chapter: number; step: number }
+interface Rect { x: number; y: number; w: number; h: number }
+
+const PAD = 8;
+/** Targets name controls by their German accessible name; in English the name is the translated one. */
+const localSelector = (selector: string) =>
+  selector.replace(/\[aria-label(\$|\^|\*)?="([^"]+)"\]/g, (_all, op: string | undefined, label: string) => `[aria-label${op ?? ""}="${t(label).replace(/["\\]/g, "\\$&")}"]`);
+function findTarget(selector?: string): HTMLElement | null {
+  if (!selector) return null;
+  for (const el of document.querySelectorAll<HTMLElement>(localSelector(selector))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return el;
+  }
+  return null;
+}
+
+export function Tour({ run, onAction, onMove, onPause, onEnd }: {
+  run: TourRun;
+  onAction: (action: TourAction) => void;
+  /** New position (for resuming later). */
+  onMove: (run: TourRun) => void;
+  /** Paused: where to continue, and the chapters already finished in this run. */
+  onPause: (run: TourRun, done: string[]) => void;
+  /** Finished (done = completed chapters) or ended early. */
+  onEnd: (done: string[]) => void;
+}) {
+  const chapter = run.chapters[run.chapter];
+  const step = chapter?.steps[run.step];
+  const [rect, setRect] = useState<Rect | null>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const done = useRef<string[]>([]);
+  const entered = useRef("");
+
+  // Bring the app into the state the step needs, once per step. When the tour resumes in the middle of a
+  // chapter, the last state an earlier step of that chapter asked for is restored first (e.g. edit mode).
+  const resumed = useRef(false);
+  useEffect(() => {
+    const key = `${run.chapter}:${run.step}`;
+    if (entered.current === key) return;
+    entered.current = key;
+    const action = step?.enter ?? (!resumed.current ? chapter?.steps.slice(0, run.step).reverse().find((s) => s.enter)?.enter : undefined);
+    resumed.current = true;
+    if (action) onAction(action);
+  }, [run.chapter, run.step, step, chapter, onAction]);
+
+  // Follow the target (it may appear a moment later, e.g. after a dialog opened, or move on resize).
+  useLayoutEffect(() => {
+    let frame = 0, last = "", scrolled = false;
+    const tick = () => {
+      const el = findTarget(step?.target);
+      // A target inside a scrolling list (e.g. the last settings section) is brought into view once.
+      if (el && !scrolled) { scrolled = true; el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+      const r = el?.getBoundingClientRect();
+      const next = r ? { x: r.left - PAD, y: r.top - PAD, w: r.width + PAD * 2, h: r.height + PAD * 2 } : null;
+      const sig = next ? `${Math.round(next.x)},${Math.round(next.y)},${Math.round(next.w)},${Math.round(next.h)}` : "none";
+      if (sig !== last) { last = sig; setRect(next); }
+      frame = window.setTimeout(tick, 200) as unknown as number;
+    };
+    tick();
+    return () => window.clearTimeout(frame);
+  }, [step?.target]);
+
+  const go = useCallback((delta: 1 | -1) => {
+    let c = run.chapter, s = run.step + delta;
+    if (s >= (run.chapters[c]?.steps.length ?? 0)) {
+      done.current = [...new Set([...done.current, run.chapters[c].id])];
+      if (run.chapters[c].exit) onAction(run.chapters[c].exit!);
+      c += 1; s = 0;
+      if (c >= run.chapters.length) { onEnd(done.current); return; }
+    } else if (s < 0) {
+      if (c === 0) return;
+      c -= 1; s = run.chapters[c].steps.length - 1;
+    }
+    onMove({ ...run, chapter: c, step: s });
+  }, [run, onAction, onEnd, onMove]);
+
+  // Guided steps: tapping the highlighted control moves on (the tap itself still does its normal job).
+  useEffect(() => {
+    if (step?.waitFor !== "click") return;
+    const el = findTarget(step.target);
+    if (!el) return;
+    const on = () => window.setTimeout(() => go(1), 250);
+    el.addEventListener("click", on, { once: true });
+    return () => el.removeEventListener("click", on);
+  }, [step, rect, go]);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); onPause(run, done.current); }
+      if (e.key === "ArrowRight" && step?.waitFor !== "click") go(1);
+      if (e.key === "ArrowLeft") go(-1);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [run, step, go, onPause]);
+
+  useEffect(() => { card.current?.focus({ preventScroll: true }); }, [run.chapter, run.step]);
+
+  if (!chapter || !step) return null;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  // Card next to the target: below if there is room, otherwise above; centred when nothing is highlighted.
+  const cardW = Math.min(440, vw - 32), cardH = card.current?.offsetHeight ?? 260;
+  const style: React.CSSProperties = rect
+    ? (() => {
+      const left = Math.min(Math.max(16, rect.x + rect.w / 2 - cardW / 2), vw - cardW - 16);
+      if (vh - (rect.y + rect.h + 12) >= cardH + 16) return { left, top: rect.y + rect.h + 12, width: cardW };
+      if (rect.y - 12 >= cardH + 16) return { left, top: rect.y - 12 - cardH, width: cardW };
+      // Large target (whole dashboard): the card sits inside it, at the bottom.
+      return { left, top: Math.max(16, Math.min(vh - cardH - 16, rect.y + rect.h - cardH - 24)), width: cardW };
+    })()
+    : { left: (vw - cardW) / 2, top: Math.max(16, vh / 2 - cardH / 2), width: cardW };
+  const total = run.chapters.reduce((n, c) => n + c.steps.length, 0);
+  const position = run.chapters.slice(0, run.chapter).reduce((n, c) => n + c.steps.length, 0) + run.step + 1;
+  return <div className="tour" aria-live="polite">
+    {rect ? <>
+      <i className="tour-shade" style={{ left: 0, top: 0, width: vw, height: Math.max(0, rect.y) }} />
+      <i className="tour-shade" style={{ left: 0, top: rect.y + rect.h, width: vw, height: Math.max(0, vh - rect.y - rect.h) }} />
+      <i className="tour-shade" style={{ left: 0, top: rect.y, width: Math.max(0, rect.x), height: rect.h }} />
+      <i className="tour-shade" style={{ left: rect.x + rect.w, top: rect.y, width: Math.max(0, vw - rect.x - rect.w), height: rect.h }} />
+      <i className={`tour-ring ${step.waitFor ? "pulse" : ""}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }} />
+    </> : <i className="tour-shade" style={{ inset: 0 }} />}
+    <div ref={card} className="tour-card" role="dialog" aria-modal="false" aria-label={`Tour: ${chapter.name}`} tabIndex={-1} style={style}>
+      <div className="tour-card-head">
+        <span>{chapter.name} · {position} {" "}{t("von")}{" "}{total}</span>
+        <button className="icon-button small" aria-label={t("Tour beenden")} onClick={() => onEnd(done.current)}><X size={18} /></button>
+      </div>
+      <h2>{step.title}</h2>
+      <p>{step.text}</p>
+      <div className="tour-progress" aria-hidden="true"><i style={{ width: `${(position / total) * 100}%` }} /></div>
+      <div className="tour-actions">
+        <button className="tour-pause" onClick={() => onPause(run, done.current)}>{t("Später weiter")}</button>
+        {(run.chapter > 0 || run.step > 0) && <button className="secondary-button" onClick={() => go(-1)}>{t("Zurück")}</button>}
+        {step.waitFor === "click"
+          ? <button className="secondary-button" onClick={() => go(1)}>{t("Überspringen")}</button>
+          : <button className="primary-button" onClick={() => go(1)}>{position === total ? t("Fertig") : t("Weiter")}</button>}
+      </div>
+    </div>
+  </div>;
+}

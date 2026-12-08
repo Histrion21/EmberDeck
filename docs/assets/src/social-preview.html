@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- GitHub social preview (Settings > General > Social preview): 1280 x 640, shown when the repository link is shared.
+     Text stays inside the left 560 px so it survives small link cards. The screenshot is the real overview capture. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="brand.css">
+<style>
+  body { width: 1280px; height: 640px; position: relative; overflow: hidden; color: var(--bone);
+    background: radial-gradient(120% 90% at 85% 75%, #2a1a26 0%, var(--coal) 60%); }
+  .text { position: absolute; left: 72px; top: 0; bottom: 0; width: 540px; display: flex; flex-direction: column; justify-content: center; }
+  .lockup { font-size: 80px; }
+  .claim { margin-top: 36px; font-size: 44px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.15; }
+  .line { margin-top: 20px; font-size: 24px; line-height: 1.4; color: rgb(244 236 230 / 0.7); }
+  .glow { left: 560px; top: 40px; width: 900px; height: 640px; }
+  .panel { position: absolute; left: 640px; top: 128px; width: 780px; }
+</style>
+</head>
+<body>
+  <div class="glow"></div>
+  <div class="text">
+    <div class="lockup"><span class="mark"></span><span class="wordmark">EmberDeck</span></div>
+    <p class="claim">Your second screen,<br>put to work.</p>
+    <p class="line">A free, open-source touch dashboard<br>for Windows 10 and 11.</p>
+  </div>
+  <div class="panel"><img src="../../media/view-overview.webp" alt=""></div>
+</body>
+</html>

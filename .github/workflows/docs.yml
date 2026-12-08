@@ -1,0 +1,46 @@
+# Checks the public documentation: Markdown style (markdownlint) and links (lychee), on changes to Markdown files and
+# weekly for external links that may have moved. Read-only token, actions pinned to commit SHAs, no credentials kept.
+# Why these actions: both are the official actions of the respective tools (DavidAnson/markdownlint-cli2,
+# lycheeverse/lychee); the same checks run locally through scripts/release/Test-Docs.ps1.
+name: docs
+on:
+  push:
+    paths: ["**/*.md", "docs/**", ".markdownlint-cli2.jsonc", "lychee.toml", ".github/workflows/docs.yml"]
+  pull_request:
+    paths: ["**/*.md", "docs/**", ".markdownlint-cli2.jsonc", "lychee.toml", ".github/workflows/docs.yml"]
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  markdown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: markdownlint (files and rules in .markdownlint-cli2.jsonc)
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          globs: "**/*.md"
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: lychee (local and external links)
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: >-
+            --config lychee.toml --no-progress
+            README.md README.de.md CHANGELOG.md CONTRIBUTING.md CODE_OF_CONDUCT.md SECURITY.md THIRD_PARTY_NOTICES.md
+            docs/README.md docs/getting-started.md docs/user-guide.md docs/integrations.md docs/troubleshooting.md
+            docs/faq.md docs/screenshots.md docs/development.md docs/PRIVACY.md
+          lycheeVersion: v0.24.2 # same version as scripts/release/Install-ReleaseTools.ps1 (lychee.toml syntax)
+          fail: true
+          jobSummary: true

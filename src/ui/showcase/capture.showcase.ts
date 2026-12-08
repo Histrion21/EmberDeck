@@ -1,0 +1,428 @@
+// Screenshots and clips of the real EmberDeck host for README and docs, with invented demo data (see shim.ts).
+// Run through scripts/showcase/Update-Showcase.ps1. Refuses to run against a host that uses the real profile, and
+// fails if any text from the host's own (real) data shows up in a captured view.
+import { test, expect, chromium, type Browser, type CDPSession, type Page } from "@playwright/test";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { installShim } from "./shim";
+import { demoBundle } from "./demo-data";
+import { defaultProfile } from "../src/profile";
+import { applyPreset, allCapabilities, presetById } from "../src/onboarding/presets";
+import type { Profile, Shortcut } from "../src/types";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { Folder, Gamepad2, Globe, Music2 } from "lucide-react";
+import { setLanguage, t } from "../src/i18n";
+
+const port = process.env.EMBERDECK_SHOWCASE_PORT ?? "9230";
+const out = path.resolve(process.env.EMBERDECK_SHOWCASE_OUT ?? "../../artifacts/showcase");
+const only = process.env.EMBERDECK_SHOWCASE_ONLY?.split(",").map((s) => s.trim()).filter(Boolean);
+const scale = Number(process.env.EMBERDECK_SHOWCASE_SCALE ?? "2");
+const bundle = demoBundle();
+// Interface language of the pictures (README and docs use English). Labels below come from the app's own catalog,
+// so the selectors match whatever language is shown.
+const lang = process.env.EMBERDECK_SHOWCASE_LANG === "de" ? "de" : "en";
+setLanguage(lang);
+const exact = (text: string) => new RegExp(`^${t(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`);
+const themeLabel = (name: string, scheme: "hell" | "dunkel") => `${t(name)} ${t(scheme)}`;
+
+let browser: Browser;
+let page: Page;
+let cdp: CDPSession;
+let guard: Guard[] = [];
+test.describe.configure({ mode: "serial" });
+let version = "";
+
+/** Calls the host (through the shim's allowlist once it is installed). */
+async function native<T = unknown>(method: string, args: unknown = {}): Promise<T> {
+  return page.evaluate(({ method, args }) => new Promise((resolve, reject) => {
+    const bridge = (window as unknown as { chrome: { webview: { postMessage: (v: unknown) => void; addEventListener: (n: string, h: (e: MessageEvent) => void) => void; removeEventListener: (n: string, h: (e: MessageEvent) => void) => void } } }).chrome.webview;
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => reject(new Error(`native ${method} timed out`)), 30_000);
+    const listener = (e: MessageEvent) => { if (e.data?.id !== id) return; clearTimeout(timer); bridge.removeEventListener("message", listener); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.result); };
+    bridge.addEventListener("message", listener);
+    bridge.postMessage({ id, method, args });
+  }), { method, args }) as Promise<T>;
+}
+
+async function viewport(width: number, height: number) {
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
+  await page.waitForTimeout(400);
+}
+
+type Guard = { kind: string; value: string };
+/** Strings from the host's real data (and this PC's account/computer name) that must never appear in a capture.
+ *  Words that the UI bundle itself contains (product vocabulary such as "Discord") and demo values are left out. */
+async function privateStrings(real: any): Promise<Guard[]> {
+  const found: Guard[] = [];
+  const add = (kind: string, v: unknown) => { if (typeof v === "string" && v.trim().length >= 4) found.push({ kind, value: v.trim() }); };
+  const s = real?.snapshot ?? {};
+  s.audio?.devices?.forEach((d: any) => add("audio device", d.name));
+  s.audio?.sessions?.forEach((d: any) => add("audio app", d.name));
+  s.monitors?.forEach((m: any) => add("monitor", m.deviceName));
+  for (const m of [s.media, s.mediaLast]) { add("media", m?.title); add("media", m?.artist); add("media", m?.album); add("media", m?.source); add("media", m?.appName); }
+  add("network", s.network?.name); add("monitor", s.dashboardDeviceName); add("game", s.game?.title);
+  s.sensors?.forEach((x: any) => add("hardware", x.group));
+  for (const a of [s.codex, s.claude]) { add("account", a?.account?.email); a?.sessions?.forEach((x: any) => { add("agent task", x.title); add("path", x.cwd); }); }
+  add("discord", s.discord?.user?.username); add("discord", s.discord?.user?.global_name); add("discord", s.discord?.voice?.name);
+  s.discord?.voice?.voice_states?.forEach((v: any) => { add("discord", v.nick); add("discord", v.user?.username); add("discord", v.user?.global_name); });
+  s.haControls?.forEach((c: any) => add("home", c.name));
+  add("process", s.activity?.foreground); s.activity?.processes?.forEach((p: unknown) => add("process", p));
+  real?.notifications?.forEach((n: any) => { add("notification", n.title); add("notification", n.message); });
+  add("path", real?.app?.dataDir);
+  add("account", os.userInfo().username); add("computer", os.hostname());
+  // Demo texts only (no data: URIs, whose base64 could contain any short word by chance).
+  const demoText = JSON.stringify(bundle, (_k, v) => (typeof v === "string" && v.startsWith("data:") ? undefined : v)).toLowerCase();
+  const assets = path.resolve("dist/assets");
+  const ui = (await Promise.all((await fs.readdir(assets)).filter((f) => f.endsWith(".js")).map((f) => fs.readFile(path.join(assets, f), "utf8")))).join("\n").toLowerCase();
+  // Account, computer and path are always guarded, never exempted as "product vocabulary" or demo text.
+  const always = new Set(["account", "computer", "path"]);
+  const seen = new Set<string>();
+  return found.filter((g) => {
+    const v = g.value.toLowerCase();
+    if (seen.has(v)) return false;
+    if (!always.has(g.kind) && (demoText.includes(v) || ui.includes(v))) return false;
+    seen.add(v); return true;
+  });
+}
+
+async function assertNoPrivateText(name: string) {
+  const text = await page.evaluate(() => [document.body.innerText,
+    ...[...document.querySelectorAll("[title],[aria-label],img[alt]")].map((e) => `${e.getAttribute("title") ?? ""} ${e.getAttribute("aria-label") ?? ""} ${e.getAttribute("alt") ?? ""}`)].join("\n"));
+  const hit = guard.find((g) => text.toLowerCase().includes(g.value.toLowerCase()));
+  if (hit) throw new Error(`Capture "${name}" shows private text from the host (${hit.kind}: ${hit.value.slice(0, 2)}… ${hit.value.length} chars). Nothing was saved.`);
+  const state = await page.evaluate(() => (window as any).__showcase);
+  if (!state) throw new Error("Showcase shim is not active.");
+}
+
+/** English pictures must not show German left-overs: umlauts or common German words in visible text and accessible
+ *  names. Findings are collected in german-leftovers.txt (next to the pictures) for fixing, not hidden. */
+const leftovers = new Map<string, Set<string>>();
+const germanWords = /\b(und|nicht|oder|mit|für|kein|keine|wird|werden|ist|sind|noch|jetzt|hier|alle|neu|einen?|der|die|das|den|dem|zum|zur|bei|von|vom|auf|unter|über|Seite|Einstellungen|öffnen|wählen|löschen|hinzufügen|Ansicht|Verbunden|Bereit|Läuft|Wetter|Mitteilungen|Uhr|Lautstärke|Spiele|Leistung)\b/;
+async function collectGerman(name: string) {
+  if (lang !== "en") return;
+  const lines = await page.evaluate(() => [...document.body.innerText.split("\n"),
+    ...[...document.querySelectorAll("[title],[aria-label],img[alt],[placeholder]")].flatMap((e) => ["title", "aria-label", "alt", "placeholder"].map((a) => e.getAttribute(a) ?? ""))]);
+  for (const line of lines.map((l) => l.trim()).filter(Boolean)) {
+    if (!/[äöüÄÖÜß]/.test(line) && !germanWords.test(line)) continue;
+    // Demo content that is German on purpose (host status texts are translated; names are not).
+    if (/Systemklänge|CPU gesamt|RAM belegt|RAM gesamt|Afterglow|Slow Ember/.test(line) && !germanWords.test(line)) continue;
+    if (!leftovers.has(line)) leftovers.set(line, new Set());
+    leftovers.get(line)!.add(name);
+  }
+  await fs.mkdir(out, { recursive: true });
+  await fs.writeFile(path.join(out, "german-leftovers.txt"), [...leftovers].map(([line, where]) => `${line}\t(${[...where].join(", ")})`).join("\n") + "\n", "utf8");
+}
+
+const wanted = (name: string) => !only || only.some((o) => name.startsWith(o));
+/** Screenshot of the whole view (PNG, device scale 2). */
+async function shot(name: string) {
+  await page.waitForTimeout(250);
+  await assertNoPrivateText(name);
+  await collectGerman(name);
+  await fs.mkdir(path.join(out, "shots"), { recursive: true });
+  await page.screenshot({ path: path.join(out, "shots", `${name}.png`), animations: "allow" });
+}
+
+/** Records the view while `action` runs: frames + timestamps for ffmpeg (Update-Showcase.ps1 encodes GIF/MP4). */
+async function record(name: string, action: () => Promise<void>, fps = 15) {
+  await assertNoPrivateText(name);
+  const dir = path.join(out, "frames", name);
+  await fs.rm(dir, { recursive: true, force: true });
+  await fs.mkdir(dir, { recursive: true });
+  const frames: { file: string; t: number }[] = [];
+  let running = true;
+  const loop = (async () => {
+    const interval = 1000 / fps;
+    while (running) {
+      const started = Date.now();
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 92, optimizeForSpeed: true });
+      const file = `${String(frames.length).padStart(5, "0")}.jpg`;
+      await fs.writeFile(path.join(dir, file), Buffer.from(data, "base64"));
+      frames.push({ file, t: started });
+      const wait = interval - (Date.now() - started);
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    }
+  })();
+  try { await action(); } finally { running = false; await loop; }
+  await assertNoPrivateText(name);
+  // ffmpeg concat list: every frame lasts until the next one was taken (real timing, even if a capture was slow).
+  const lines = frames.map((f, i) => `file '${f.file}'\nduration ${(((frames[i + 1]?.t ?? f.t + 1000 / fps) - f.t) / 1000).toFixed(3)}`);
+  await fs.writeFile(path.join(dir, "frames.txt"), lines.join("\n") + `\nfile '${frames.at(-1)!.file}'\n`);
+}
+
+/** Replaces the saved profile and reloads (the UI saves 450 ms after a change; wait for quiet before and after). */
+async function useProfile(profile: Profile) {
+  const shape = (p: Profile) => JSON.stringify(p.layouts.standard.map((pg) => pg.widgets.map((w) => `${w.kind}@${w.x},${w.y}`)));
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await page.waitForTimeout(1500);
+    await native("profile.save", profile);
+    await page.reload();
+    await page.waitForSelector(".workspace", { timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    const saved = (await native<{ profile: Profile }>("init")).profile;
+    if (shape(saved) === shape(profile) && saved.settings.style === profile.settings.style && !(await page.locator(".setup").count())) return;
+  }
+  throw new Error("Demo profile could not be applied.");
+}
+
+/** Demo shortcuts with own icons: Lucide glyphs (ISC) on an accent tile, drawn to PNG in the page (the profile only
+ *  accepts PNG/JPEG/WebP icons). Targets are placeholders; the shim never lets a shortcut run. */
+let shortcuts: Shortcut[] = [];
+async function makeShortcuts() {
+  const items = [
+    { label: "Browser", type: "url", target: "https://example.com", icon: Globe, from: "#ff9a6b", to: "#d63d8f" },
+    { label: lang === "en" ? "Projects" : "Projekte", type: "folder", target: lang === "en" ? "C:\\Projects" : "C:\\Projekte", icon: Folder, from: "#ffcf6b", to: "#ff7a59" },
+    { label: lang === "en" ? "Music" : "Musik", type: "app", target: "C:\\Program Files\\Demo\\player.exe", icon: Music2, from: "#7ad7ff", to: "#5b6cff" },
+    { label: lang === "en" ? "Games" : "Spiele", type: "app", target: "C:\\Program Files\\Demo\\launcher.exe", icon: Gamepad2, from: "#9bf59b", to: "#1f9e74" },
+  ] as const;
+  const svgs = items.map((i) => ({ svg: renderToStaticMarkup(createElement(i.icon, { color: "#ffffff", size: 48, strokeWidth: 2 })), from: i.from, to: i.to }));
+  const pngs = await page.evaluate((icons) => Promise.all(icons.map(({ svg, from, to }) => new Promise<string>((resolve, reject) => {
+    const c = document.createElement("canvas"); c.width = c.height = 96;
+    const g = c.getContext("2d")!; const grad = g.createLinearGradient(0, 0, 96, 96);
+    grad.addColorStop(0, from); grad.addColorStop(1, to); g.fillStyle = grad;
+    g.beginPath(); g.roundRect(0, 0, 96, 96, 24); g.fill();
+    const img = new Image(); img.onerror = reject;
+    img.onload = () => { g.drawImage(img, 24, 24, 48, 48); resolve(c.toDataURL("image/png")); };
+    img.src = "data:image/svg+xml;base64," + btoa(svg);
+  }))), svgs);
+  shortcuts = items.map((i, n) => ({ id: `demo-shortcut-${n}`, label: i.label, type: i.type, target: i.target, icon: pngs[n] }));
+}
+
+function demoProfile(presetId: string, tweak?: (p: Profile) => void): Profile {
+  const p = applyPreset(defaultProfile(), presetById(presetId)!, allCapabilities(), "replace");
+  if (shortcuts.length) p.shortcuts = structuredClone(shortcuts);
+  p.settings.language = lang;
+  p.settings.weather = { enabled: true, name: "Berlin", latitude: 52.52, longitude: 13.405, unit: "celsius" };
+  p.settings.autoMode = false;
+  p.settings.onboarding = { setup: "done", tour: { done: ["basics"], dismissed: true }, seenVersion: version };
+  tweak?.(p);
+  return p;
+}
+
+async function closeDialogs() {
+  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++) {
+    const close = page.getByRole("dialog").last().getByRole("button", { name: new RegExp(`^(${t("Schließen")}|${t("Fertig")})$`) }).first();
+    if (await close.count()) await close.click(); else await page.keyboard.press("Escape");
+    await page.waitForTimeout(400);
+  }
+}
+async function openView(name: string, settle = 1500) {
+  await page.getByRole("button", { name: t("Ansichten"), exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: t(name), exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.waitForTimeout(settle);
+}
+async function openSettings(tab?: string) {
+  await page.getByRole("button", { name: t("Einstellungen"), exact: true }).first().click();
+  await expect(page.getByRole("dialog").first()).toBeVisible();
+  if (tab) { await page.locator(`[data-tour="settings-tab-${tab}"]`).first().click(); await page.waitForTimeout(700); }
+}
+async function pickTheme(label: string) {
+  await openSettings("themes");
+  await page.getByRole("button", { name: label, exact: true }).click();
+  await page.waitForTimeout(600);
+  await closeDialogs();
+  await page.waitForTimeout(6500); // particles fly over the settings briefly after a change; the toast fades out
+}
+test.beforeAll(async () => {
+  browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  // The DevTools port opens before the interface has loaded; give the host up to 20 s.
+  for (let i = 0; i < 40 && !page; i++) {
+    page = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().startsWith("https://emberdeck.local/"))!;
+    if (!page) await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!page) throw new Error("EmberDeck page not found on the DevTools port.");
+  cdp = await page.context().newCDPSession(page);
+  // Safety first, before anything is changed: this must be a host with its own empty data folder. A reload drops a
+  // shim left over from an earlier connection, so the answer below comes from the host itself.
+  await page.reload();
+  await page.waitForLoadState("domcontentloaded");
+  if (await page.evaluate(() => Boolean((window as any).__showcase))) throw new Error("A previous shim is still active; restart the showcase host.");
+  const info = await native<{ app?: { isolated?: boolean; version?: string } }>("init");
+  if (!info.app?.isolated) throw new Error("Refusing to run the showcase against a host that uses the real profile.");
+  version = info.app.version ?? "";
+  await page.context().addInitScript(installShim, bundle);
+  await page.reload();
+  await page.waitForFunction(() => Boolean((window as any).__showcase), undefined, { timeout: 20_000 });
+  const realInit = await page.evaluate(() => (window as any).__showcaseRealInit);
+  if (!realInit?.snapshot || !Array.isArray(realInit.snapshot.sensors)) throw new Error("The host's own data was not captured, so the privacy check cannot work.");
+  guard = await privateStrings(realInit);
+  console.log(`privacy guard: ${guard.length} strings from this PC (${[...new Set(guard.map((g) => g.kind))].join(", ")})`);
+  await makeShortcuts();
+  await viewport(1280, 720);
+});
+test.afterAll(async () => { await browser?.close(); });
+
+const views: [string, string][] = [["Start", "overview"], ["Gaming", "gaming"], ["Medien", "media"], ["Development", "development"], ["Discord Stream", "discord"], ["Standby", "standby"]];
+
+test("first-run setup", async () => {
+  test.skip(!wanted("setup"), "not selected");
+  await expect(page.locator(".setup")).toBeVisible({ timeout: 30_000 });
+  // The language comes first on the welcome step; the host starts in the Windows language.
+  await page.getByRole("radio", { name: lang === "en" ? "English" : "Deutsch", exact: true }).click();
+  await expect(page.getByRole("heading", { name: t("Willkommen bei EmberDeck") })).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(1200);
+  await shot("setup-welcome");
+  await page.getByRole("button", { name: exact("Selbst einrichten") }).click();
+  if (await page.locator(".display-step").count()) { await page.waitForTimeout(800); await shot("setup-display"); await page.locator(".setup-next").click(); }
+  for (const name of ["Gaming", "Musik & Medien", "Systemüberwachung", "Smart Home"]) await page.getByRole("button", { name: exact(name) }).click();
+  await page.waitForTimeout(500);
+  await shot("setup-interests");
+  await page.locator(".setup-next").click();
+  await expect(page.locator(".live-preview .grid-stack-item").first()).toBeVisible();
+  await page.waitForTimeout(1200);
+  await shot("setup-preset");
+  await page.locator(".setup-next").click();
+  await page.waitForTimeout(1500);
+  await shot("setup-design");
+});
+
+test("views", async () => {
+  test.skip(!wanted("views") && !views.some(([, id]) => wanted(id)), "not selected");
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(18_000); // several snapshots, so the graphs have a history
+  for (const [label, id] of views) {
+    if (!wanted("views") && !wanted(id)) continue;
+    await page.evaluate((on) => (window as any).__showcaseSetGaming(on), id === "gaming");
+    await openView(label, id === "gaming" ? 4500 : 2500);
+    await shot(`view-${id}`);
+  }
+  await page.evaluate(() => (window as any).__showcaseSetGaming(false));
+  await openView("Start");
+});
+
+test("panel sizes", async () => {
+  test.skip(!wanted("sizes"), "not selected");
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(5000);
+  for (const [w, h] of [[1024, 600], [800, 480]]) { await viewport(w, h); await page.waitForTimeout(1200); await shot(`overview-${w}x${h}`); }
+  await viewport(1280, 720);
+});
+
+test("presets", async () => {
+  test.skip(!wanted("presets"), "not selected");
+  for (const id of ["monitor", "smarthome", "media", "ai", "minimal"]) {
+    // Home switches show the demo entities, as after choosing them in the widget's settings.
+    await useProfile(demoProfile(id, (p) => p.layouts.standard.flatMap((pg) => pg.widgets).filter((w) => w.kind === "homecontrols")
+      .forEach((w) => { w.config.haEntities = ["light.desk", "light.ceiling", "switch.fan", "scene.evening"]; })));
+    // Templates without a media widget are shown without a media session: on Start pages the music island would
+    // sit over the top widgets (known issue, BUGS.md).
+    const withMedia = ["media", "minimal"].includes(id);
+    await page.evaluate((on) => (window as any).__showcaseSetMedia(on), withMedia);
+    await page.waitForTimeout(4500);
+    await shot(`preset-${id}`);
+  }
+  await page.evaluate(() => (window as any).__showcaseSetMedia(true));
+});
+
+test("customise", async () => {
+  test.skip(!wanted("customise"), "not selected");
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(4000);
+  await openSettings("appearance");
+  await page.waitForTimeout(800);
+  await shot("settings");
+  await page.locator('[data-tour="settings-tab-themes"]').first().click();
+  await page.waitForTimeout(1200);
+  await shot("settings-themes");
+  await page.locator('[data-tour="settings-tab-help"]').first().click();
+  await page.waitForTimeout(1200);
+  await shot("settings-help");
+  await closeDialogs();
+  await openSettings();
+  await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+  await page.waitForTimeout(1200);
+  await shot("edit-mode");
+  await page.locator('[data-tour="add-widget"]').click();
+  await page.waitForTimeout(1200);
+  await shot("widget-library");
+  await closeDialogs();
+  await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+});
+
+test("themes", async () => {
+  test.skip(!wanted("themes"), "not selected");
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(3000);
+  for (const [label, id] of [[themeLabel("Neon-Horizont", "dunkel"), "cyber"], [themeLabel("Kirschblüte", "hell"), "sakura-light"], [themeLabel("Tiefsee", "dunkel"), "ocean"], [themeLabel("Winterzauber", "dunkel"), "winter"], [themeLabel("Honigbär", "hell"), "bear-light"]]) {
+    await pickTheme(label);
+    await shot(`theme-${id}`);
+  }
+});
+
+test("clips", async () => {
+  test.skip(!wanted("clip"), "not selected");
+  const was = scale;
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
+  await useProfile(demoProfile("balanced"));
+  await page.waitForTimeout(6000);
+  if (wanted("clip-views")) await record("clip-views", async () => {
+    await page.waitForTimeout(1800);
+    await page.evaluate(() => (window as any).__showcaseSetGaming(true));
+    for (const [label] of [["Gaming"], ["Medien"], ["Standby"], ["Start"]]) {
+      await page.getByRole("button", { name: t("Ansichten"), exact: true }).click();
+      await page.waitForTimeout(900);
+      await page.getByRole("dialog").getByRole("button", { name: t(label), exact: true }).click();
+      await page.waitForTimeout(label === "Start" ? 1800 : 2600);
+    }
+    await page.evaluate(() => (window as any).__showcaseSetGaming(false));
+  });
+  if (wanted("clip-edit")) await record("clip-edit", async () => {
+    await page.waitForTimeout(1000);
+    await openSettings();
+    await page.waitForTimeout(700);
+    await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
+    await page.waitForTimeout(1200);
+    // Move the first widget one step to the right and back is invisible; instead swap by dragging the clock down.
+    const item = page.locator(".grid-stack-item").first();
+    const handle = item.locator(".widget-drag-handle");
+    const r = (await handle.boundingBox())!;
+    await page.mouse.move(r.x + 40, r.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(r.x + 260, r.y + 30, { steps: 30 });
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await page.waitForTimeout(900);
+    await page.getByRole("button", { name: t("Rückgängig"), exact: true }).click();
+    await page.waitForTimeout(1100);
+    await page.locator('[data-tour="add-widget"]').click();
+    await page.waitForTimeout(1600);
+    await closeDialogs();
+    await page.waitForTimeout(500);
+    await page.getByRole("button", { name: t("Fertig"), exact: true }).click();
+    await page.waitForTimeout(1200);
+  });
+  if (wanted("clip-themes")) await record("clip-themes", async () => {
+    await page.waitForTimeout(1200);
+    for (const label of [themeLabel("Tiefsee", "dunkel"), themeLabel("Kirschblüte", "hell"), themeLabel("Neon-Horizont", "dunkel"), themeLabel("Ember", "dunkel")]) {
+      await openSettings("themes");
+      await page.waitForTimeout(500);
+      await page.getByRole("button", { name: label, exact: true }).click();
+      await page.waitForTimeout(700);
+      await closeDialogs();
+      await page.waitForTimeout(2400);
+    }
+  });
+  if (wanted("clip-setup")) {
+    await openSettings("help");
+    await page.getByRole("button", { name: t("Einrichtung erneut starten") }).click();
+    await expect(page.locator(".setup")).toBeVisible();
+    await record("clip-setup", async () => {
+      await page.waitForTimeout(1500);
+      await page.getByRole("button", { name: new RegExp(`${t("Selbst einrichten")}|${t("Neu zusammenstellen")}`) }).click();
+      await page.waitForTimeout(1300);
+      if (await page.locator(".display-step").count()) { await page.locator(".setup-next").click(); await page.waitForTimeout(900); }
+      for (const name of ["Gaming", "Musik & Medien"]) { await page.getByRole("button", { name: exact(name) }).click(); await page.waitForTimeout(350); }
+      await page.waitForTimeout(500);
+      await page.locator(".setup-next").click();
+      await page.waitForTimeout(1600);
+      for (const name of ["Gaming", "Ausgewogen", "Für dich"]) { await page.getByRole("radio", { name: exact(name) }).first().click(); await page.waitForTimeout(1300); }
+      await page.locator(".setup-next").click();
+      await page.waitForTimeout(1800);
+    });
+    await page.getByRole("button", { name: t("Abbrechen") }).click().catch(() => undefined);
+  }
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: was, mobile: false });
+});

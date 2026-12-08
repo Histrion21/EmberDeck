@@ -1,0 +1,67 @@
+# EmberDeck – Threat Model
+
+Stand 0.15.0. Grundlage für Audit, Härtung und Release-Gate (`scripts/security/Invoke-SecurityAudit.ps1`). Öffentlich, ohne vertrauliche Details.
+
+## System und Vertrauensgrenzen
+
+```
+ ┌───────────────────────────── Windows-Benutzersitzung (normale Rechte) ─────────────────────────────┐
+ │  EmberDeck.exe (WPF-Host, .NET 10)                                                                 │
+ │   ├─ WebView2  https://emberdeck.local  (eigene UI, CSP)  ──postMessage {id,method,args}──► Host    │  B1
+ │   │     └─ iframe: Wallpaper-Engine-Web-Hintergrund (fremder Inhalt, sandbox)                        │  B2
+ │   ├─ Startet Programme/Skripte/URLs (Shortcuts, Widget-Aktionen, Spiele)                            │  B3
+ │   ├─ Liest/schreibt %LOCALAPPDATA%\EmberDeck (Profil, Sicherungen, Caches, HA-Token per DPAPI)      │  B4
+ │   ├─ Netzwerk: Home Assistant (LAN, WebSocket), Open-Meteo, SteamGridDB, Ping 1.1.1.1               │  B5
+ │   ├─ Lokale Prozesse: Codex app-server (stdio), Claude Code CLI, Discord-RPC (Named Pipe)            │  B6
+ │   └─ Liest flüchtigen HKLM-Wert des CPU-Dienstes                                                     │
+ └────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ ┌──────── LocalSystem ────────┐   ┌──────── elevated (UAC) ────────┐   ┌──── Release-Kette ────┐
+ │ EmberDeckCpuSensor-Dienst    │B7 │ Inno-Engine (Installation)       │B8 │ Build.ps1, GitHub     │ B9
+ │ (Program Files\…\Sensor)     │   │ gestartet vom Setup aus %TEMP%   │   │ Actions, Abhängigkeiten│
+ └──────────────────────────────┘   └──────────────────────────────────┘   └────────────────────────┘
+```
+
+## Schützenswerte Werte
+
+| Wert | Ort | Schutzbedarf |
+| --- | --- | --- |
+| Home-Assistant-Token (Vollzugriff auf das HA-Konto) | `ha-token.bin`, DPAPI, an HA-Adresse gebunden | hoch |
+| Weitere Zugangsdaten (SteamGridDB-Key, Discord-RPC-App) | Windows-Anmeldeinformationen (`EmberDeck/<name>`) | mittel |
+| Fähigkeit, Programme/Skripte zu starten | Shortcuts, Widget-Aktionen | hoch (Codeausführung als Benutzer) |
+| KI-Agenten mit Datei-/Befehlszugriff (Codex, Claude) | lokale CLIs, Freigaben über EmberDeck | hoch |
+| Profil (Layouts, Shortcuts, Orte) | `profile.json`, Sicherungen | mittel (Privatsphäre) |
+| Systemrechte des CPU-Dienstes und der Installation | Dienst, Installer | hoch |
+| Integrität ausgelieferter Dateien | Setup, Portable-ZIP | hoch |
+
+## Angreifer und Eingänge
+
+| Quelle (nicht vertrauenswürdig) | Erreicht | Grenze |
+| --- | --- | --- |
+| Importierte Profile, Themes, Widget-Vorlagen (fremde Datei) | Shortcuts, Aktionen, Hintergründe | B3/B4 |
+| Wallpaper-Engine-Workshop-Inhalte (Web/Video, Projektdateien) | iframe, Dateizugriff über virtuellen Host | B2/B4 |
+| Home-Assistant-Antworten, Kalender, Entitätsnamen | UI-Anzeige, Mitteilungen | B5 |
+| Discord-RPC-Daten (Namen, Avatare), Spielebibliotheken (SQLite/JSON anderer Launcher) | UI-Anzeige, Spielstart | B6/B3 |
+| Ausgaben von Codex/Claude (Modellantworten, Freigabeanfragen) | Freigabedialoge, Mitteilungen | B6 |
+| Netzwerk (Open-Meteo, SteamGridDB, Ping, WebView2-Download im Setup) | Anzeige, Caches | B5/B8 |
+| Andere Prozesse desselben Benutzers | Datenordner, %TEMP%, CDP-Port bei `--inspect-ui` (nur Debug) | B4/B8 |
+| Andere Windows-Konten auf demselben PC | vorhersagbare Pipe-Namen, Programmordner außerhalb von „Programme“ | B6/B8 |
+| Fremde Projektordner (geklonte Repositorys) | Claude-Hintergrundaufgaben, Startordner von Programmen | B3/B6 |
+| Manipulierte Abhängigkeiten / Actions | Build | B9 |
+
+Nicht im Modell: Angreifer mit Adminrechten auf dem PC (hat ohnehin alles), physischer Zugriff.
+
+## Hauptbedrohungen und Gegenmaßnahmen
+
+| ID | Bedrohung | Gegenmaßnahme (Soll) |
+| --- | --- | --- |
+| T1 | Fremder Inhalt (iframe, navigierte Seite) ruft Host-Befehle | Herkunftsprüfung je Nachricht (`https://emberdeck.local/`), Navigation/neue Fenster blockiert, CSP, Wallpaper-iframe sandboxed |
+| T2 | Importierte Datei startet Programme/Skripte ohne Zustimmung | Validierung; Ausführung nur nach ausdrücklicher Bedienung; Programme mit Argumenten, Skripte, Aktionsketten, fremde Startordner und Netzwerkordner mit Bestätigung; importierte Shortcuts immer mit Bestätigung; UNC-/Gerätepfade vor jedem Dateizugriff abgelehnt (kein NTLM-Abfluss) |
+| T3 | Path Traversal und Querzugriff über virtuelle Hosts/Dateiauswahl | Mappings nur auf gewählte Ordner, `DenyCors` (kein fetch aus anderen Ursprüngen, z. B. Web-Wallpaper → Diashow), Kanonisierung, Größenlimits |
+| T4 | Token-Abfluss (Logs, Diagnose, Export, Profil, Release) | DPAPI/Credential Manager, Logs nur Bereich/Typ/Code, Diagnose als Allowlist, Secret-Scans in Hooks/CI/Release |
+| T5 | KI-Agent führt ungefragt Befehle aus (Prompt Injection, Projekt-Hooks) | Keine automatische Freigabe; jede Freigabe einzeln durch den Menschen; Ausgaben nur als Text; Hintergrundaufgaben ohne Projekt-Einstellungen/MCP (`--setting-sources user --strict-mcp-config`); PowerShell nur mit vollem Pfad; Hook-Pipes nur an dieses Konto (Eigentümerprüfung, `FirstPipeInstance`) |
+| T6 | Rechteausweitung über Dienst/Installer | Dienst mit genau einer, kleinen Eingabe (FPS-Anfrage über lokale Pipe: max. 2 KB, max. 64 Prozess-IDs, eine Anfrage je Verbindung, Zeitlimit; angemeldete Benutzer dürfen fragen, aber keine Pipe-Instanzen anlegen; Netzwerk gesperrt; erste Instanz exklusiv), Binärdateien nur in Program Files; Installation für alle nur unter „Programme“; Engine-Datei nach dem Entpacken gesperrt und per SHA-256 geprüft; PawnIO-Treiber nur in einer fest gepinnten Version (SHA-256 im Setup und in der Engine, Signatur des Herausgebers), gesperrt bis zur Ausführung; Protokoll in zufälligem Ordner; WebView2-Download mit Signatur- und Sperrlistenprüfung |
+| T7 | Manipulierte Updates/Releases | Updater (`UpdateService.cs`): nur `/releases/latest` (stabil, keine Entwürfe/Vorabversionen), nur neuere Versionen (kein Downgrade), Downloads nur von `github.com/<Repo>/releases/download/v<Version>/` mit Größengrenzen; `SHA256SUMS.txt` muss eine gültige ECDSA-P-256-Signatur des in der App eingebauten Release-Schlüssels tragen, der Installer muss zur Prüfsumme passen und bleibt bis zum Start gesperrt; sonst wird nichts ausgeführt. Privater Schlüssel nur lokal (DPAPI, `.security-local/`, Sicherung passwortgeschützt). Rest-Risiko: Kompromittierung von Schlüssel **und** GitHub-Konto des Maintainers; im Update-Modus „Automatisch“ (Standard) installierte sich ein so signiertes Release nach dem Countdown ohne weitere Bestätigung (Gegenmaßnahmen: Schlüssel nur lokal und offline gesichert, Zwei-Faktor-Anmeldung für das GitHub-Konto); Releases weiterhin ohne Authenticode-Signatur (docs/security/UPDATES.md, docs/RELEASE.md) |
+| T8 | Private Daten im öffentlichen Repo/Release | Datenschutz-Scan (eigene Regeln), Allowlist für Release-Dateien, keine Build-Pfade in Binärdateien, saubere Veröffentlichung ohne private Historie |
+| T9 | Supply Chain (npm/NuGet/Actions) | Lockfiles, OSV-Scanner, npm audit, SHA-gepinnte Actions, minimale Workflow-Rechte, Dependabot |
+| T11 | Gefälschte FPS-Daten über eine fremde Pipe gleichen Namens | Die App nimmt Antworten nur an, wenn die Pipe LocalSystem oder den Administratoren gehört (ein normales Konto kann das nicht fälschen) |
+| T10 | Debug-Schnittstelle | `--inspect-ui` existiert nur in Debug-Builds (Release ignoriert den Schalter), bindet nur an 127.0.0.1 und nur auf ausdrücklichen Startparameter |

@@ -1,0 +1,48 @@
+# Security policy
+
+## Reporting a vulnerability
+
+Please **do not open a public issue** for security problems. Report them privately through GitHub:
+**Security** tab → **Advisories** → **Report a vulnerability**
+([GitHub documentation](https://docs.github.com/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability)).
+Reports in English or German are welcome.
+
+Helpful details: the affected version (**Settings → Help & info**), steps to reproduce, expected and actual
+behaviour, and the possible impact. Please do not send real credentials, tokens or personal data; masked values such
+as `abcd…` are enough.
+
+EmberDeck is maintained by one person in their spare time. You will usually get a first answer within 14 days. There
+is no bug bounty.
+
+## Supported versions
+
+Security fixes are made for the latest published version only. Please update before reporting.
+
+## Scope
+
+In scope: the Windows host (`src/EmberDeck`), the interface (`src/ui`), the EmberDeck service
+(`src/EmberDeck.CpuSensor`), the installer and setup (`installer/`, `src/EmberDeck.Setup`) and the scripts in this
+repository.
+
+Out of scope: vulnerabilities in Home Assistant, Discord, Claude Code, Codex, Wallpaper Engine, PawnIO or Windows
+itself (please report those to their projects), and attacks that already require administrator rights or control of
+the signed-in Windows account.
+
+## How the project checks security
+
+- Threat model: [docs/security/THREAT_MODEL.md](docs/security/THREAT_MODEL.md) (German). Data flows:
+  [docs/PRIVACY.md](docs/PRIVACY.md).
+- Every commit and push passes a local security gate (`scripts/security/Invoke-SecurityAudit.ps1`, Git hooks): secret
+  scanning, personal data, forbidden files, dependency advisories, static analysis, workflow checks and build policy.
+- GitHub Actions repeat these checks (`security.yml`) and run CodeQL (`codeql.yml`). Dependabot proposes updates.
+- Releases are built by `scripts/Build.ps1 -Installer`, which checks every release file against an allowlist, personal
+  identifiers and secrets, and adds SHA-256 checksums and a CycloneDX SBOM.
+- The in-app updater installs a release only if `SHA256SUMS.txt` carries a valid signature from the release key built
+  into EmberDeck (`SHA256SUMS.txt.sig`, ECDSA P-256) and the installer matches its checksum. The private key never
+  leaves the maintainer's PC.
+- Releases are not code-signed (Authenticode) yet. Verify manual downloads with `SHA256SUMS.txt`.
+
+---
+
+**Deutsch:** Sicherheitslücken bitte nicht als öffentliches Issue, sondern vertraulich über den Reiter **Security →
+Advisories → Report a vulnerability** melden. Meldungen auf Deutsch sind willkommen.

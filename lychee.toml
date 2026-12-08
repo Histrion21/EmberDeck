@@ -1,0 +1,28 @@
+# Link check for the public documentation (local: scripts/release/Test-Docs.ps1, CI: .github/workflows/docs.yml).
+
+# Also check #anchors inside the Markdown files.
+include_fragments = "anchor-only"
+max_retries = 3
+retry_wait_time = 2
+timeout = 20
+# 429: rate limited by the server, not a broken link.
+accept = ["200..=299", "429"]
+
+exclude = [
+  # Repository-relative links (releases, issues, actions, discussions, advisories) only exist on github.com.
+  '/releases/latest',
+  '/issues/new',
+  '/issues$',
+  '/actions/workflows/',
+  '/discussions',
+  '/security/advisories',
+  # Placeholder used in templates.
+  'OWNER/EmberDeck',
+  # Placeholders in examples.
+  'example\.com',
+  'homeassistant\.local',
+  # Sites that block automated checks but are correct.
+  '^https://www\.nuget\.org/packages/',
+]
+
+exclude_path = ["artifacts", "node_modules", ".tools", "src/ui/node_modules"]

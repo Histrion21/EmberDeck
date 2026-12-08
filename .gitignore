@@ -1,0 +1,106 @@
+**/bin/
+**/obj/
+**/node_modules/
+src/ui/dist/
+artifacts/
+.tools/
+src/agents/
+test-results/
+playwright-report/
+*.user
+*.log
+.env*
+!.env.example
+**/*.tsbuildinfo
+# --- Internal working material (local only) -----------------------------------------------
+# Task lists, specs, verification logs, research notes, audit reports, third-party protocol copies, ad-hoc
+# diagnostics and the one-off tools of the first publication. scripts/security/forbidden-files.txt keeps the
+# sensitive ones out even with "git add -f".
+TASKS.md
+PROJECT_SPEC.md
+docs/FEATURE_INVENTORY.md
+docs/VERIFICATION.md
+docs/reference/
+docs/protocol/
+docs/changelog-archive.de.md
+docs/security/SECURITY_REPORT.md
+docs/security/PUBLISHING.md
+docs/security/GITHUB_SETUP.md
+scripts/check-*.mjs
+scripts/inspect-ui.mjs
+scripts/test-installed.mjs
+scripts/Measure-Resources.ps1
+scripts/security/Export-PublicRepo.ps1
+scripts/release/Initialize-GitHubRepo.ps1
+scripts/release/Set-RepoSlug.ps1
+src/ui/showcase/readme-preview.showcase.ts
+
+# --- Local, personal and secret material (never public) -------------------------------
+# AI assistants, editors and local planning: instructions, skills, plans and generated maps stay in the local
+# working copy and are never versioned. scripts/security/forbidden-files.txt makes the pre-commit hook, the
+# security gate and the CI privacy job fail if one is added anyway (for example with "git add -f").
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+HANDOFF.md
+.claude/
+.agents/
+.codex/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.continue/
+.aider*
+.serena/
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.github/chatmodes/
+docs/superpowers/
+docs/design/
+graphify-out/
+.graphifyignore
+.vscode/
+.idea/
+.mcp.json
+**/.mcp.json
+# Credentials, keys, certificates (code signing certificates stay outside the repository)
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+*.cer
+*.crt
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+*.secret
+*.secrets
+secrets/
+.secrets/
+# EmberDeck runtime data, if a copy ever lands in the working tree
+profile*.json
+!docs/examples/*.example.json
+ha-token.bin
+home-assistant.json
+*.unreadable-*.json
+# Databases, dumps, backups, archives
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.backup
+*.dump
+*.tmp
+*.zip
+*.7z
+# Security reports with details stay local (artifacts/security is already ignored)
+security-reports/
+*.sarif
+
+# Local security configuration (personal identifiers for the privacy scan)
+.security-local/

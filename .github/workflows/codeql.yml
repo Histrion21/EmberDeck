@@ -1,0 +1,47 @@
+# CodeQL for C# (manual Windows build) and TypeScript. Only this job may write security events.
+name: codeql
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "41 3 * * 2"
+permissions:
+  contents: read
+jobs:
+  analyze:
+    # Code scanning results can only be uploaded for public repositories (or with GitHub Advanced Security).
+    if: ${{ github.event.repository.private != true }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            build-mode: manual
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        if: matrix.language == 'csharp'
+        with:
+          global-json-file: global.json
+      - uses: github/codeql-action/init@181d5eefc20863364f96762470ba6f862bdef56b # v3.29.2
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+      - name: Build (C#)
+        if: matrix.language == 'csharp'
+        run: |
+          dotnet build src/EmberDeck/EmberDeck.csproj -c Release
+          dotnet build src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj -c Release
+      - uses: github/codeql-action/analyze@181d5eefc20863364f96762470ba6f862bdef56b # v3.29.2
+        with:
+          category: /language:${{ matrix.language }}

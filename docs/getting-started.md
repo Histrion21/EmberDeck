@@ -1,0 +1,131 @@
+# Getting started
+
+This guide takes you from download to a working dashboard in about five minutes. You do not need any developer
+tools, Git or a GitHub account.
+
+> [!NOTE]
+> EmberDeck speaks English and German. You choose the language on the first screen of the setup and can change it any
+> time under **Settings → Appearance → Sprache · Language**. This guide quotes the English labels.
+
+## What you need
+
+| | |
+| --- | --- |
+| **Windows** | Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). ARM devices are not supported. |
+| **Screen** | A second screen of any size. EmberDeck is designed for 7- to 10-inch touch panels (800 × 480 to 1920 × 1200) but works on any monitor. You can also try it on your main screen. |
+| **Touch** | Optional. Mouse and keyboard work everywhere. |
+| **WebView2** | The Microsoft Edge WebView2 Runtime. It is part of Windows 11 and most Windows 10 installations; the setup offers to install it if it is missing. |
+| **Disk space** | About 350 MB (the setup checks this). |
+
+## 1. Download
+
+1. Open the [latest release](../../../releases/latest).
+2. Under **Assets**, download `EmberDeck-Setup-<version>.exe`.
+3. Optional but recommended: check that the download is intact. Open PowerShell in your Downloads folder and run
+
+   ```powershell
+   Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup-<version>.exe
+   ```
+
+   The result must match the line for that file in `SHA256SUMS.txt` from the same release.
+
+Other files in a release: a portable ZIP (no installation, see [below](#portable-version)), a silent installer for
+automated setups and for the in-app updater, the signature of the checksum list (`SHA256SUMS.txt.sig`), a software
+bill of materials (`*.cdx.json`) and the changelog.
+
+## 2. Install
+
+Double-click the setup.
+
+**Windows protected your PC?** The setup is not code-signed yet, so SmartScreen warns the first time. Choose
+**More info → Run anyway**. Do not turn SmartScreen or your antivirus off. If Windows blocks the file completely,
+*Smart App Control* is on; see [troubleshooting](troubleshooting.md#windows-protected-your-pc-smartscreen).
+
+The setup opens in the language of your Windows; **Deutsch | English** at the top right switches it, and EmberDeck
+starts in the language you pick here. The setup checks your Windows version, free space and WebView2, then offers two
+ways to install:
+
+| Option | What it does | Choose it if |
+| --- | --- | --- |
+| **For all users** (default) | Installs to `C:\Program Files\EmberDeck`. Windows asks once for administrator rights. Adds the small EmberDeck service that measures FPS in games and reads the CPU temperature on Intel processors. If the needed driver (PawnIO) is missing on an Intel PC, the setup downloads the official signed version and checks it (pre-selected; untick it under **Options**). | You want everything to work without further steps. |
+| **Just for me** (under **Options**) | Installs to your user folder without administrator rights. No service: the CPU temperature is not available, and FPS need a one-time unlock that takes effect after you sign in to Windows again. | You cannot or do not want to use administrator rights. |
+
+Under **Options** you can also pick the folder, add a desktop shortcut or autostart, and untick **Install updates
+automatically** if EmberDeck should only report new versions (see [Updating](#updating)).
+
+## 3. First-run setup
+
+EmberDeck opens a short setup on its own. Its first screen asks for the language (**Sprache · Language**). Then choose
+**Quick setup** for a recommended dashboard in under a minute, or **Set up myself**:
+
+<p align="center"><img src="media/setup-welcome.webp" width="80%" alt="EmberDeck first-run welcome screen with the language choice and the options to set up quickly, set up step by step or later"></p>
+
+1. **Display**: pick the screen EmberDeck should use. Tap a screen on the map to select it, then **Show on this
+   screen** moves EmberDeck there. If touching the panel moves the pointer on another screen, use **Assign touch to
+   the screen**.
+2. **Interests**: gaming, system monitoring, music, smart home, AI, communication, productivity, clock and weather.
+   Pick as many as you like.
+3. **Dashboard**: choose a template. The preview on the right uses the real widgets with your PC's data. **For you**
+   builds one page per interest.
+
+   <p align="center"><img src="media/setup-preset.webp" width="80%" alt="Setup step Your dashboard with a list of templates and a live preview of the gaming page"></p>
+
+4. **Design**: theme, light or dark, spacing, animations and text size. Changes are visible immediately.
+5. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
+   Everything here is optional and can be done later.
+6. **All set**: check your choices, decide on **Start with Windows** and how **Updates** arrive (**Automatic**,
+   **Manual** or **Off**), then **Start dashboard**.
+
+Your progress is saved after every step. If you skip the setup (**Set up later**), EmberDeck starts with a balanced
+default dashboard. You can run the setup again at any time from **Settings → Help & info → Run setup again**; your
+current dashboard is saved as a profile first.
+
+After the setup, EmberDeck offers a short **tour** of the real interface. You can pause it and continue later in
+**Help & info**.
+
+## 4. Find your way around
+
+<p align="center"><img src="media/view-overview.webp" width="80%" alt="EmberDeck Home view with clock, weather, music, hardware, PC controls and shortcuts above the menu bar"></p>
+
+The menu bar at the bottom is always there:
+
+| Button | What it does |
+| --- | --- |
+| **Views** | Switch between Home, Gaming, Media, Development, Discord Stream and Standby |
+| **Mixer** | Volume per app, output and microphone |
+| **AI Center** | Tasks and approvals of Codex and Claude Code (if installed) |
+| **Notifications** | Notification history and do not disturb |
+| **Settings** | Everything else, including **Customise layout** |
+
+Swipe left or right to change pages, swipe down from the top edge for notifications and up from the menu bar for
+the views. You can change which buttons the menu bar shows in **Settings → Menu bar**.
+
+Next: the [user guide](user-guide.md) explains widgets, editing and every setting.
+
+## Updating
+
+EmberDeck updates itself. It looks for a new version on GitHub about every 12 hours. When there is one, a card counts
+down 60 seconds and then installs it (**Update now** starts at once, **Later** waits 6 hours); during a game it waits
+until the game ends. EmberDeck downloads the new installer, checks its signature and checksum, and only then runs it:
+EmberDeck closes, updates in place and starts again. Your dashboards, profiles and saved connections stay. An
+installation for all users asks Windows for permission each time.
+
+Prefer to decide yourself? Choose **Manual** in **Settings → Help & info → Updates** (or untick **Install updates
+automatically** in the installer): EmberDeck then only shows **Update available**, and **Later** hides the card until
+the next version. **Off** stops the automatic check.
+
+You can always update by hand, too: download and run the new setup. It finds your installation and updates it in
+place. After an update, EmberDeck shows **What's new** once.
+
+The portable version does not update itself; it shows the notice with a link to the release.
+
+## Portable version
+
+Unzip `EmberDeck-<version>-portable-win-x64.zip` anywhere and start `EmberDeck.exe`. All data stays in the `data`
+folder next to it. The WebView2 Runtime must already be installed, and the CPU temperature is not available.
+
+## Uninstalling
+
+Use Windows **Settings → Apps → Installed apps → EmberDeck → Uninstall**. The uninstaller asks whether to delete your
+settings, dashboards and saved credentials as well. If you say no (or uninstall silently), they stay in
+`%LOCALAPPDATA%\EmberDeck` for a later reinstall.

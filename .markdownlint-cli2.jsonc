@@ -1,0 +1,25 @@
+// markdownlint for the public documentation (local: scripts/release/Test-Docs.ps1, CI: .github/workflows/docs.yml).
+// Every Markdown file is checked except the internal German working notes and generated or third-party content.
+{
+  "config": {
+    "default": true,
+    // Prose is wrapped by hand; tables and links may be longer.
+    "MD013": false,
+    // README header and galleries need a few HTML elements that GitHub supports.
+    "MD033": { "allowed_elements": ["p", "img", "picture", "source", "a", "h3", "br", "table", "tr", "td", "b", "strong", "kbd"] },
+    // README starts with the banner picture, not a heading.
+    "MD041": false,
+    // The changelog repeats "Added/Fixed" per version.
+    "MD024": { "siblings_only": true },
+    // Bare URLs are fine where they are the content.
+    "MD034": false
+  },
+  "globs": ["**/*.md"],
+  "ignores": [
+    "**/node_modules/**", "artifacts/**", ".tools/**", ".claude/**", ".agents/**", "graphify-out/**", "src/**", "scripts/**",
+    ".github/**", "AGENTS.md", "ARCHITECTURE.md", "BUGS.md", "CLAUDE.md", "DESIGN_SYSTEM.md", "HANDOFF.md",
+    "INTEGRATIONS.md", "PROJECT_SPEC.md", "TASKS.md", "docs/changelog-archive.de.md", "docs/PRIVACY.de.md",
+    "docs/VERIFICATION.md", "docs/FEATURE_INVENTORY.md", "docs/RELEASE.md", "docs/security/**", "docs/superpowers/**",
+    "docs/reference/**", "docs/protocol/**"
+  ]
+}

@@ -1,0 +1,714 @@
+import { useEffect, useState } from "react";
+import {
+  Bell,
+  Trash2,
+  Check,
+  FolderOpen,
+  LoaderCircle,
+  Play,
+  RefreshCw,
+  ShieldAlert,
+  Square,
+  TerminalSquare,
+} from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
+import { AgentBadge, MixerWidget, RateLimit, DiscordWidget } from "./widgets";
+import type { PendingRequest } from "./types";
+import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
+import { locale, t } from "./i18n";
+
+export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: () => void; initialProvider?: "codex" | "claude" }) {
+  const { snapshot, run, toast } = useDeck();
+  const [provider, setProvider] = useState<"codex" | "claude">(initialProvider);
+  const [sessionId, setSessionId] = useState("");
+  const [cwd, setCwd] = useState(snapshot[initialProvider].sessions[0]?.cwd ?? "");
+  const [model, setModel] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [terminal, setTerminal] = useState(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const state = snapshot[provider];
+  const session = state.sessions.find((s) => s.id === sessionId);
+  const stale = state.limitsAt
+    ? Date.now() - Date.parse(state.limitsAt) > 180_000
+    : true;
+  const start = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const result = await run<string>(
+        provider === "codex" ? "codex.start" : "claude.launch",
+        {
+          cwd,
+          prompt,
+          sessionId: sessionId || undefined,
+          model: model || undefined,
+          terminal: provider === "claude" && terminal && !sessionId ? true : undefined,
+        },
+      );
+      if (result) {
+        setSessionId(result);
+        setPrompt("");
+        toast(
+          provider === "codex"
+            ? t("Codex-Aufgabe gestartet.")
+            : terminal && !sessionId ? t("Claude-Terminal geöffnet.") : t("Claude-Aufgabe gestartet."),
+        );
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const configureClaude = async () => {
+    setBusy(true);
+    try {
+      const result = await run<{preservedStatusLine: boolean}>("claude.observe", {
+        enabled: !state.observationEnabled,
+      });
+      if (result) toast(state.observationEnabled
+        ? t("Claude-Anbindung entfernt.")
+        : result.preservedStatusLine
+          ? t("Hooks eingerichtet. Bestehende Statuszeile erhalten; Limitdaten müssen dort weitergeleitet werden.")
+          : t("Hooks und Statuszeile eingerichtet. Claude-Sitzung neu öffnen oder fortsetzen."));
+    } finally { setBusy(false); }
+  };
+  return (
+    <Dialog
+      title={t("AI Development Center")}
+      subtitle={t("Lokale Agenten. Echte Ereignisse. Freigaben bleiben bei dir.")}
+      onClose={onClose}
+      wide
+    >
+      <div className="agent-center">
+        <div className="agent-sidebar">
+          <div className="segmented">
+            <button
+              className={provider === "codex" ? "active" : ""}
+              onClick={() => {
+                setProvider("codex");
+                setSessionId("");
+              }}
+            >
+              Codex
+            </button>
+            <button
+              className={provider === "claude" ? "active" : ""}
+              onClick={() => {
+                setProvider("claude");
+                setSessionId("");
+              }}
+            >
+              Claude
+            </button>
+          </div>
+          <div className="agent-account">
+            <span className="status-dot" />
+            <span>{t(state.status)}</span>
+            <button
+              className="icon-button"
+              aria-label={t("Agent-Status aktualisieren")}
+              onClick={() =>
+                void run(
+                  provider === "codex" && state.status !== "Verbunden"
+                    ? "codex.connect"
+                    : "agents.refresh",
+                )
+              }
+            >
+              <RefreshCw size={15} />
+            </button>
+          </div>
+          {provider === "claude" && state.account?.email && (
+            <p className="muted">{t("CLI:")}{" "}{state.account.email} · {state.account.planType ?? state.account.type}</p>
+          )}
+          <button
+            className={`new-session ${!sessionId ? "active" : ""}`}
+            onClick={() => {
+              setSessionId("");
+              setPrompt("");
+            }}
+          >
+            <TerminalSquare size={18} />
+            {t("Neue Aufgabe")}</button>
+          <div className="session-list">
+            {[...state.sessions]
+              .sort((a, b) => Number(b.owned) - Number(a.owned))
+              .map((item) => (
+                <button
+                  key={item.id}
+                  className={sessionId === item.id ? "active" : ""}
+                  onClick={() => {
+                    setSessionId(item.id);
+                    setCwd(item.cwd);
+                    setPrompt("");
+                  }}
+                >
+                  <strong>{item.title || t("Ohne Titel")}</strong>
+                  <span>{item.cwd}</span>
+                  <AgentBadge session={item} />
+                </button>
+              ))}
+          </div>
+        </div>
+        <div className="agent-main">
+          {session ? (
+            <>
+              <div className="agent-session-header">
+                <div>
+                  <h3>{session.title}</h3>
+                  <span className="muted">{session.cwd}</span>
+                </div>
+                <AgentBadge session={session} />
+              </div>
+              <dl className="diagnostic-list">
+                <dt>{t("Sitzung")}</dt>
+                <dd className="mono">{session.id}</dd>
+                <dt>{t("Modell")}</dt>
+                <dd>{session.model || t("Vom Agenten nicht gemeldet")}</dd>
+                {session.startedAt && (
+                  <>
+                    <dt>{t("Sitzungsdauer")}</dt>
+                    <dd>
+                      {Math.max(
+                        0,
+                        Math.floor(
+                          (now - Date.parse(session.startedAt)) / 60_000,
+                        ),
+                      )}{" "}
+                      {t("Min.")}</dd>
+                  </>
+                )}
+                <dt>{t("Arbeitsschritt")}</dt>
+                <dd>{session.step || t("Kein aktiver Schritt")}</dd>
+              </dl>
+              {session.plan?.length ? (
+                <div className="task-plan">
+                  <strong>
+                    {
+                      session.plan.filter((step) => step.status === "completed")
+                        .length
+                    }{" "}
+                    / {session.plan.length} {" "}{t("Schritte abgeschlossen")}</strong>
+                  {session.plan.map((step, i) => (
+                    <div key={i}>
+                      <span
+                        className={`status-dot ${step.status === "completed" ? "" : "amber"}`}
+                      />
+                      {step.step}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {session.tokenUsage?.modelContextWindow && (
+                <p className="info-box">
+                  {t("Kontextfenster:")}{" "}
+                  {session.tokenUsage.total?.totalTokens?.toLocaleString(
+                    locale(),
+                  ) ?? "—"}{" "}
+                  /{" "}
+                  {session.tokenUsage.modelContextWindow.toLocaleString(
+                    locale(),
+                  )}{" "}
+                  Tokens
+                </p>
+              )}
+              {session.output && (
+                <pre className="agent-output">{session.output}</pre>
+              )}
+              {session.error && <p className="error-box">{t(session.error)}</p>}
+              {session.owned &&
+                ["starting", "running", "waiting"].includes(session.status) &&
+                (provider === "codex" || session.headless) && (
+                  <button
+                    className="danger-button"
+                    onClick={() =>
+                      void run(provider === "codex" ? "codex.interrupt" : "claude.interrupt", { sessionId: session.id })
+                    }
+                  >
+                    <Square size={14} />
+                    {t("Aufgabe abbrechen")}</button>
+                )}
+              {provider === "claude" && session.context && (
+                <p className="info-box">
+                  {t("Kontext:")}{" "}{session.context.usedPercent == null ? t("Nicht verfügbar") : t("{percent} % genutzt", { percent: session.context.usedPercent.toLocaleString(locale(), {maximumFractionDigits: 1}) })}
+                  {session.context.size != null && t(" · {value} Tokens Fenstergröße", { value: session.context.size.toLocaleString(locale()) })}
+                  {now - Date.parse(session.context.updatedAt) > 180_000 && " · veraltet"}
+                </p>
+              )}
+              {provider === "claude" && session.updatedAt && (
+                <small className="muted">{t("Letztes Ereignis:")}{" "}{new Date(session.updatedAt).toLocaleString(locale())}</small>
+              )}
+              {!session.owned && provider === "codex" && (
+                <p className="info-box">
+                  {t("Gespeicherter Verlauf. Beim Fortsetzen erstellt EmberDeck eine eigene Kopie. Bestehende Desktop- und CLI-Sitzungen bleiben unabhängig.")}</p>
+              )}
+              {!session.owned && provider === "claude" && (
+                <p className="info-box">{t("Beobachtete lokale Sitzung. Freigaben, Rückfragen und Fortsetzung erfolgen direkt in Claude.")}</p>
+              )}
+            </>
+          ) : (
+            <>
+              <h3>{t("Woran möchtest du arbeiten?")}</h3>
+              <p className="muted">
+                {provider === "codex"
+                  ? t("Verwendet deine bestehende ChatGPT-Anmeldung. Keine API-Abrechnung aktiviert.")
+                  : t("Nutzt deine angemeldete Claude-CLI direkt in EmberDeck. Antworten erscheinen hier, Datei- und Befehlsfreigaben kommen als Anfrage aufs Deck.")}
+              </p>
+            </>
+          )}
+          {provider === "claude" && !state.observationEnabled && (
+            <div className="info-box">
+              <p>{t("Status und Meldungen deiner lokalen Claude-Sitzungen (Terminal und Desktop) hier anzeigen.")}</p>
+              <button className="secondary-button" disabled={busy} onClick={() => void configureClaude()}>{t("Lokales Claude anbinden")}</button>
+            </div>
+          )}
+          {provider === "claude" && state.observationEnabled && (
+            <div className="agent-connected">
+              <span className="status-dot" /><span>{t("Lokale Claude-Sitzungen werden angezeigt.")}</span>
+              <button className="text-button" disabled={busy} onClick={() => void configureClaude()}>{t("Anbindung entfernen")}</button>
+            </div>
+          )}
+            <div className="account-limits">
+              <h4>
+                {t("Accountlimits")}{" "}
+                {stale && (
+                  <span className="muted">
+                    {t("· Daten fehlen oder sind veraltet")}</span>
+                )}
+              </h4>
+              <RateLimit
+                window={state.limits?.rateLimits?.primary}
+                label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}
+              />
+              <RateLimit
+                window={state.limits?.rateLimits?.secondary}
+                label={t("Woche")}
+              />
+              <small>
+                {t("Accountlimit und Kontextfenster sind getrennte Größen.")}{provider === "claude" && t(" Claude-Limits werden beim Start, alle 15 Minuten und mit „Aktualisieren“ über eine Mini-Anfrage der CLI gelesen und bei jeder EmberDeck-Sitzung mitgeliefert.")}
+              </small>
+              {state.limitsAt && <p className="muted"><small>{t("Stand:")}{" "}{new Date(state.limitsAt).toLocaleString(locale())}</small></p>}
+            </div>
+          {provider === "claude" && session?.owned && !session.headless && (
+            <p className="info-box">{t("Diese Aufgabe läuft im Claude-Terminal. Folgeaufgaben dort eingeben.")}</p>
+          )}
+          {!(provider === "claude" && session && (!session.owned || !session.headless)) && <div className="task-compose">
+            <label className="field">
+              {t("Projektordner")}<div className="input-action">
+                <input
+                  value={cwd}
+                  onChange={(e) => setCwd(e.target.value)}
+                  placeholder={t("C:\\Projekt")}
+                />
+                <button
+                  className="icon-button"
+                  aria-label={t("Projektordner auswählen")}
+                  onClick={async () => {
+                    const result = await run<string | null>("project.pick");
+                    if (result) setCwd(result);
+                  }}
+                >
+                  <FolderOpen size={18} />
+                </button>
+              </div>
+            </label>
+            {provider === "claude" && (
+              <ChoiceChips label={t("Modell")} value={model} options={[["", t("Standard")], ["opus", t("Opus")], ["sonnet", t("Sonnet")], ["haiku", t("Haiku")]] as const} onChange={setModel} />
+            )}
+            {provider === "claude" && !sessionId && (
+              <Toggle checked={terminal} onChange={setTerminal} label={t("Stattdessen im Claude-Terminal starten")}
+                detail={t("Freie Rückfragen und Anmeldung erfolgen dann im Terminalfenster.")} />
+            )}
+            {provider === "codex" && (
+              <ChoiceChips label={t("Modell")} value={model} options={[["", t("Standard")], ...(state.models ?? []).map((m) => [m.model, m.displayName || m.model] as const)]} onChange={setModel} />
+            )}
+            <label className="field">
+              {sessionId ? t("Nächste Aufgabe") : t("Aufgabe")}
+              <textarea
+                value={prompt}
+                maxLength={100_000}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder={t("Beschreibe deine Aufgabe …")}
+                rows={3}
+              />
+            </label>
+            <div className="button-row">
+              <button
+                className="primary-button"
+                disabled={
+                  busy ||
+                  !cwd.trim() ||
+                  !prompt.trim() ||
+                  (session?.owned &&
+                    ["starting", "running", "waiting"].includes(session.status))
+                }
+                onClick={() => void start()}
+              >
+                {busy ? (
+                  <LoaderCircle className="spin" size={17} />
+                ) : (
+                  <Play size={16} />
+                )}{" "}
+                {provider === "claude" && terminal && !sessionId
+                  ? t("Im Claude-Terminal starten")
+                  : provider === "codex" && session && !session.owned
+                    ? t("Kopie fortsetzen")
+                    : session
+                      ? t("Aufgabe senden")
+                      : t("Aufgabe starten")}
+              </button>
+              <button
+                className="secondary-button"
+                onClick={() => void run("system.keyboard")}
+              >
+                {t("Tastatur öffnen")}</button>
+            </div>
+          </div>}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+type Question = {
+  id: string;
+  header?: string;
+  question: string;
+  options?: { label: string; description?: string }[];
+  isOther?: boolean;
+  isSecret?: boolean;
+};
+/** What the agent wants, in one line plus the essential detail (command, file, address), from the raw request. */
+export function describeRequest(request: PendingRequest): { title: string; detail?: string; reason?: string; where?: string } | null {
+  const p = request.payload as Record<string, unknown>;
+  const text = (value: unknown) => typeof value === "string" && value.trim() ? value.trim() : undefined;
+  if (typeof p.tool_name === "string") {
+    const input = (p.tool_input ?? {}) as Record<string, unknown>;
+    switch (p.tool_name) {
+      case "Bash": case "PowerShell": return { title: t("Befehl ausführen"), detail: text(input.command), reason: text(input.description), where: text(p.cwd) };
+      case "Write": return { title: t("Datei schreiben"), detail: text(input.file_path) };
+      case "Edit": case "MultiEdit": return { title: t("Datei ändern"), detail: text(input.file_path) };
+      case "NotebookEdit": return { title: t("Notebook ändern"), detail: text(input.notebook_path) };
+      case "WebFetch": return { title: t("Webseite abrufen"), detail: text(input.url) };
+      case "WebSearch": return { title: t("Im Web suchen"), detail: text(input.query) };
+      default: return { title: t("Werkzeug „{tool_name}“ verwenden", { tool_name: p.tool_name }) };
+    }
+  }
+  if (request.method.includes("commandExecution")) {
+    const command = Array.isArray(p.command) ? p.command.join(" ") : text(p.command);
+    return { title: t("Befehl ausführen"), detail: command, reason: text(p.reason), where: text(p.cwd) };
+  }
+  if (request.method.includes("fileChange"))
+    return { title: t("Dateien ändern"), detail: text(p.grantRoot) ? t("Schreibzugriff auf {grantRoot}", { grantRoot: p.grantRoot }) : undefined, reason: text(p.reason) };
+  return null;
+}
+export function RequestDialog({
+  request,
+  onClose,
+}: {
+  request: PendingRequest;
+  onClose: () => void;
+}) {
+  const { run } = useDeck();
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const questions = (request.payload.questions ?? []) as Question[];
+  const answer = async (choice: string) => {
+    if (busy) return;
+    setBusy(true);
+    const result = await run("request.answer", {
+      key: request.key,
+      sessionId: request.sessionId,
+      connectionId: request.connectionId,
+      choice,
+      answers: Object.fromEntries(
+        Object.entries(answers).map(([key, value]) => [
+          key,
+          { answers: [value] },
+        ]),
+      ),
+    });
+    setBusy(false);
+    if (result) onClose();
+  };
+  const choiceLabels: Record<string, string> = {
+    accept: request.choices.includes("acceptForSession") ? t("Einmalig erlauben") : t("Erlauben"),
+    acceptForSession: t("Für diese Sitzung erlauben"),
+    decline: t("Ablehnen"),
+    cancel: t("Abbrechen"),
+    answer: t("Antwort senden"),
+  };
+  const summary = describeRequest(request);
+  return (
+    <Dialog
+      title={
+        questions.length
+          ? t("Der Agent braucht deine Antwort")
+          : t("Deine Freigabe ist gefragt")
+      }
+      subtitle={`${request.agent} · ${request.project || t("Projekt nicht gemeldet")}`}
+      onClose={onClose}
+      className="approval-dialog"
+    >
+      <div className="approval-heading">
+        <ShieldAlert size={27} />
+        <div>
+          <strong>{request.agent}</strong>
+          <span className="mono">{t("Sitzung")}{" "}{request.sessionId}</span>
+          <span>{request.method}</span>
+        </div>
+      </div>
+      {summary && <div className="approval-summary">
+        <span className="approval-action">{summary.title}</span>
+        {summary.detail && <code>{summary.detail}</code>}
+        {summary.reason && <p>{summary.reason}</p>}
+        {summary.where && <small>{t("in")}{" "}{summary.where}</small>}
+      </div>}
+      {request.stale ? (
+        <p className="error-box">
+          {t("Diese Anfrage ist veraltet. Im ursprünglichen Agenten prüfen. Es wurde keine automatische Zustimmung erteilt.")}</p>
+      ) : null}
+      {questions.map((q) => (
+        <label className="field question" key={q.id}>
+          <strong>{q.header}</strong>
+          {q.question}
+          {q.options && (
+            <div className="question-options">
+              {q.options.map((option) => (
+                <button
+                  type="button"
+                  className={answers[q.id] === option.label ? "active" : ""}
+                  key={option.label}
+                  onClick={() =>
+                    setAnswers({ ...answers, [q.id]: option.label })
+                  }
+                >
+                  <strong>{option.label}</strong>
+                  <span>{option.description}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            type={q.isSecret ? "password" : "text"}
+            placeholder={t("Eigene Antwort eingeben")}
+            value={answers[q.id] ?? ""}
+            onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })}
+          />
+        </label>
+      ))}
+      {request.method === "mcpServer/elicitation/request" && (
+        <p className="info-box">
+          {t("Diese MCP-Anfrage benötigt eine Oberfläche, die das angeforderte Formular oder die Verifikation unterstützt. Hier sind nur Ablehnen und Abbrechen verfügbar.")}</p>
+      )}
+      <details open={!questions.length && !summary}>
+        <summary>{t("Genaue Aktion und betroffene Daten")}</summary>
+        <pre className="request-payload">
+          {JSON.stringify(request.payload, null, 2)}
+        </pre>
+      </details>
+      <div className="dialog-actions">
+        {request.choices.map((choice) => (
+          <button
+            key={choice}
+            disabled={
+              busy ||
+              request.stale ||
+              (choice === "answer" &&
+                questions.some((q) => !answers[q.id]?.trim()))
+            }
+            className={
+              choice === "accept" || choice === "answer"
+                ? "primary-button"
+                : choice === "decline"
+                  ? "danger-button"
+                  : "secondary-button"
+            }
+            onClick={() => void answer(choice)}
+          >
+            {busy ? (
+              <LoaderCircle size={16} className="spin" />
+            ) : choice === "accept" ? (
+              <Check size={16} />
+            ) : null}
+            {choiceLabels[choice] ?? choice}
+          </button>
+        ))}
+      </div>
+      <button className="text-button" onClick={onClose}>
+        {t("Später entscheiden")}</button>
+      <p className="muted">
+        {t("Bei Verbindungsverlust oder fehlender Antwort erfolgt keine automatische Zustimmung.")}</p>
+    </Dialog>
+  );
+}
+export function NotificationCenterDialog({
+  onClose,
+  onRequest,
+}: {
+  onClose: () => void;
+  onRequest: (key: string) => void;
+}) {
+  const { notifications, requests, run, profile, update } = useDeck();
+  useEffect(() => {
+    void run("notifications.read");
+  }, [run]);
+  return (
+    <Dialog
+      title={t("Mitteilungen")}
+      subtitle={t("Alles Wichtige an einem Ort.")}
+      onClose={onClose}
+    >
+      <label className="toggle-row">
+        <span>{t("Nicht stören")}</span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={profile.settings.dnd}
+          onChange={(e) =>
+            update((p) => {
+              p.settings.dnd = e.target.checked;
+            })
+          }
+        />
+      </label>
+      {requests.length > 0 && (
+        <>
+          <h3>{t("Offene Anfragen")}</h3>
+          {requests.map((request) => (
+            <button
+              className={`notification-item ${request.stale ? "stale" : ""}`}
+              key={request.key}
+              onClick={() => onRequest(request.key)}
+            >
+              <ShieldAlert size={20} />
+              <span>
+                <strong>
+                  {request.agent} ·{" "}
+                  {request.stale ? t("Veraltet") : t("Wartet auf dich")}
+                </strong>
+                <small>{request.project}</small>
+                <small className="mono">{request.sessionId}</small>
+              </span>
+            </button>
+          ))}
+          {requests.some((r) => r.stale) && (
+            <button
+              className="text-button"
+              onClick={() => void run("requests.dismissStale")}
+            >
+              {t("Veraltete Hinweise entfernen")}</button>
+          )}
+        </>
+      )}
+      <div className="notification-tools"><h3>{t("Verlauf")}</h3>{notifications.length > 0 &&
+        <button className="secondary-button" onClick={() => void run("notifications.delete")}><Trash2 size={18}/>{t("Alle löschen")}</button>}</div>
+      {notifications.length === 0 ? (
+        <div className="empty-state">
+          <Bell size={32} />
+          <strong>{t("Noch keine Mitteilungen")}</strong>
+          <span>{t("Neue Ereignisse erscheinen hier.")}</span>
+        </div>
+      ) : (
+        <div className="notification-stack">
+          <p className="muted swipe-hint"><small>{t("Nach rechts wischen zum Löschen.")}</small></p>
+          {notifications.map((item) => (
+            <SwipeToDelete key={item.id} label={t(item.title)} onDelete={() => void run("notifications.delete", { id: item.id })}>
+              <article className={`notification-card ${item.priority === "high" ? "important" : ""}`}>
+                <SourceIcon source={item.source} />
+                <div className="banner-text">
+                  <div className="banner-meta">
+                    <span>{item.source}</span>
+                    {item.priority === "high" && <span className="banner-flag">{t("Wichtig")}</span>}
+                    <time dateTime={item.time} title={new Date(item.time).toLocaleString(locale())}>{relativeTime(item.time)}</time>
+                  </div>
+                  <strong>{t(item.title)}</strong>
+                  {item.message && <p>{t(item.message)}</p>}
+                </div>
+                <button className="icon-button" data-no-swipe aria-label={item.title + t(" löschen")} onClick={() => void run("notifications.delete", {id:item.id})}><Trash2 size={20}/></button>
+              </article>
+            </SwipeToDelete>
+          ))}
+        </div>
+      )}
+    </Dialog>
+  );
+}
+export function AudioDialog({ onClose }: { onClose: () => void }) {
+  return (
+    <Dialog
+      title={t("Dein Audiomixer")}
+      subtitle={t("Lautstärke je Programm, Ausgabegerät und Mikrofon.")}
+      onClose={onClose}
+      wide
+    >
+      <MixerWidget devices />
+    </Dialog>
+  );
+}
+export function DiscordDialog({ onClose }: { onClose: () => void }) {
+  const { snapshot, run, profile } = useDeck();
+  const [windows, setWindows] = useState<
+    { id: string; title: string; process: string }[]
+  >([]);
+  const [monitorId, setMonitorId] = useState(
+    profile.settings.displayId || snapshot.monitors[0]?.id || "",
+  );
+  const load = () =>
+    void run<typeof windows>("discord.windows").then((result) =>
+      setWindows(result ?? []),
+    );
+  useEffect(load, []);
+  return (
+    <Dialog
+      title={t("Discord auf deinem Deck")}
+      subtitle={t("Native Fensterübernahme · experimentell")}
+      onClose={onClose}
+    >
+      <DiscordWidget expanded/>
+      <details className="discord-window-tools"><summary>{t("Streamfenster auf einen Monitor legen")}</summary>
+      <p className="info-box">
+        {t("Stream in Discord öffnen und „Pop-out“ wählen. Danach das zugehörige Fenster auswählen. EmberDeck liest keine Discord-Nutzertokens.")}</p>
+      <ChoiceList label={t("Zielmonitor")} value={monitorId}
+        options={snapshot.monitors.map((m) => ({ value: m.id, label: m.deviceName.replace(/^.*DISPLAY/i, "Display "), detail: `${m.width} × ${m.height}${m.primary ? t(" · Hauptmonitor") : ""}` }))}
+        onChange={setMonitorId} />
+      <button className="secondary-button" onClick={load}>
+        <RefreshCw size={16} />
+        {t("Fenster aktualisieren")}</button>
+      <div className="discord-windows">
+        {windows.map((window) => (
+          <button
+            className="notification-item"
+            key={window.id}
+            onClick={() =>
+              void run("discord.move", { id: window.id, monitorId })
+            }
+          >
+            <MonitorIcon />
+            <span>
+              <strong>{window.title}</strong>
+              <small>{window.process} {" "}{t("· Auf Zielmonitor anzeigen")}</small>
+            </span>
+          </button>
+        ))}
+        {windows.length === 0 && (
+          <p className="muted">{t("Kein sichtbares Discord-Fenster erkannt.")}</p>
+        )}
+      </div>
+      <button
+        className="secondary-button"
+        onClick={() => void run("discord.restore")}
+      >
+        {t("Vorherige Fensterposition wiederherstellen")}</button>
+      <p className="muted">
+        {t("Die Fensterübernahme kann den Fokus eines Spiels verändern.")}</p></details>
+    </Dialog>
+  );
+}
+function MonitorIcon() {
+  return <TerminalSquare size={20} />;
+}

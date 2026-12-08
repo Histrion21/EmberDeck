@@ -1,0 +1,59 @@
+{{INTRO}}
+
+## What's new
+
+{{CHANGES}}
+
+## Download
+
+| File | What it is |
+| --- | --- |
+| **`EmberDeck-Setup-{{VERSION}}.exe`** | **The installer – start here.** Installs for all users (recommended) or just for you. |
+| `EmberDeck-{{VERSION}}-portable-win-x64.zip` | Portable version: unzip and start `EmberDeck.exe`. Needs the WebView2 Runtime; no CPU temperature. |
+| `EmberDeck-Setup-{{VERSION}}-silent.exe` | Installer engine for automated installs (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`). |
+| `EmberDeck-{{VERSION}}-sbom.cdx.json`, `EmberDeck-{{VERSION}}-cpu-sensor-sbom.cdx.json` | Software bills of materials (CycloneDX). |
+| `SHA256SUMS.txt` | SHA-256 checksums of all files. |
+| `SHA256SUMS.txt.sig` | Signature of the checksum list; EmberDeck's built-in updater only installs a release whose list it verifies. |
+| `CHANGELOG.md` | Complete list of changes. |
+
+**Requirements:** Windows 10 version 2004 or later, or Windows 11, 64-bit (x64). The setup installs the Microsoft
+Edge WebView2 Runtime if it is missing. A touchscreen is optional.
+
+## Install or update
+
+1. Download `EmberDeck-Setup-{{VERSION}}.exe`.
+2. Optional: verify it in PowerShell with `Get-FileHash -Algorithm SHA256 .\EmberDeck-Setup-{{VERSION}}.exe` and
+   compare with the checksum below.
+3. Run it. The setup is **not code-signed**, so your browser may call it uncommon and Windows SmartScreen shows
+   *"Windows protected your PC"* the first time: choose **More info → Run anyway**. With Windows 11 *Smart App Control*
+   on, unsigned programs cannot be installed. Please do not turn SmartScreen or your antivirus off.
+4. An existing installation is updated in place; your dashboards and settings stay. From this version on, EmberDeck
+   offers later updates itself (**Update now**, signed releases only).
+
+Step-by-step guide: [Getting started](https://github.com/{{REPO}}/blob/v{{VERSION}}/docs/getting-started.md).
+
+## Known limitations
+
+- The interface is available in English and German; the documentation is in English with a German README.
+- Not yet tried on a physical touch panel or with OLED protection across two monitors; touch was tested with emulated
+  input. Reports from real panels are very welcome.
+- Portrait screens are scaled rather than rearranged.
+- Discord voice features need your own Discord application.
+- The release files are not code-signed.
+
+Full list: [BUGS.md](https://github.com/{{REPO}}/blob/v{{VERSION}}/BUGS.md).
+
+## Checksums (SHA-256)
+
+```text
+{{CHECKSUMS}}
+```
+
+## Licence
+
+EmberDeck is free and open source under the [MIT License](https://github.com/{{REPO}}/blob/v{{VERSION}}/LICENSE).
+Third-party components: [THIRD_PARTY_NOTICES.md](https://github.com/{{REPO}}/blob/v{{VERSION}}/THIRD_PARTY_NOTICES.md).
+
+---
+
+**Deutsch:** {{GERMAN}} Installation und Hinweise: [README.de.md](https://github.com/{{REPO}}/blob/v{{VERSION}}/README.de.md).

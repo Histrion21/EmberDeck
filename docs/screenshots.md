@@ -1,0 +1,74 @@
+# Screenshot gallery
+
+> [!NOTE]
+> All pictures show the real EmberDeck application (version 0.17.0, WebView2 host) with **invented demonstration
+> data**: the songs, games, people, devices, appointments and AI tasks do not exist, and the album and game art was
+> drawn for the demo. Sensor values move like on a real PC but are simulated. The pictures show the English interface
+> (German is one tap away). They are produced by `scripts/showcase/Update-Showcase.ps1`
+> ([how it works](development.md#screenshots-and-clips)).
+
+## Views
+
+| | |
+| --- | --- |
+| ![Home view with clock, weather, music, hardware, PC controls and shortcuts](media/view-overview.webp) | ![Gaming view with game artwork, FPS, CPU, GPU, RAM, quick toggles and library](media/view-gaming.webp) |
+| **Home**, the default template *Balanced* | **Gaming** while a game runs |
+| ![Media view with album cover, timeline, controls and live spectrum](media/view-media.webp) | ![Development view with Codex and Claude Code tasks and usage limits](media/view-development.webp) |
+| **Media** | **Development** (needs Codex or Claude Code) |
+| ![Discord Stream view with four people in a voice channel](media/view-discord.webp) | ![Standby view with a large clock, weather and appointments](media/view-standby.webp) |
+| **Discord Stream** (needs the Discord integration) | **Standby** |
+
+## Small panels
+
+| | |
+| --- | --- |
+| ![The Home view on a 1024 by 600 panel](media/overview-1024x600.webp) | ![The Home view on an 800 by 480 panel](media/overview-800x480.webp) |
+| 1024 × 600 (7-inch panels) | 800 × 480 |
+
+## Dashboard templates
+
+| | |
+| --- | --- |
+| ![System monitor template with large CPU, GPU and RAM graphs](media/preset-monitor.webp) | ![Smart home template with home switches, appointments, clock and weather](media/preset-smarthome.webp) |
+| **System monitor** | **Smart home** (needs Home Assistant) |
+| ![Media template with a large player, mixer and audio device](media/preset-media.webp) | ![AI and development template with tasks, limits and a focus timer](media/preset-ai.webp) |
+| **Media** | **AI & development** |
+| ![Minimal template with a large clock, weather and music](media/preset-minimal.webp) | ![Theme settings](media/settings-themes.webp) |
+| **Minimal** | Theme settings |
+
+## Themes
+
+| | |
+| --- | --- |
+| ![Neon horizon theme](media/theme-cyber.webp) | ![Light Cherry blossom theme](media/theme-sakura-light.webp) |
+| **Neon horizon** | **Cherry blossom**, light |
+| ![Deep sea theme](media/theme-ocean.webp) | ![Winter magic theme](media/theme-winter.webp) |
+| **Deep sea** | **Winter magic** |
+| ![Light Honey bear theme](media/theme-bear-light.webp) | ![Appearance settings with the language choice](media/settings.webp) |
+| **Honey bear**, light | Settings → Appearance |
+
+## Editing
+
+| | |
+| --- | --- |
+| ![Edit mode with drag handles, resize corners and the edit bar](media/edit-mode.webp) | ![Widget library](media/widget-library.webp) |
+| **Customise layout** | The widget library |
+
+## First-run setup
+
+| | |
+| --- | --- |
+| ![Welcome screen of the setup with the language choice](media/setup-welcome.webp) | ![Screen step with a map of the connected screens](media/setup-display.webp) |
+| Welcome and language | Choose the screen |
+| ![Interests step](media/setup-interests.webp) | ![Dashboard step with templates and a live preview](media/setup-preset.webp) |
+| Interests | Dashboard template with live preview |
+| ![Design step](media/setup-design.webp) | ![Help and info](media/settings-help.webp) |
+| Design | **Help & info** |
+
+## Clips
+
+Short videos (MP4, no sound) of the same flows as the animated pictures in the README:
+[switching views](media/clip-views.mp4) ·
+[editing the layout](media/clip-edit.mp4) ·
+[changing the theme](media/clip-themes.mp4) ·
+[the setup](media/clip-setup.mp4)

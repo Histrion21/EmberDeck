@@ -1,0 +1,331 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Win32;
+
+namespace EmberDeck.Services;
+
+/// <summary>A running game: what the dashboard shows, and every process of that game whose frames count for FPS.</summary>
+public sealed record RunningGame(object Info, int[] Pids);
+
+// Which game is running, on any PC and with any launcher. Three tiers, best first:
+//  1. a process inside a known game: Steam, Epic, Ubisoft, the Console library, or Windows' own list of recognised
+//     games (GameConfigStore, also covers Battle.net, EA, Xbox and others);
+//  2. a process inside a typical game folder (steamapps\common, XboxGames, Epic Games, EA Games, …);
+//  3. any other fullscreen window in the foreground that keeps rendering frames (browsers, players excluded).
+// Paths come from QueryFullProcessImageName with limited access, which also works for games protected by
+// anti-cheat or started with other rights (reading the main module does not). A detected game stays detected
+// while its process runs, also minimised or while loading without a window.
+public sealed partial class GameService
+{
+    internal sealed record ProcessView(int Pid, string Name, string? Path, long Created, bool Window, bool Foreground, bool Fullscreen, int Fps);
+    internal sealed record Detection(GameEntry Game, int Pid, long Created, int Tier);
+
+    private GameEntry[] _detectOnly = [];
+    private DateTimeOffset _detectRefreshed;
+    private Detection? _current;
+    private (string Id, DateTimeOffset At)? _launched;
+    private RunningGame? _runningGame;
+    private DateTimeOffset _scannedGames;
+
+    /// <summary>The running game, scanned at most every 3 s. <paramref name="presenting"/>: frames per process in the
+    /// last second (FpsService), used to find the rendering process and unknown fullscreen games.</summary>
+    public RunningGame? Running(IReadOnlyDictionary<int, int> presenting)
+    {
+        if (DateTimeOffset.UtcNow - _scannedGames < TimeSpan.FromSeconds(3)) return _runningGame;
+        _scannedGames = DateTimeOffset.UtcNow;
+        var known = Known();
+        var launched = _launched is { } last && DateTimeOffset.UtcNow - last.At < TimeSpan.FromMinutes(5) ? last.Id : null;
+        var processes = Snapshot(presenting);
+        var detection = Pick(processes, known, _current, launched, RunningSteamApp(), ProcessTitle);
+        _current = detection;
+        if (detection == null) return _runningGame = null;
+        var game = detection.Game;
+        var name = processes.FirstOrDefault(p => p.Pid == detection.Pid)?.Name ?? "";
+        return _runningGame = new RunningGame(new { game.Id, game.Title, game.Source, artwork = Artwork(game), process = name }, Family(processes, detection));
+    }
+
+    private GameEntry[] Known()
+    {
+        var installed = Installed();
+        if (DateTimeOffset.UtcNow - _detectRefreshed > TimeSpan.FromMinutes(1))
+        {
+            _detectRefreshed = DateTimeOffset.UtcNow;
+            _detectOnly = [.. ReadUbisoft(), .. ReadGameConfigStore()];
+        }
+        // Tools that Steam installs like games (Wallpaper Engine renders all the time) are never a running game.
+        return [.. installed.Where(g => !NotGames.Contains(g.Id)), .. _detectOnly];
+    }
+
+    // ---------- Decision (pure, tested) ----------
+
+    // Helpers that run next to a game but are not the game.
+    private static readonly Regex HelperName = new(@"(?i)crash|report|unins|setup|redist|helper|easyanticheat|battleye|beservice|launcher|updater|bootstrap|cefprocess|webhelper|prereq|start_protected_game|overlay|activationui|touchup", RegexOptions.Compiled);
+    // Programs that render frames or run fullscreen without being games.
+    private static readonly HashSet<string> NotGameProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "explorer", "dwm", "EmberDeck", "msedgewebview2", "msedge", "chrome", "firefox", "opera", "opera_gx", "brave", "vivaldi", "iexplore",
+        "Discord", "Spotify", "vlc", "mpc-hc", "mpc-hc64", "mpc-be64", "mpv", "PotPlayerMini64", "PotPlayer64", "wmplayer", "Microsoft.Media.Player", "Video.UI",
+        "obs64", "obs32", "Teams", "ms-teams", "Zoom", "slack", "Code", "devenv", "steam", "steamwebhelper", "gameoverlayui", "gameoverlayui64",
+        "EpicGamesLauncher", "EpicWebHelper", "Battle.net", "Agent", "EADesktop", "EABackgroundService", "upc", "UbisoftConnect", "XboxPcApp", "GameBar",
+        "GameBarFTServer", "ApplicationFrameHost", "TextInputHost", "SearchHost", "StartMenuExperienceHost", "ShellExperienceHost", "LockApp", "Photos",
+        "Microsoft.Photos", "POWERPNT", "mstsc", "vmconnect", "wallpaper32", "wallpaper64", "webwallpaper32", "ui32", "nvcontainer", "NVIDIA Overlay",
+        "RadeonSoftware", "AMDRSServ", "rtss", "MSIAfterburner", "SystemSettings", "Taskmgr", "WindowsTerminal", "conhost", "powershell", "pwsh", "cmd",
+        "claude", "codex", "parsecd", "sunshine", "Moonlight",
+    };
+    // Typical game folders; the folder after the marker is the game.
+    private static readonly string[] GameFolders = [@"\steamapps\common\", @"\XboxGames\", @"\Epic Games\", @"\GOG Games\", @"\GOG Galaxy\Games\", @"\Riot Games\", @"\Ubisoft Game Launcher\games\", @"\EA Games\", @"\Origin Games\", @"\Rockstar Games\"];
+    private static readonly HashSet<string> NotGameFolders = new(StringComparer.OrdinalIgnoreCase) { "Steamworks Shared", "Epic Online Services", "Launcher", "Social Club", "DirectXRedist", "Riot Client" };
+
+    private sealed record KnownGame(GameEntry Game, string? Root, string[] Exes, bool Library);
+
+    internal static Detection? Pick(IReadOnlyList<ProcessView> processes, IReadOnlyList<GameEntry> known, Detection? current, string? launchedId, string? steamApp, Func<ProcessView, string> title)
+    {
+        // Stays detected while that very process runs (pid and start time; a reused pid is a different process).
+        // A game found only by its fullscreen rendering stays while it still has a window.
+        if (current != null && processes.FirstOrDefault(p => p.Pid == current.Pid && p.Created == current.Created) is { } alive && (current.Tier < 3 || alive.Window))
+        {
+            // Same game, but follow the process that renders with a window (e.g. the client behind an anti-cheat
+            // wrapper that appeared first), so the game stays detected when the wrapper exits.
+            if (alive.Fps == 0 || !alive.Window)
+            {
+                var self = Index([current.Game]).Single();
+                var renderer = processes.Where(p => p.Pid != alive.Pid && p.Window && p.Fps > 0 && p.Path != null && !HelperName.IsMatch(p.Name) && Belongs(Normalize(p.Path), self))
+                    .OrderByDescending(p => p.Fps).FirstOrDefault();
+                if (renderer != null) return current with { Pid = renderer.Pid, Created = renderer.Created };
+            }
+            return current;
+        }
+        var index = Index(known);
+        Detection? best = null;
+        var bestScore = int.MinValue;
+        foreach (var p in processes)
+        {
+            if (!(p.Window || p.Fps > 0) || NotGameProcesses.Contains(p.Name) || HelperName.IsMatch(p.Name) || InInstallerFolder(p.Path)) continue;
+            var (game, tier) = Match(p, index, steamApp);
+            if (game == null) continue;
+            var score = (4 - tier) * 30 + (p.Fps > 0 ? 100 + Math.Min(p.Fps, 300) : 0) + (p.Foreground ? 50 : 0) + (p.Fullscreen ? 20 : 0) + (p.Window ? 10 : 0) + (game.Id == launchedId ? 200 : 0);
+            if (score > bestScore) { bestScore = score; best = new Detection(game, p.Pid, p.Created, tier); }
+        }
+        if (best != null) return best;
+        var generic = processes.FirstOrDefault(p => p.Foreground && p.Fullscreen && p.Window && p.Fps >= 20
+            && !NotGameProcesses.Contains(p.Name) && !HelperName.IsMatch(p.Name) && !InWindowsFolder(p.Path));
+        if (generic == null) return null;
+        var root = generic.Path is { } path ? Path.GetDirectoryName(path) ?? "" : "";
+        return new Detection(new GameEntry("app:" + Hash(generic.Path ?? generic.Name), title(generic), "Windows", root, generic.Path is null ? "[]" : JsonSerializer.Serialize(new[] { generic.Path }), ""), generic.Pid, generic.Created, 3);
+    }
+
+    /// <summary>All processes of the detected game (its rendering process may differ from the one with the window).</summary>
+    internal static int[] Family(IReadOnlyList<ProcessView> processes, Detection detection)
+    {
+        var game = Index([detection.Game]).Single();
+        return processes.Where(p => p.Pid == detection.Pid || (p.Path != null && Belongs(Normalize(p.Path), game))).Select(p => p.Pid).Distinct().ToArray();
+    }
+
+    private static KnownGame[] Index(IReadOnlyList<GameEntry> known) => known.Select(g => new KnownGame(g, Root(g.InstallPath), Exes(g), !g.Id.StartsWith("win:", StringComparison.Ordinal))).ToArray();
+
+    private static (GameEntry? Game, int Tier) Match(ProcessView p, KnownGame[] index, string? steamApp)
+    {
+        if (p.Path != null)
+        {
+            var path = Normalize(p.Path);
+            // Libraries before Windows' list; within one, the most specific folder.
+            foreach (var library in new[] { true, false })
+            {
+                KnownGame? found = null;
+                foreach (var g in index)
+                    if (g.Library == library && Belongs(path, g) && (found == null || (g.Root?.Length ?? 0) > (found.Root?.Length ?? 0))) found = g;
+                if (found != null) return (found.Game, 1);
+            }
+            return FolderGame(path) is { } folder ? (folder, 2) : (null, 0);
+        }
+        // Path unreadable (rare): a library executable name, or Steam's running app for a window that renders.
+        var byName = index.Where(g => g.Exes.Any(e => Path.GetFileNameWithoutExtension(e).Equals(p.Name, StringComparison.OrdinalIgnoreCase))).Take(2).ToArray();
+        if (byName.Length == 1) return (byName[0].Game, 1);
+        if (steamApp != null && p.Window && p.Fps > 0 && index.FirstOrDefault(g => g.Game.Id == "steam:" + steamApp) is { } steam) return (steam.Game, 1);
+        return (null, 0);
+    }
+
+    private static bool Belongs(string normalizedPath, KnownGame game) =>
+        (game.Root != null && normalizedPath.StartsWith(game.Root, StringComparison.OrdinalIgnoreCase))
+        || game.Exes.Any(e => string.Equals(e, normalizedPath, StringComparison.OrdinalIgnoreCase));
+
+    internal static GameEntry? FolderGame(string path)
+    {
+        foreach (var marker in GameFolders)
+        {
+            var i = path.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (i < 0) continue;
+            var start = i + marker.Length;
+            var end = path.IndexOf('\\', start);
+            if (end <= start) continue;
+            var title = path[start..end];
+            if (NotGameFolders.Contains(title)) return null;
+            return new GameEntry("folder:" + Hash(path[..end]), title, "Spiel", path[..end], "[]", "");
+        }
+        return null;
+    }
+
+    private static string Normalize(string path)
+    {
+        if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path[4..];
+        try { return Path.GetFullPath(path); } catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
+    }
+    private static string? Root(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        var normalized = Normalize(folder);
+        return Path.IsPathFullyQualified(normalized) ? normalized.TrimEnd('\\', '/') + '\\' : null;
+    }
+    private static string[] Exes(GameEntry game)
+    {
+        try { return (JsonSerializer.Deserialize<string[]>(game.Executables) ?? []).Where(e => !string.IsNullOrWhiteSpace(e)).Select(e => Path.IsPathFullyQualified(e) ? Normalize(e) : e).ToArray(); }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { return []; }
+    }
+    // EA/Origin activation and install helpers live in "__Installer" inside the game folder.
+    private static bool InInstallerFolder(string? path) => path != null && path.Contains(@"\__Installer\", StringComparison.OrdinalIgnoreCase);
+    private static bool InWindowsFolder(string? path) => path != null && Normalize(path).StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows) + '\\', StringComparison.OrdinalIgnoreCase);
+    private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value.ToLowerInvariant())))[..16];
+
+    // ---------- Sources that are only used for detection ----------
+
+    /// <summary>Windows' own list of recognised games (Game Bar / Game Mode), with the executable it matched.</summary>
+    internal static GameEntry[] ReadGameConfigStore()
+    {
+        var games = new List<GameEntry>();
+        try
+        {
+            using var children = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children");
+            if (children == null) return [];
+            foreach (var name in children.GetSubKeyNames())
+            {
+                using var key = children.OpenSubKey(name);
+                if (key?.GetValue("MatchedExeFullPath") is not string exe || key.GetValue("Type") is not int type || type != 1) continue;
+                if (!Path.IsPathFullyQualified(exe) || !File.Exists(exe)) continue; // uninstalled games stay in the list
+                games.Add(new GameEntry("win:" + Hash(exe), ExecutableTitle(exe), "Windows", Path.GetDirectoryName(exe) ?? "", JsonSerializer.Serialize(new[] { exe }), ""));
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
+        return games.ToArray();
+    }
+
+    /// <summary>Games installed through Ubisoft Connect (registry of the launcher).</summary>
+    internal static GameEntry[] ReadUbisoft()
+    {
+        var games = new List<GameEntry>();
+        try
+        {
+            using var installs = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs");
+            if (installs == null) return [];
+            foreach (var id in installs.GetSubKeyNames())
+            {
+                using var key = installs.OpenSubKey(id);
+                if (key?.GetValue("InstallDir") is not string dir) continue;
+                dir = dir.Replace('/', '\\').TrimEnd('\\');
+                if (!Path.IsPathFullyQualified(dir) || !Directory.Exists(dir)) continue;
+                games.Add(new GameEntry("ubisoft:" + id, Path.GetFileName(dir), "Ubisoft Connect", dir, "[]", ""));
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { }
+        return games.ToArray();
+    }
+
+    /// <summary>A readable name for an executable: product name, description, or the game folder.</summary>
+    internal static string ExecutableTitle(string exe)
+    {
+        try
+        {
+            var info = FileVersionInfo.GetVersionInfo(exe);
+            foreach (var candidate in new[] { info.ProductName, info.FileDescription })
+                if (candidate?.Trim() is { Length: > 1 and <= 80 } text && !text.Contains("Unreal Engine", StringComparison.OrdinalIgnoreCase) && !text.Equals("Unity Player", StringComparison.OrdinalIgnoreCase)) return text;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or IOException or UnauthorizedAccessException or ArgumentException) { }
+        var folder = Path.GetDirectoryName(exe);
+        while (folder != null && Path.GetFileName(folder) is "Win64" or "Win32" or "x64" or "x86" or "Binaries" or "bin" or "Bin" or "Retail" or "Content")
+            folder = Path.GetDirectoryName(folder);
+        return folder != null && Path.GetFileName(folder) is { Length: > 0 } name ? name : Path.GetFileNameWithoutExtension(exe);
+    }
+    private static string ProcessTitle(ProcessView p) => p.Path != null ? ExecutableTitle(p.Path) : p.Name;
+
+    // ---------- Windows: processes and windows ----------
+
+    private static List<ProcessView> Snapshot(IReadOnlyDictionary<int, int> presenting)
+    {
+        var windows = TopWindows(out var foreground);
+        var list = new List<ProcessView>();
+        foreach (var process in Process.GetProcesses())
+        {
+            using (process)
+            {
+                var pid = process.Id;
+                if (pid <= 4) continue;
+                string name;
+                try { name = process.ProcessName; } catch (InvalidOperationException) { continue; }
+                var (path, created) = ImageInfo(pid);
+                var window = windows.TryGetValue(pid, out var fullscreen);
+                list.Add(new ProcessView(pid, name, path, created, window, pid == foreground, fullscreen, presenting.TryGetValue(pid, out var fps) ? fps : 0));
+            }
+        }
+        return list;
+    }
+
+    private static (string? Path, long Created) ImageInfo(int pid)
+    {
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, pid);
+        if (handle == IntPtr.Zero) return (null, 0);
+        try
+        {
+            var buffer = new StringBuilder(1024);
+            var size = buffer.Capacity;
+            var path = QueryFullProcessImageName(handle, 0, buffer, ref size) ? buffer.ToString(0, size) : null;
+            return (path, GetProcessTimes(handle, out var creation, out _, out _, out _) ? creation : 0);
+        }
+        finally { CloseHandle(handle); }
+    }
+
+    /// <summary>Visible top-level windows per process (owned, tool, cloaked and tiny windows excluded) and whether one
+    /// of them covers its whole monitor; plus the process of the foreground window.</summary>
+    private static Dictionary<int, bool> TopWindows(out int foreground)
+    {
+        var result = new Dictionary<int, bool>();
+        GetWindowThreadProcessId(GetForegroundWindow(), out var foregroundPid);
+        foreground = (int)foregroundPid;
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd) || GetWindow(hwnd, GwOwner) != IntPtr.Zero) return true;
+            if ((GetWindowLongPtr(hwnd, GwlExStyle).ToInt64() & WsExToolWindow) != 0) return true;
+            if (DwmGetWindowAttribute(hwnd, DwmwaCloaked, out var cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            if (!GetWindowRect(hwnd, out var rect) || rect.Right - rect.Left < 160 || rect.Bottom - rect.Top < 120) return true;
+            GetWindowThreadProcessId(hwnd, out var pid);
+            var monitor = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+            var full = GetMonitorInfo(monitor, ref info) && rect.Left <= info.Monitor.Left && rect.Top <= info.Monitor.Top && rect.Right >= info.Monitor.Right && rect.Bottom >= info.Monitor.Bottom;
+            result[(int)pid] = result.TryGetValue((int)pid, out var before) ? before || full : full;
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+
+    private const uint ProcessQueryLimitedInformation = 0x1000, GwOwner = 4, MonitorDefaultToNearest = 2;
+    private const int GwlExStyle = -20, DwmwaCloaked = 14;
+    private const long WsExToolWindow = 0x80;
+    [StructLayout(LayoutKind.Sequential)] private struct Rect { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] private struct MonitorInfo { public int Size; public Rect Monitor, Work; public uint Flags; }
+    private delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr state);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
+    [DllImport("kernel32.dll", SetLastError = true)] private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+    [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr state);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr hwnd, int index);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+}

@@ -1,0 +1,16 @@
+<Project>
+  <!-- Release builds carry no local build paths (the Windows user name was embedded via the PDB path) and ship no
+       debug symbols. Deterministic + PathMap make the output independent of where the repository is checked out. -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <PathMap>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)'))=/_/</PathMap>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- No XML API docs of referenced packages in the program folder (not needed at run time). -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+  </PropertyGroup>
+</Project>

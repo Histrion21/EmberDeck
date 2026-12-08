@@ -1,0 +1,58 @@
+# Third-party notices
+
+EmberDeck's own code is licensed under the [MIT License](LICENSE). The components below keep their own licences. The
+release build puts the licence texts of the bundled components into the `licenses` folder of the installation (from
+the packages themselves and from [`licenses/`](licenses) in this repository).
+
+## Bundled with the application
+
+| Component | Version | Licence |
+| --- | --- | --- |
+| .NET runtime and Windows Desktop runtime (self-contained) | 10.0.x, see `global.json` | MIT, with the included third-party notices |
+| React, React DOM, Scheduler | 19.3.1 / 19.3.1 / 0.28.0 | MIT |
+| GridStack | 14.1.1 | MIT |
+| Lucide React (icons) | 0.468.0 | ISC |
+| Microsoft.Web.WebView2 (SDK loader) | 1.0.4370.26 | [Microsoft WebView2 SDK licence](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4370.26/License) |
+| NAudio | 3.3.0 | MIT |
+| LibreHardwareMonitorLib | 0.9.6 | Mozilla Public License 2.0 |
+| BlackSharp.Core, DiskInfoToolkit, RAMSPDToolkit-NDD (via LibreHardwareMonitor) | 1.0.7 / 1.1.2 / 1.4.2 | Mozilla Public License 2.0 |
+| HidSharp (via LibreHardwareMonitor) | 2.6.4 | Apache License 2.0 |
+| Microsoft.Diagnostics.Tracing.TraceEvent (with Dia2Lib, TraceReloggerLib) | 4.0.2 | MIT; the included `KernelTraceControl.dll` and `msdia140.dll` under the Microsoft terms of the package |
+| Microsoft.Diagnostics.NETCore.Client, Mono.Posix.NETStandard (with its native helpers) | 0.2.661903 / 1.0.0 | MIT |
+| Further .NET packages (System.*, Microsoft.Extensions.*, System.ServiceProcess.ServiceController) | see `src/EmberDeck/packages.lock.json` and `src/EmberDeck.CpuSensor/packages.lock.json` | MIT |
+
+The MPL 2.0 libraries are used unmodified as libraries. Their source code is available at
+[LibreHardwareMonitor v0.9.6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/tree/v0.9.6),
+[BlackSharp](https://github.com/Blacktempel/BlackSharp), [DiskInfoToolkit](https://github.com/Blacktempel/DiskInfoToolkit)
+and [RAMSPDToolkit](https://github.com/Blacktempel/RAMSPDToolkit). Other sources:
+[HidSharp](https://github.com/IntergatedCircuits/HidSharp), [TraceEvent / PerfView](https://github.com/microsoft/perfview),
+[NAudio](https://github.com/naudio/NAudio), [GridStack](https://github.com/gridstack/gridstack.js),
+[Lucide](https://lucide.dev/license).
+
+## Used by the setup and the build
+
+| Component | Use | Licence |
+| --- | --- | --- |
+| Inno Setup 7.1.1 | Installer engine (build tool; its setup runtime is part of the installer) | [Inno Setup License](https://jrsoftware.org/files/is/license.txt): free use, including commercial, provided the copyright notices stay. The authors ask commercial users to buy a licence; EmberDeck is a free, non-commercial project. |
+| PawnIO 2.2.0 | Driver for the Intel CPU temperature. **Not shipped with EmberDeck**: on Intel PCs without the driver, the setup "for all users" downloads the official, signed installer from [namazso/PawnIO.Setup](https://github.com/namazso/PawnIO.Setup) (pre-selected, can be unticked) and checks its checksum and signature. | GPL-2.0, installed as a separate program |
+| Microsoft Edge WebView2 Runtime | Required by the app. Not shipped; the setup can download Microsoft's installer. | Microsoft terms |
+
+## Services and data used at run time
+
+| Service | Use | Terms |
+| --- | --- | --- |
+| [Open-Meteo](https://open-meteo.com/) | Weather data, after you choose a location | Data under CC BY 4.0; the free API is for non-commercial use ([terms](https://open-meteo.com/en/terms)) |
+| [SteamGridDB](https://www.steamgriddb.com/) | Optional game artwork with your own API key | SteamGridDB terms |
+| Steam public images | Covers of installed Steam games | Images remain the property of their owners; shown only on your own PC |
+| Discord, Home Assistant, Codex, Claude Code | Optional integrations with the programs you have installed and signed in to | Their own terms; EmberDeck does not redistribute any of them |
+
+EmberDeck does not ship or embed Codex, Claude Code or any SDK that uses their subscriptions; it starts the original
+programs installed on your PC. No paid API connections are set up.
+
+## Design references
+
+The rules for glass surfaces follow the public guidance on Apple's Liquid Glass design, translated into our own CSS
+([DESIGN_SYSTEM.md](DESIGN_SYSTEM.md)). No Apple code, assets or text are included. The EmberDeck logo, themes,
+backgrounds and the demonstration artwork in `docs/` are original to this project and covered by its licence.
+
+Product names and trademarks belong to their owners and are used only to describe compatibility.

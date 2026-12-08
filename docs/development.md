@@ -1,0 +1,155 @@
+# Development
+
+How EmberDeck is built, tested and released. The detailed internal notes are in German:
+[ARCHITECTURE.md](../ARCHITECTURE.md), [DESIGN_SYSTEM.md](../DESIGN_SYSTEM.md), [INTEGRATIONS.md](../INTEGRATIONS.md),
+[BUGS.md](../BUGS.md) and [docs/RELEASE.md](RELEASE.md).
+
+## Architecture at a glance
+
+```text
+┌──────────────────────── EmberDeck.exe (WPF, .NET 10, runs as the user) ────────────────────────┐
+│  Services: sensors (LibreHardwareMonitor), Core Audio, media sessions, games and FPS, network,   │
+│  Home Assistant (WebSocket), Discord (local RPC), Codex / Claude Code, OLED overlay, profiles    │
+│                         ▲  messages {id, method, args} / events            ▲ local pipe (read-only) │
+│  WebView2 ──────────────┘  https://emberdeck.local (virtual host, CSP)     │                        │
+│  React + TypeScript UI (src/ui)                                            │                        │
+└────────────────────────────────────────────────────────────────────────────┼────────────────────────┘
+                                                                             │
+                     EmberDeck service (LocalSystem, only for "all users"): CPU temperature, FPS
+```
+
+| Folder | Contents |
+| --- | --- |
+| `src/EmberDeck` | Windows host: window, WebView2, message allowlist (`MainWindow.xaml.cs`), services |
+| `src/ui` | Interface: React 19, TypeScript, Vite, GridStack; contracts in `src/types.ts` and `src/bridge.ts` |
+| `src/EmberDeck.CpuSensor` | The optional Windows service for CPU temperature and FPS |
+| `src/EmberDeck.Setup`, `installer/` | Branded WPF setup and the Inno Setup 7 engine |
+| `tests/EmberDeck.Tests` | .NET tests |
+| `src/ui/e2e`, `src/ui/showcase` | UI tests against the real host, and the screenshot/clip capture |
+| `scripts/` | Build, UI test, installer test, release, showcase and security scripts |
+
+Host commands, payloads and events are a contract between both sides. Change them only together with the other
+side, the tests and the documentation.
+
+## Languages
+
+The interface speaks German and English. German is the source language: texts are written in German in the code and
+translated through catalogs.
+
+- `t("Text {name}", { name })` translates at render time (`src/ui/src/i18n.ts`); `msg("Text")` marks a text stored in
+  module data, and `labels()` / `localize()` make such data translate whenever it is read.
+- Every `t()`/`msg()` text needs an English entry in `src/ui/src/locales/en.ts`; `src/i18n.test.ts` fails on a missing
+  entry, an entry nobody uses any more, or `{placeholders}` that differ.
+- The host (.NET) keeps sending German status texts, because the interface compares some of them (`"Verbunden"`). Their
+  English is in `src/ui/src/locales/en-host.ts`, where `{name}` stands for a variable part. The host's own windows
+  (file dialogs, confirmations) use `Loc.T(german, english)` (`src/EmberDeck/Services/Loc.cs`).
+- The setup front end (`src/EmberDeck.Setup`, `L.T`) and the Inno engine (`[CustomMessages]` in `installer/EmberDeck.iss`)
+  carry both languages; the chosen language goes to EmberDeck's first start as `--language=de|en`.
+
+To add a language, extend `Language` in `i18n.ts`, add a catalog next to `en.ts`, and give the setup and the installer
+the same language.
+
+## Updates
+
+`src/EmberDeck/Services/UpdateService.cs` asks `api.github.com` for the latest stable release of this repository
+(automatically about every 12 hours unless the profile setting `updateMode` is `off`; never automatically in copies
+with their own data folder). In mode `auto` (default) the interface shows a 60-second countdown (`AutoUpdateCard`) and
+then sends the same `update.install` as **Update now**; `manual` only shows the notice. The installer's choice for a new
+installation reaches the first start through `HKCU\Software\EmberDeck\UpdateMode` (read and removed once). `update.install` downloads the release's `EmberDeck-Setup-<version>-silent.exe`,
+`SHA256SUMS.txt` and `SHA256SUMS.txt.sig` from `github.com/morty8170/EmberDeck/releases/download/…` only, verifies the
+signature of the list with the public key built into `UpdateService.cs` (ECDSA P-256, SHA-256) and the installer's
+SHA-256 against the list, and only then runs the installer silently with the scope of the current installation. The
+installer closes EmberDeck, updates it and starts it again. Releases are signed with
+`scripts/release/UpdateSigningKey.ps1` (see [docs/RELEASE.md](RELEASE.md#update-signaturschlüssel)).
+
+## Requirements
+
+Windows 10 or 11 (x64), .NET SDK as pinned in `global.json`, Node.js 24 LTS, Git. For the installer: Inno Setup 7
+(`.tools/InnoSetup/ISCC.exe` or on `PATH`) and the .NET Framework 4.8 targeting pack.
+
+## Build and run
+
+```powershell
+npm ci --prefix src/ui --ignore-scripts
+npm run build --prefix src/ui
+dotnet build EmberDeck.slnx
+dotnet run --project src/EmberDeck
+```
+
+`dotnet run` uses your normal profile. To try things safely, start a copy with its own empty data folder:
+`EmberDeck.exe --data-dir=%TEMP%\EmberDeckProbe`. The browser preview (`npm run dev --prefix src/ui`) has no Windows
+connection and deliberately shows no simulated data.
+
+## Test
+
+```powershell
+npm test --prefix src/ui                                   # Vitest
+dotnet test tests/EmberDeck.Tests/EmberDeck.Tests.csproj    # .NET
+powershell -File scripts/Test-UI.ps1                       # real WebView2 host via DevTools (close running copies first)
+powershell -File scripts/Build.ps1 -Installer -TestBuild   # isolated test installer …
+powershell -File scripts/Test-Installer.ps1                # … installed, repaired and removed
+```
+
+UI checks run against the real host and real Windows data, not a browser mock. Physical touch, multi-monitor and DPI
+acceptance still needs real hardware (see [BUGS.md](../BUGS.md)).
+
+## Security gate
+
+Every commit and push runs `scripts/security/Invoke-SecurityAudit.ps1` through Git hooks; GitHub Actions repeat the
+checks (`security.yml`, `codeql.yml`).
+
+```powershell
+powershell -File scripts/security/Install-SecurityTools.ps1   # pinned scanners, SHA-256 checked, into .tools/security
+powershell -File scripts/security/Install-Hooks.ps1           # pre-commit and pre-push
+powershell -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Full
+```
+
+The gate checks secrets (gitleaks, TruffleHog), personal data in files and commit identities, forbidden files,
+dependencies (OSV), static analysis (Semgrep), workflow security (zizmor) and the build policy. A missing scanner is a
+failure. Put your own identifiers (user name, e-mail, PC name, Home Assistant address) as regular expressions into
+`.security-local/private-patterns.txt` (template: `scripts/security/private-patterns.example.txt`); that file is never
+committed.
+
+## Screenshots and clips
+
+The images in `docs/media` and `docs/assets` come from the real application with invented demonstration data:
+
+```powershell
+powershell -File scripts/release/Install-ReleaseTools.ps1     # gh, lychee, ffmpeg (portable, pinned)
+powershell -File scripts/showcase/Update-Showcase.ps1          # all scenes; -Only views,themes for a subset
+```
+
+The pictures show the English interface (`-Language de` renders German ones). English runs list any German text they
+find in the views in `artifacts/german-leftovers.txt`; fix those in the code, not in the pictures.
+
+The script builds the Debug host, starts it with an empty temporary data folder, and runs
+`src/ui/showcase/capture.showcase.ts`. A bridge shim (`src/ui/showcase/shim.ts`) drops every event the host pushes,
+shows the demo data from `demo-data.ts` instead, and answers every command that would change something (volume,
+programs, Home Assistant, AI agents) locally; only profile and backup commands reach the isolated host. The capture
+stops if a name, path or other string from this PC's real data appears in the view. This check is a safety net, not a
+proof: review every image before committing it.
+
+The host itself still runs normally in the background: it reads sensors and media sessions, starts the local Codex app
+server and connects to Discord if that is set up; none of it reaches the pictures. As a test copy (`--data-dir`) it
+sends no Claude usage request. The brand images are rendered from `docs/assets/src` with Microsoft Edge. All files are
+stripped of metadata.
+
+## Releases
+
+Versions follow Semantic Versioning; the single source is `<Version>` in `src/EmberDeck/EmberDeck.csproj`
+(`src/ui/package.json` must match). To prepare a release:
+
+```powershell
+powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
+```
+
+It updates the version, checks the changelog and the in-app "what's new", runs the tests and the release security
+gate, builds the installer, portable ZIP, SBOM, checksums and the update signature, and writes the release notes to
+`artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
+(`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
+draft is published. Details: [docs/RELEASE.md](RELEASE.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](../CONTRIBUTING.md). In short: keep tests green, keep the security gate passing, never commit
+personal data or credentials, and explain new dependencies.

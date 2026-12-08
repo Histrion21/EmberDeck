@@ -1,0 +1,435 @@
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Text;
+using System.Security.Cryptography;
+using System.Security.Principal;
+using EmberDeck.Services;
+
+namespace EmberDeck.Agents;
+
+public sealed class ClaudeAdapter : IDisposable
+{
+    private readonly RequestBroker _broker;
+    private readonly object _gate = new();
+    private readonly ClaudeTelemetry _telemetry;
+    private readonly CancellationTokenSource _stop = new();
+    private readonly string _pipe = "EmberDeck.Claude." + Guid.NewGuid().ToString("N");
+    private JsonNode? _auth;
+    private JsonNode? _account;
+    private bool _observationEnabled, _statusLineEnabled;
+    internal static string ObservationPipe => "EmberDeck.Claude.Observe." + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(WindowsIdentity.GetCurrent().User!.Value)))[..24];
+    public event Action? Changed;
+    public static string? FindExecutable() => new[]
+    {
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe")
+    }.Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(x => Path.Combine(x, "claude.exe"))).FirstOrDefault(File.Exists);
+    public ClaudeAdapter(RequestBroker broker, NotificationCenter notifications) : this(broker, notifications, ObservationPipe) { }
+    internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe)
+    {
+        _broker = broker; _telemetry = new(notifications);
+        _ = ListenAsync(_pipe, false); _ = ListenAsync(observationPipe, true);
+    }
+    public JsonNode Snapshot()
+    {
+        lock (_gate) return JsonOptions.Node(new
+        {
+            installed = FindExecutable() != null, auth = _auth?.DeepClone(), account = _account?.DeepClone(),
+            status = _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
+            integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
+            telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
+            sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(x => x.DeepClone()).ToArray()
+        });
+    }
+    public async Task<JsonNode> ConfigureObservationAsync(bool enabled)
+    {
+        var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-File", Path.Combine(AppContext.BaseDirectory, "scripts", "Configure-Claude.ps1"), "-BridgeDirectory", Path.Combine(AppPaths.Root, "claude-bridge"), "-PipeName", ObservationPipe }) start.ArgumentList.Add(arg);
+        if (!enabled) start.ArgumentList.Add("-Disable");
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); await errors;
+        if (process.ExitCode != 0) throw new InvalidOperationException("Claude-Anbindung konnte nicht konfiguriert werden. Bestehende Einstellungen prüfen.");
+        var result = JsonNode.Parse(await output)!;
+        ReadObservationSettings(); Changed?.Invoke(); return result;
+    }
+    /// <summary>Reads whether EmberDeck's hooks are in Claude's settings; true when only the pre-0.15 form is there.</summary>
+    private bool ReadObservationSettings()
+    {
+        var enabled = false; var lineEnabled = false; var legacy = false;
+        try
+        {
+            var settingsPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "settings.json");
+            if (File.Exists(settingsPath))
+            {
+                var settings = JsonNode.Parse(File.ReadAllText(settingsPath));
+                // Compare the exact generated commands; no unrelated setting values are exposed.
+                var bridge = Path.Combine(AppPaths.Root, "claude-bridge", "Claude-Observe.ps1");
+                bool HasHook(string command) => settings?["hooks"]?["SessionStart"]?.AsArray().Any(entry => entry?["hooks"]?.AsArray().Any(hook => hook?["command"]?.GetValue<string>() == command) == true) == true;
+                enabled = HasHook(ObserverCommand(bridge, ObservationPipe, "Hook"));
+                lineEnabled = settings?["statusLine"]?["command"]?.GetValue<string>() == ObserverCommand(bridge, ObservationPipe, "StatusLine");
+                // Before 0.15 the commands started a bare "powershell.exe"; RefreshAsync rewrites them once.
+                legacy = !enabled && HasHook(ObserverCommand(bridge, ObservationPipe, "Hook", legacy: true));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { Log.Error("claude-settings", ex); }
+        lock (_gate) { _observationEnabled = enabled; _statusLineEnabled = lineEnabled; }
+        return legacy;
+    }
+    /// <summary>The hook/status line command Configure-Claude.ps1 writes into Claude's settings (kept identical there).
+    /// PowerShell by full, quoted path: Claude runs hooks in the project folder, where a bare name could resolve to a
+    /// program from the project.</summary>
+    internal static string ObserverCommand(string bridgeScript, string pipe, string mode, bool legacy = false) =>
+        (legacy ? "powershell.exe" : "\"" + AppPaths.PowerShell + "\"") + " -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand "
+        + Convert.ToBase64String(Encoding.Unicode.GetBytes("& '" + bridgeScript.Replace("'", "''") + "' -PipeName '" + pipe.Replace("'", "''") + "' -Mode " + mode));
+    public async Task RefreshAsync()
+    {
+        if (ReadObservationSettings())
+        {
+            try { await ConfigureObservationAsync(true); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or TimeoutException or JsonException) { Log.Error("claude-settings-migrate", ex); }
+        }
+        var executable = FindExecutable(); if (executable == null) return;
+        var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        start.ArgumentList.Add("auth"); start.ArgumentList.Add("status");
+        using var process = Process.Start(start)!;
+        var output = process.StandardOutput.ReadToEndAsync(); var errors = process.StandardError.ReadToEndAsync();
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15)); await errors;
+        try
+        {
+            var status = JsonNode.Parse(await output);
+            lock (_gate)
+            {
+                _auth = JsonOptions.Node(new { loggedIn = status?["loggedIn"]?.GetValue<bool>() ?? false, authMethod = status?["authMethod"]?.GetValue<string>() ?? "none" });
+                _account = status?["loggedIn"]?.GetValue<bool>() == true ? JsonOptions.Node(new { type = status["authMethod"]?.GetValue<string>(), email = status["email"]?.GetValue<string>(), planType = status["subscriptionType"]?.GetValue<string>() }) : null;
+            }
+        }
+        catch (JsonException ex) { Log.Error("claude-auth", ex); }
+        Changed?.Invoke();
+    }
+    // Tools that never change files or run commands. Everything else needs an explicit EmberDeck approval
+    // in native sessions, because print mode cannot show Claude's own permission dialog.
+    internal static readonly HashSet<string> ReadOnlyTools = new(StringComparer.Ordinal)
+    {
+        "Read", "Glob", "Grep", "LS", "NotebookRead", "TodoWrite", "TodoRead", "Task", "Agent", "ToolSearch",
+        "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "TaskOutput",
+    };
+    private readonly Dictionary<string, Process> _runs = [];
+
+    public string Launch(JsonNode args)
+    {
+        var executable = FindExecutable() ?? throw new FileNotFoundException("Claude Code ist nicht installiert.");
+        var cwd = args["cwd"]?.GetValue<string>() ?? ""; var prompt = args["prompt"]?.GetValue<string>() ?? "";
+        var model = args["model"]?.GetValue<string>() ?? "";
+        var terminal = args["terminal"]?.GetValue<bool>() == true;
+        var resume = args["sessionId"]?.GetValue<string>() ?? "";
+        if (prompt.Length is 0 or > 100_000) throw new InvalidDataException("Aufgabe fehlt oder ist zu lang.");
+        if (model.Length > 64 || model.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '[' or ']'))) throw new InvalidDataException("Ungültiges Modell.");
+        string id;
+        bool resuming = false;
+        lock (_gate)
+        {
+            if (resume.Length > 0 && _telemetry.Sessions.TryGetValue(resume, out var existing))
+            {
+                if (existing["owned"]?.GetValue<bool>() != true) throw new InvalidOperationException("Beobachtete Sitzungen werden direkt in Claude fortgesetzt.");
+                if (existing["headless"]?.GetValue<bool>() != true) throw new InvalidOperationException("Terminal-Sitzungen im Claude-Terminal fortsetzen.");
+                if (_runs.ContainsKey(resume)) throw new InvalidOperationException("Claude arbeitet noch an dieser Sitzung.");
+                id = resume; resuming = true; cwd = existing["cwd"]!.GetValue<string>();
+            }
+            else id = Guid.NewGuid().ToString();
+        }
+        if (!Path.IsPathFullyQualified(cwd) || !Directory.Exists(cwd)) throw new DirectoryNotFoundException("Projektordner existiert nicht.");
+        var plugin = CreatePlugin(id, !terminal);
+        lock (_gate)
+        {
+            if (resuming)
+            {
+                var session = _telemetry.Sessions[id];
+                session["status"] = "starting"; session["error"] = null; session["step"] = null;
+                session["output"] = Clip((session["output"]?.GetValue<string>() ?? "") + "\n\n› " + prompt + "\n\n", 16000);
+            }
+            else _telemetry.Sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, headless = !terminal, startedAt = DateTimeOffset.UtcNow, connectionId = id, output = "" });
+        }
+        if (terminal)
+        {
+            if (resuming) throw new InvalidOperationException("Terminal-Start ist nur für neue Aufgaben verfügbar.");
+            var launcher = Path.Combine(AppContext.BaseDirectory, "scripts", "Launch-Claude.ps1");
+            var promptPath = Path.Combine(AppPaths.Root, "prompt-" + id + ".txt"); File.WriteAllText(promptPath, prompt);
+            var start = new ProcessStartInfo(AppPaths.PowerShell) { UseShellExecute = true, WorkingDirectory = cwd };
+            foreach (var arg in new[] { "-NoLogo", "-NoExit", "-File", launcher, "-ClaudePath", executable, "-ProjectPath", cwd, "-PluginPath", plugin, "-PromptPath", promptPath, "-SessionId", id }) start.ArgumentList.Add(arg);
+            Process.Start(start); Changed?.Invoke(); return id;
+        }
+        StartHeadless(executable, id, cwd, plugin, prompt, model, resuming);
+        return id;
+    }
+
+    private string CreatePlugin(string id, bool headless)
+    {
+        var hookScript = Path.Combine(AppContext.BaseDirectory, "scripts", "Claude-Hook.ps1");
+        var plugin = Path.Combine(AppPaths.Root, "claude-hooks", id);
+        Directory.CreateDirectory(Path.Combine(plugin, ".claude-plugin")); Directory.CreateDirectory(Path.Combine(plugin, "hooks"));
+        File.WriteAllText(Path.Combine(plugin, ".claude-plugin", "plugin.json"), JsonSerializer.Serialize(new { name = "emberdeck-local", version = "0.1.0", description = "Local EmberDeck status and permission hooks" }));
+        var hooks = new JsonObject();
+        var command = "\"" + AppPaths.PowerShell + "\" -NoLogo -NoProfile -File \"" + hookScript + "\" -PipeName \"" + _pipe + "\"";
+        foreach (var name in new[] { "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest", "Stop", "StopFailure", "Notification" })
+            hooks[name] = JsonOptions.Node(new[] { new { matcher = "", hooks = new[] { new { type = "command", command, timeout = name == "PermissionRequest" || (headless && name == "PreToolUse") ? 600 : 5 } } } });
+        File.WriteAllText(Path.Combine(plugin, "hooks", "hooks.json"), new JsonObject { ["hooks"] = hooks }.ToJsonString());
+        return plugin;
+    }
+
+    private void StartHeadless(string executable, string id, string cwd, string plugin, string prompt, string model, bool resuming)
+    {
+        var start = new ProcessStartInfo(executable)
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = cwd,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false),
+        };
+        // Print mode shows no workspace-trust dialog, so the project's own settings (hooks, permissions) and MCP servers
+        // would run unasked in any folder. Headless runs use only the user's settings, no MCP servers, and EmberDeck's
+        // approval plugin; the terminal start keeps Claude's normal trust dialog and full configuration.
+        foreach (var arg in new[] { "-p", "--output-format", "stream-json", "--verbose", "--setting-sources", "user", "--strict-mcp-config", "--plugin-dir", plugin, resuming ? "--resume" : "--session-id", id }) start.ArgumentList.Add(arg);
+        if (model.Length > 0) { start.ArgumentList.Add("--model"); start.ArgumentList.Add(model); }
+        // A host started from inside another Claude session must not make the child refuse to start.
+        start.Environment.Remove("CLAUDECODE"); start.Environment.Remove("CLAUDE_CODE_ENTRYPOINT");
+        var process = new Process { StartInfo = start, EnableRaisingEvents = true };
+        process.Start();
+        lock (_gate) _runs[id] = process;
+        Changed?.Invoke();
+        _ = Task.Run(async () =>
+        {
+            var errors = new StringBuilder();
+            var stderr = Task.Run(async () => { string? line; while ((line = await process.StandardError.ReadLineAsync()) != null) if (errors.Length < 4000) errors.AppendLine(line); });
+            bool finished = false;
+            try
+            {
+                await process.StandardInput.WriteAsync(prompt); process.StandardInput.Close();
+                string? line;
+                while ((line = await process.StandardOutput.ReadLineAsync()) != null)
+                {
+                    if (line.Length is 0 or > 2_000_000) continue;
+                    try { finished |= ApplyStream(id, JsonNode.Parse(line)); }
+                    catch (JsonException) { }
+                    Changed?.Invoke();
+                }
+                await process.WaitForExitAsync(); await stderr;
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or ObjectDisposedException) { Log.Error("claude-run", ex); }
+            finally
+            {
+                lock (_gate)
+                {
+                    _runs.Remove(id);
+                    if (_telemetry.Sessions.TryGetValue(id, out var session) && !finished && session["status"]?.GetValue<string>() is not ("interrupted" or "completed"))
+                    {
+                        session["status"] = "error";
+                        session["error"] = Clip(errors.Length > 0 ? errors.ToString().Trim() : "Claude wurde ohne Ergebnis beendet.", 2000);
+                    }
+                }
+                _broker.Invalidate(id);
+                process.Dispose();
+                try { Directory.Delete(plugin, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+                Changed?.Invoke();
+            }
+        });
+    }
+
+    // Applies one stream-json event; returns true for the final result.
+    private bool ApplyStream(string id, JsonNode? item)
+    {
+        lock (_gate)
+        {
+            if (item == null || !_telemetry.Sessions.TryGetValue(id, out var session)) return false;
+            switch (item["type"]?.GetValue<string>())
+            {
+                case "rate_limit_event":
+                    _telemetry.ApplyRateLimitEvent(item["rate_limit_info"]);
+                    return false;
+                case "system" when item["subtype"]?.GetValue<string>() == "init":
+                    session["model"] = item["model"]?.DeepClone(); session["status"] = "running"; break;
+                case "assistant":
+                    session["status"] = "running";
+                    foreach (var part in item["message"]?["content"]?.AsArray() ?? [])
+                    {
+                        var kind = part?["type"]?.GetValue<string>();
+                        if (kind == "text" && part!["text"]?.GetValue<string>() is { Length: > 0 } text)
+                        { session["output"] = Clip((session["output"]?.GetValue<string>() ?? "") + text + "\n", 16000); session["step"] = "agentMessage"; }
+                        else if (kind == "tool_use") session["step"] = Clip(part!["name"]?.GetValue<string>() ?? "", 200);
+                        else if (kind == "thinking") session["step"] = "reasoning";
+                    }
+                    break;
+                case "result":
+                    var failed = item["is_error"]?.GetValue<bool>() == true;
+                    session["status"] = session["status"]?.GetValue<string>() == "interrupted" ? "interrupted" : failed ? "error" : "completed";
+                    session["step"] = null;
+                    if (failed) session["error"] = Clip(item["result"]?.ToString() ?? item["subtype"]?.ToString() ?? "Claude-Fehler", 2000);
+                    session["updatedAt"] = DateTimeOffset.UtcNow;
+                    return true;
+            }
+            session["updatedAt"] = DateTimeOffset.UtcNow;
+            return false;
+        }
+    }
+
+    private DateTimeOffset _limitsProbe;
+    private int _probing;
+    /// <summary>
+    /// Reads the account limits with a minimal print-mode request (no tools, no MCP, one-line system
+    /// prompt, not persisted; ~1.6k tokens). The CLI reports both windows in its rate_limit_event.
+    /// Status line data only exists in interactive terminal sessions, Desktop never provides it.
+    /// </summary>
+    public async Task<bool> ProbeLimitsAsync(bool force = false)
+    {
+        // A --data-dir test copy (tests, showcase) never spends the person's Claude usage on this request.
+        if (AppPaths.TestCopy) return false;
+        if (!force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromMinutes(15)) return false;
+        if (force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromSeconds(30)) return false;
+        if (Interlocked.Exchange(ref _probing, 1) == 1) return false;
+        var mcp = Path.Combine(AppPaths.Root, "claude-limits-mcp.json");
+        try
+        {
+            var executable = FindExecutable();
+            lock (_gate) if (executable == null || _auth?["loggedIn"]?.GetValue<bool>() != true) return false;
+            _limitsProbe = DateTimeOffset.UtcNow;
+            File.WriteAllText(mcp, """{"mcpServers":{}}""");
+            var start = new ProcessStartInfo(executable!)
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppPaths.Root,
+                RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false),
+            };
+            foreach (var arg in new[] { "-p", "--output-format", "stream-json", "--verbose", "--model", "haiku", "--tools", "", "--setting-sources", "",
+                "--strict-mcp-config", "--mcp-config", mcp, "--system-prompt", "Reply with one character.", "--no-session-persistence" }) start.ArgumentList.Add(arg);
+            start.Environment.Remove("CLAUDECODE"); start.Environment.Remove("CLAUDE_CODE_ENTRYPOINT");
+            using var process = Process.Start(start)!;
+            _ = process.StandardError.ReadToEndAsync();
+            await process.StandardInput.WriteAsync("."); process.StandardInput.Close();
+            var applied = false;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            string? line;
+            while ((line = await process.StandardOutput.ReadLineAsync(timeout.Token)) != null)
+            {
+                if (!line.Contains("rate_limit_event", StringComparison.Ordinal)) continue;
+                try { lock (_gate) applied |= _telemetry.ApplyRateLimitEvent(JsonNode.Parse(line)?["rate_limit_info"]); }
+                catch (JsonException) { }
+            }
+            await process.WaitForExitAsync(timeout.Token);
+            if (applied) Changed?.Invoke();
+            return applied;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
+        { Log.Error("claude-limits", ex); return false; }
+        finally { try { File.Delete(mcp); } catch (IOException) { } Interlocked.Exchange(ref _probing, 0); }
+    }
+
+    public bool Interrupt(string id)
+    {
+        Process? process;
+        lock (_gate)
+        {
+            if (!_runs.TryGetValue(id, out process)) return false;
+            if (_telemetry.Sessions.TryGetValue(id, out var session)) session["status"] = "interrupted";
+        }
+        try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        _broker.Invalidate(id); Changed?.Invoke();
+        return true;
+    }
+
+    private static string Clip(string text, int length) => text.Length <= length ? text : text[^length..];
+    private async Task ListenAsync(string name, bool observe)
+    {
+        // A listening instance created with FirstPipeInstance refuses to join a pipe some other program (e.g. of
+        // another account) already holds under this name. The next instance is created while the connected one is
+        // still open, so one of EmberDeck's own instances always exists, and their CurrentUserOnly ACL keeps others
+        // from adding instances. Whenever there may be none (start, after an error), FirstPipeInstance is used again.
+        NamedPipeServerStream? next = null;
+        var first = true;
+        while (!_stop.IsCancellationRequested)
+        {
+            NamedPipeServerStream pipe;
+            if (next != null) { pipe = next; next = null; }
+            else
+            {
+                try { pipe = CreatePipe(name, observe, first); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Log.Error("claude-pipe-create", ex); first = true;
+                    try { await Task.Delay(TimeSpan.FromSeconds(30), _stop.Token); } catch (OperationCanceledException) { break; }
+                    continue;
+                }
+            }
+            first = false;
+            try { await pipe.WaitForConnectionAsync(_stop.Token); }
+            catch (OperationCanceledException) { pipe.Dispose(); break; }
+            catch (Exception ex) { pipe.Dispose(); Log.Error("claude-pipe", ex); first = true; continue; }
+            try { next = CreatePipe(name, observe, false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Error("claude-pipe-create", ex); first = true; }
+            _ = HandleAsync(pipe, observe);
+        }
+        next?.Dispose();
+    }
+    private static NamedPipeServerStream CreatePipe(string name, bool observe, bool first) =>
+        new(name, observe ? PipeDirection.In : PipeDirection.InOut, 16, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None));
+    private async Task HandleAsync(NamedPipeServerStream pipe, bool observe)
+    {
+        await using (pipe)
+        {
+            using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 8192, true);
+            try
+            {
+                var line = await reader.ReadLineAsync(_stop.Token).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                if (line == null || line.Length > 1_000_000) return;
+                var input = JsonNode.Parse(line)!;
+                if (observe)
+                {
+                    var source = input["kind"]?.GetValue<string>();
+                    if (source is not ("Hook" or "StatusLine")) return;
+                    lock (_gate) _telemetry.Apply(input["payload"]!, source == "StatusLine", true);
+                    Changed?.Invoke(); return;
+                }
+                await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
+                var id = input["session_id"]?.GetValue<string>() ?? ""; var kind = input["hook_event_name"]?.GetValue<string>() ?? "";
+                string cwd;
+                bool headless;
+                lock (_gate)
+                {
+                    var session = _telemetry.Apply(input, false, false);
+                    cwd = session["cwd"]!.GetValue<string>();
+                    headless = session["headless"]?.GetValue<bool>() == true;
+                }
+                Changed?.Invoke();
+                var tool = input["tool_name"]?.GetValue<string>() ?? "";
+                var approve = kind == "PermissionRequest" || (headless && kind == "PreToolUse" && !ReadOnlyTools.Contains(tool));
+                if (approve)
+                {
+                    if (kind == "PreToolUse") lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var waiting)) waiting["status"] = "waiting";
+                    Changed?.Invoke();
+                    var completion = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _broker.Add("Claude Code", id, id, cwd, "PermissionRequest", input, ["accept", "decline"], response => { completion.TrySetResult(response); return Task.CompletedTask; });
+                    JsonNode response;
+                    try { response = await completion.Task.WaitAsync(TimeSpan.FromMinutes(9), _stop.Token); }
+                    catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { _broker.Invalidate(id); response = JsonOptions.Node(new { choice = "decline" }); }
+                    var allow = response["choice"]?.GetValue<string>() == "accept";
+                    var message = allow ? "Einmalig in EmberDeck erlaubt." : "In EmberDeck abgelehnt oder Verbindung unterbrochen.";
+                    if (kind == "PreToolUse") lock (_gate) if (_telemetry.Sessions.TryGetValue(id, out var resumed) && resumed["status"]?.GetValue<string>() == "waiting") resumed["status"] = "running";
+                    Changed?.Invoke();
+                    await writer.WriteLineAsync(kind == "PreToolUse"
+                        ? JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PreToolUse", permissionDecision = allow ? "allow" : "deny", permissionDecisionReason = message } })
+                        : JsonSerializer.Serialize(new { hookSpecificOutput = new { hookEventName = "PermissionRequest", decision = new { behavior = allow ? "allow" : "deny", message } } }));
+                }
+                else { await writer.WriteLineAsync("{}"); if (kind == "SessionEnd") _broker.Invalidate(id); }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Log.Error("claude-hook", ex); }
+        }
+    }
+    public void Dispose()
+    {
+        _stop.Cancel();
+        lock (_gate)
+        {
+            foreach (var process in _runs.Values) try { process.Kill(true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+            foreach (var id in _telemetry.Sessions.Keys) _broker.Invalidate(id);
+        }
+    }
+}

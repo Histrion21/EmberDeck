@@ -1,0 +1,203 @@
+// Settings: global hotkeys, formats, several profiles and daily backups.
+import { useEffect, useState } from "react";
+import { Check, History, Keyboard, LoaderCircle, Pencil, Plus, RotateCcw, Trash2, UserRound, X } from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { ChoiceChips, Toggle } from "./dialogs";
+import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus, hotkeyStatusEvent, type HotkeyAction } from "./hotkeys";
+import { validateProfile } from "./profile";
+import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
+import { defaultGamingStats } from "./ModePages";
+import { labels, locale, msg, t } from "./i18n";
+const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
+
+export function HotkeySettings() {
+  const { profile, update } = useDeck();
+  const settings = profile.settings.hotkeys ?? defaultHotkeys;
+  const [recording, setRecording] = useState<HotkeyAction | null>(null);
+  const [status, setStatus] = useState(hotkeyStatus);
+  useEffect(() => {
+    const listener = (event: Event) => setStatus((event as CustomEvent<Record<string, string>>).detail);
+    window.addEventListener(hotkeyStatusEvent, listener);
+    return () => window.removeEventListener(hotkeyStatusEvent, listener);
+  }, []);
+  const change = (next: typeof settings) => update((p) => { p.settings.hotkeys = next; });
+  // While recording, the next key combination (with Strg/Alt/Umschalt/Win) becomes the binding; Esc cancels.
+  useEffect(() => {
+    if (!recording) return;
+    const onKey = (event: KeyboardEvent) => {
+      event.preventDefault(); event.stopPropagation();
+      if (event.key === "Escape") return setRecording(null);
+      const combo = comboFromEvent(event);
+      if (!combo) return;
+      const bindings = { ...settings.bindings };
+      // One combination, one action.
+      for (const [action, value] of Object.entries(bindings)) if (value === combo) delete bindings[action as HotkeyAction];
+      bindings[recording] = combo;
+      change({ ...settings, bindings });
+      setRecording(null);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+  return <>
+    <h3>{t("Tastenkürzel")}</h3>
+    <p className="muted">{t("Funktionieren überall in Windows, auch im Spiel. Ist eine Kombination schon von einem anderen Programm belegt, steht das daneben.")}</p>
+    <Toggle label={t("Tastenkürzel aktiv")} detail={t("Aus: EmberDeck belegt keine einzige Taste.")}
+      checked={settings.enabled} onChange={(enabled) => change({ ...settings, enabled })} />
+    <div className="hotkey-list">
+      {(Object.keys(hotkeyActions) as HotkeyAction[]).map((action) => {
+        const combo = settings.bindings[action];
+        const state = settings.enabled && combo ? status[action] : undefined;
+        return <div key={action} className={`hotkey-row ${state && state !== "ok" ? "problem" : ""}`}>
+          <span className="hotkey-name">{hotkeyActions[action]}</span>
+          <button className={`hotkey-combo ${recording === action ? "recording" : ""}`} aria-label={t("{action}: {combo}, ändern", { action: hotkeyActions[action], combo: combo ? comboLabel(combo) : t("keine Taste") })}
+            onClick={() => setRecording(recording === action ? null : action)}>
+            {recording === action ? t("Tasten drücken … (Esc bricht ab)") : combo ? comboLabel(combo) : "—"}
+          </button>
+          {state && <small className="hotkey-state">{state === "ok" ? <><Check size={14} />{t("aktiv")}</> : state === "belegt" ? t("von anderem Programm belegt") : t("ungültig")}</small>}
+          {combo && <button className="icon-button small" aria-label={t("{action} entfernen", { action: hotkeyActions[action] })}
+            onClick={() => { const bindings = { ...settings.bindings }; delete bindings[action]; change({ ...settings, bindings }); }}><X size={16} /></button>}
+        </div>;
+      })}
+    </div>
+    <div className="theme-actions">
+      <button className="secondary-button" onClick={() => change({ ...settings, bindings: { ...defaultHotkeys.bindings } })}><RotateCcw size={18} />{t("Vorschläge wiederherstellen")}</button>
+    </div>
+    <p className="muted"><Keyboard size={14} /> {" "}{t("Ohne Strg, Alt, Umschalt oder Win gehen nur F13–F24, Pause und Rollen, damit normales Tippen frei bleibt.")}</p>
+  </>;
+}
+
+export function FormatSettings() {
+  const { profile, update } = useDeck();
+  return <>
+    <h3>{t("Formate")}</h3>
+    <ChoiceChips label={t("Uhrzeit")} value={profile.settings.clock24 === false ? "12" : "24"} columns={2}
+      options={[["24", t("24 Stunden · 14:05")], ["12", t("12 Stunden · 2:05 PM")]] as const}
+      onChange={(v) => update((p) => { p.settings.clock24 = v === "24"; })} />
+    <ChoiceChips label={t("Netzwerk")} value={profile.settings.rateUnit ?? "mbit"} columns={2}
+      options={[["mbit", t("Mbit/s · wie dein Tarif")], ["mbyte", t("MB/s · wie Downloads")]] as const}
+      onChange={(v) => update((p) => { p.settings.rateUnit = v; })} />
+  </>;
+}
+
+type Slots = { active: string; items: { id: string; name: string }[] };
+export function ProfileSlotsSettings() {
+  const { profile, replace, run, toast } = useDeck();
+  const [slots, setSlots] = useState<Slots | null>(null);
+  const [backups, setBackups] = useState<{ id: string }[]>([]);
+  const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = () => {
+    void run<Slots>("profiles.list").then((s) => s && setSlots(s));
+    void run<{ id: string }[]>("backups.list").then((b) => setBackups(Array.isArray(b) ? b : []));
+  };
+  useEffect(load, [run]);
+  const switchTo = async (id: string) => {
+    setBusy(true);
+    try {
+      const next = await run<Profile>("profiles.switch", { id, profile });
+      if (next) { replace(validateProfile(next)); toast(t("Profil gewechselt.")); load(); }
+    } catch (error) { toast((error as Error).message); }
+    finally { setBusy(false); }
+  };
+  const restore = async (day: string) => {
+    const old = await run<Profile>("backups.read", { day });
+    if (!old) return;
+    try { replace(validateProfile(old)); toast(t("Stand vom {value} wiederhergestellt. Rückgängig geht mit dem Pfeil oben.", { value: new Date(day).toLocaleDateString(locale()) })); }
+    catch (error) { toast((error as Error).message); }
+  };
+  return <>
+    <h3>{t("Profile")}</h3>
+    <p className="muted">{t("Mehrere komplette Einrichtungen nebeneinander, etwa für zwei Personen am selben Panel: Seiten, Themes, Shortcuts und Einstellungen.")}</p>
+    {!slots ? <p className="muted"><LoaderCircle className="spin" size={15} /> {" "}{t("Profile werden gelesen …")}</p> : <div className="profile-slots">
+      {slots.items.map((slot) => <div key={slot.id} className={`profile-slot ${slot.id === slots.active ? "active" : ""}`}>
+        <UserRound size={20} />
+        {renaming?.id === slot.id
+          ? <input value={renaming.name} maxLength={40} autoFocus aria-label={t("Profilname")} onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
+            onKeyDown={(e) => { if (e.key === "Enter") void run<Slots>("profiles.rename", renaming).then((s) => { if (s) setSlots(s); setRenaming(null); }); }} />
+          : <strong>{slot.name}</strong>}
+        {slot.id === slots.active ? <small>{t("Aktiv")}</small>
+          : <button className="secondary-button" disabled={busy} onClick={() => void switchTo(slot.id)}>{t("Wechseln")}</button>}
+        <button className="icon-button small" aria-label={`${slot.name} umbenennen`} onClick={() => setRenaming({ id: slot.id, name: slot.name })}><Pencil size={16} /></button>
+        {slot.id !== slots.active && <button className="icon-button small" aria-label={t("{name} löschen", { name: slot.name })}
+          onClick={() => void run<Slots>("profiles.delete", { id: slot.id }).then((s) => s && setSlots(s))}><Trash2 size={16} /></button>}
+      </div>)}
+    </div>}
+    <div className="theme-actions">
+      <input value={name} maxLength={40} placeholder={t("Name, z. B. Lara")} aria-label={t("Name des neuen Profils")} onChange={(e) => setName(e.target.value)} />
+      <button className="secondary-button" onClick={() => void run<Slots>("profiles.create", { name: name.trim() || t("Neues Profil"), profile }).then((s) => { if (s) { setSlots(s); setName(""); toast(t("Profil angelegt: eine Kopie der aktuellen Einrichtung.")); } })}>
+        <Plus size={18} />{t("Als neues Profil anlegen")}</button>
+    </div>
+    <div className="section-divider" />
+    <h3>{t("Automatische Sicherungen")}</h3>
+    <p className="muted">{t("EmberDeck sichert dein Profil einmal am Tag und hebt 14 Tage auf.")}</p>
+    {backups.length ? <div className="backup-list">{backups.slice(0, 14).map((b) => <button key={b.id} className="secondary-button" onClick={() => void restore(b.id)}>
+      <History size={16} />{new Date(b.id).toLocaleDateString(locale(), { weekday: "short", day: "numeric", month: "short" })}</button>)}</div>
+      : <p className="muted">{t("Noch keine Sicherung. Die erste entsteht beim nächsten Speichern.")}</p>}
+  </>;
+}
+
+/** What the fixed pages show, and the panel brightness per view. */
+export function PageSettings() {
+  const { profile, update, snapshot, run, toast } = useDeck();
+  const pages = profile.settings.pages ?? {};
+  const set = (patch: Partial<PageOptions>) => update((p) => { p.settings.pages = { ...(p.settings.pages ?? {}), ...patch }; });
+  const stats = pages.gamingStats ?? defaultGamingStats;
+  const toggleStat = (stat: GamingStat) => {
+    const next = stats.includes(stat) ? stats.filter((s) => s !== stat) : [...stats, stat];
+    if (!next.length) return toast(t("Mindestens ein Wert bleibt."));
+    if (next.length > 6) return toast(t("Höchstens sechs Werte passen nebeneinander."));
+    set({ gamingStats: next });
+  };
+  const move = (stat: GamingStat, by: number) => {
+    const i = stats.indexOf(stat), j = i + by;
+    if (i < 0 || j < 0 || j >= stats.length) return;
+    const next = [...stats]; [next[i], next[j]] = [next[j], next[i]]; set({ gamingStats: next });
+  };
+  const monitor = snapshot.monitors.find((m) => m.deviceName === snapshot.dashboardDeviceName);
+  const brightness = profile.settings.viewBrightness ?? {};
+  return <>
+    <h3>Gaming</h3>
+    <p className="muted">{t("Bis zu sechs Werte über dem Artwork, in dieser Reihenfolge.")}</p>
+    <div className="stat-picker">
+      {gamingStats.map((stat) => {
+        const on = stats.includes(stat);
+        return <div key={stat} className={`stat-pick ${on ? "on" : ""}`}>
+          <button role="switch" aria-checked={on} onClick={() => toggleStat(stat)}>{on ? <Check size={16} /> : <Plus size={16} />}{statLabels[stat]}</button>
+          {on && <><button className="icon-button small" aria-label={t("{name} nach vorn", { name: statLabels[stat] })} disabled={stats.indexOf(stat) === 0} onClick={() => move(stat, -1)}>←</button>
+            <button className="icon-button small" aria-label={t("{name} nach hinten", { name: statLabels[stat] })} disabled={stats.indexOf(stat) === stats.length - 1} onClick={() => move(stat, 1)}>→</button></>}
+        </div>;
+      })}
+    </div>
+    <Toggle label={t("Schnellschalter")} detail={t("Mikro stumm, Nicht stören und OLED-Schutz unten.")} checked={pages.gamingQuick ?? true} onChange={(v) => set({ gamingQuick: v })} />
+    <Toggle label={t("Weitere Spiele")} detail={t("Cover zum direkten Starten.")} checked={pages.gamingLibrary ?? true} onChange={(v) => set({ gamingLibrary: v })} />
+    <div className="section-divider" />
+    <h3>{t("Medien und Discord")}</h3>
+    <Toggle label={t("Ausgabegerät auf der Medien-Seite")} checked={pages.mediaOutput ?? true} onChange={(v) => set({ mediaOutput: v })} />
+    <Toggle label={t("Lautstärke und Nicht stören auf der Discord-Seite")} checked={pages.discordTiles ?? true} onChange={(v) => set({ discordTiles: v })} />
+    <div className="section-divider" />
+    <h3>Standby</h3>
+    <Toggle label={t("Sekunden an der Uhr")} checked={pages.standbySeconds ?? false} onChange={(v) => set({ standbySeconds: v })} />
+    <Toggle label={t("Wetter")} checked={pages.standbyWeather ?? true} onChange={(v) => set({ standbyWeather: v })} />
+    <Toggle label={t("Termine")} checked={pages.standbyCalendar ?? true} onChange={(v) => set({ standbyCalendar: v })} />
+    <Toggle label={t("Status (Mitteilungen, Musik, Gespräch)")} checked={pages.standbyStatus ?? true} onChange={(v) => set({ standbyStatus: v })} />
+    <div className="section-divider" />
+    <h3>{t("Panel-Helligkeit je Ansicht")}</h3>
+    <p className="muted">{t("Stellt die echte Helligkeit des Touch-Displays (DDC/CI) beim Wechsel der Ansicht um, z. B. Standby dunkel. Unterstützt das Display kein DDC/CI, erscheint ein Hinweis.")}</p>
+    {!monitor ? <p className="muted">{t("Dashboard-Monitor nicht erkannt.")}</p> : <div className="mode-theme-list">
+      {modes.map((m) => <label key={m} className="mode-theme-row">
+        <span>{m === "standard" ? t("Start") : modeLabels[m]}</span>
+        <select value={brightness[m] ?? ""} onChange={(e) => update((p) => {
+          const next = { ...(p.settings.viewBrightness ?? {}) };
+          if (e.target.value === "") delete next[m]; else next[m] = Number(e.target.value);
+          p.settings.viewBrightness = next;
+          if (e.target.value !== "" && m === "standard") void run("display.brightness", { id: monitor.id, value: Number(e.target.value) });
+        })}>
+          <option value="">{t("Nicht ändern")}</option>
+          {[10, 25, 40, 60, 80, 100].map((v) => <option key={v} value={v}>{v} %</option>)}
+        </select>
+      </label>)}
+    </div>}
+  </>;
+}

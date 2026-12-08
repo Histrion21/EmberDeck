@@ -1,0 +1,156 @@
+using System.Security.Cryptography;
+using System.Text;
+using EmberDeck.Services;
+
+namespace EmberDeck.Agents;
+
+// Only documented hook/statusLine fields are consumed. No transcripts or credentials are read.
+internal sealed class ClaudeTelemetry(NotificationCenter notifications)
+{
+    public Dictionary<string, JsonNode> Sessions { get; } = [];
+    public JsonNode? Limits { get; private set; }
+    public DateTimeOffset? LimitsAt { get; private set; }
+    public DateTimeOffset? UpdatedAt { get; private set; }
+
+    public JsonNode Apply(JsonNode input, bool statusLine, bool observed)
+    {
+        var id = Text(input["session_id"]);
+        var cwd = Text(input["cwd"] ?? input["workspace"]?["current_dir"]);
+        if (id.Length is 0 or > 128 || !Path.IsPathFullyQualified(cwd)) throw new InvalidDataException("Ungültige Claude-Sitzung.");
+        cwd = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cwd));
+        if (!Sessions.TryGetValue(id, out var session))
+        {
+            if (!observed || !Directory.Exists(cwd)) throw new InvalidOperationException("Unbekannte Claude-Sitzung.");
+            session = JsonOptions.Node(new { id, title = Path.GetFileName(cwd), cwd, status = "idle", owned = false, startedAt = DateTimeOffset.UtcNow, turnNumber = 0 });
+            Sessions[id] = session;
+        }
+        if (!string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(Text(session["cwd"]))), cwd, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Projektzuordnung stimmt nicht überein.");
+        if (!observed && session["owned"]?.GetValue<bool>() != true) throw new InvalidOperationException("Claude-Sitzung wird nur beobachtet.");
+        // Managed sessions already have their own permission-capable hooks. Do not apply global hooks twice.
+        if (observed && !statusLine && session["owned"]?.GetValue<bool>() == true) return session;
+        var now = DateTimeOffset.UtcNow;
+        UpdatedAt = now;
+        session["updatedAt"] = now;
+        if (statusLine)
+        {
+            session["model"] = input["model"]?["id"]?.DeepClone();
+            var context = input["context_window"];
+            session["context"] = context == null ? null : JsonOptions.Node(new
+            {
+                usedPercent = Percentage(context["used_percentage"]),
+                size = Number(context["context_window_size"]),
+                updatedAt = now
+            });
+            session["telemetryAt"] = now;
+            var name = Text(input["session_name"]);
+            if (name.Length > 0) session["title"] = Clip(name, 200);
+            // Absence is not zero. Each window is optional and expires independently.
+            Limits = JsonOptions.Node(new { rateLimits = new { primary = Window(input["rate_limits"]?["five_hour"], 300, now), secondary = Window(input["rate_limits"]?["seven_day"], 10080, now) } });
+            LimitsAt = now;
+            foreach (var key in new[] { "primary", "secondary" })
+            {
+                var window = Limits["rateLimits"]?[key];
+                if (window?["usedPercent"]?.GetValue<double>() >= 100)
+                    Notify(id, "limit:" + key + ":" + window["resetsAt"], key == "primary" ? "5-Stunden-Limit erreicht" : "Wochenlimit erreicht", "Claude meldet 100 % Nutzung. Resetzeit im Agent-Center.", "high", accountEvent: true);
+            }
+            return session;
+        }
+        var kind = Text(input["hook_event_name"]);
+        var turn = session["turnNumber"]?.GetValue<int>() ?? 0;
+        session["step"] = Clip(Text(input["tool_name"]) is { Length: > 0 } tool ? tool : kind, 200);
+        switch (kind)
+        {
+            case "SessionStart":
+                session["status"] = "idle";
+                if (input["model"] is JsonValue) session["model"] = input["model"]!.DeepClone();
+                if (Text(input["session_title"]) is { Length: > 0 } title) session["title"] = Clip(title, 200);
+                break;
+            case "UserPromptSubmit":
+                session["turnNumber"] = ++turn;
+                session["status"] = "running";
+                session["error"] = null;
+                if (Text(input["prompt"]) is { Length: > 0 } prompt) session["title"] = Clip(prompt, 200);
+                break;
+            case "PreToolUse": case "PostToolUse": case "PostToolUseFailure":
+                session["status"] = "running";
+                break;
+            case "PermissionRequest":
+                session["status"] = "waiting";
+                Notify(id, $"{turn}:permission", "Claude wartet auf Freigabe", cwd, "high");
+                break;
+            case "Stop":
+                session["status"] = "completed";
+                // Native sessions build their output from the stream; keep earlier turns there.
+                if (session["headless"]?.GetValue<bool>() != true) session["output"] = Clip(Text(input["last_assistant_message"]), 16000);
+                Notify(id, $"{turn}:stop", "Claude-Antwort beendet", cwd);
+                break;
+            case "StopFailure":
+                session["status"] = "error";
+                session["error"] = Clip(Text(input["error_details"] ?? input["error"]), 2000);
+                Notify(id, $"{turn}:error", "Claude-Fehler", Text(session["error"]) is { Length: > 0 } error ? error : cwd, "high");
+                break;
+            case "SessionEnd": session["status"] = "ended"; break;
+            case "Notification":
+                var type = Text(input["notification_type"]);
+                var waiting = type is "permission_prompt" or "elicitation_dialog" or "elicitation_url_dialog" or "agent_needs_input";
+                if (waiting) session["status"] = "waiting";
+                Notify(id, type == "permission_prompt" ? $"{turn}:permission" : type == "idle_prompt" ? $"{turn}:stop" : $"{turn}:{type}:{Text(input["message"])}",
+                    Text(input["title"]) is { Length: > 0 } notificationTitle ? Clip(notificationTitle, 200) : waiting ? "Claude wartet auf dich" : "Claude-Mitteilung",
+                    Clip(Text(input["message"]), 2000), waiting ? "high" : "normal");
+                break;
+        }
+        return session;
+    }
+
+    /// <summary>Account limits from a CLI "rate_limit_event" (stream-json); utilization is 0..1.</summary>
+    public bool ApplyRateLimitEvent(JsonNode? info)
+    {
+        var windows = info?["unifiedWindows"];
+        if (windows == null) return false;
+        var now = DateTimeOffset.UtcNow;
+        JsonNode? Unified(JsonNode? window, int duration)
+        {
+            var used = Number(window?["utilization"]);
+            var reset = Number(window?["resetsAt"]);
+            if (used == null || used > 1.5 || reset == null || reset <= now.ToUnixTimeSeconds() || reset > 253402300799) return null;
+            return JsonOptions.Node(new { usedPercent = Math.Round(Math.Min(100, used.Value * 100), 1), windowDurationMins = duration, resetsAt = (long)reset.Value });
+        }
+        var primary = Unified(windows["five_hour"], 300); var secondary = Unified(windows["seven_day"], 10080);
+        if (primary == null && secondary == null) return false;
+        Limits = JsonOptions.Node(new { rateLimits = new { primary, secondary } });
+        LimitsAt = now; UpdatedAt = now;
+        foreach (var key in new[] { "primary", "secondary" })
+        {
+            var window = Limits["rateLimits"]?[key];
+            if (window?["usedPercent"]?.GetValue<double>() >= 100)
+                Notify("account", "limit:" + key + ":" + window["resetsAt"], key == "primary" ? "5-Stunden-Limit erreicht" : "Wochenlimit erreicht", "Claude meldet 100 % Nutzung. Resetzeit im Agent-Center.", "high", accountEvent: true);
+        }
+        return true;
+    }
+
+    public JsonNode? CurrentLimits()
+    {
+        var copy = Limits?.DeepClone();
+        foreach (var key in new[] { "primary", "secondary" })
+            if (copy?["rateLimits"]?[key]?["resetsAt"]?.GetValue<long>() is { } reset && reset <= DateTimeOffset.UtcNow.ToUnixTimeSeconds())
+                copy["rateLimits"]![key] = null;
+        return copy;
+    }
+    private void Notify(string id, string key, string title, string message, string priority = "normal", bool accountEvent = false)
+    {
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes((accountEvent ? "account" : id) + ":" + key)));
+        notifications.Add("claude:" + hash, "Claude Code", title, message, priority);
+    }
+    private static JsonNode? Window(JsonNode? window, int duration, DateTimeOffset now)
+    {
+        var used = Percentage(window?["used_percentage"]);
+        var reset = Number(window?["resets_at"]);
+        if (used == null || reset == null || reset <= now.ToUnixTimeSeconds() || reset > 253402300799 || reset != Math.Truncate(reset.Value)) return null;
+        return JsonOptions.Node(new { usedPercent = used.Value, windowDurationMins = duration, resetsAt = (long)reset.Value });
+    }
+    private static double? Number(JsonNode? node) => node is JsonValue value && value.TryGetValue<double>(out var number) && double.IsFinite(number) && number >= 0 ? number : null;
+    private static double? Percentage(JsonNode? node) => Number(node) is { } number && number <= 100 ? number : null;
+    private static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
+    private static string Clip(string text, int length) => text[..Math.Min(length, text.Length)];
+}

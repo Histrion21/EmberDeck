@@ -1,0 +1,329 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using EmberDeck.Services;
+
+namespace EmberDeck.Agents;
+
+public sealed class CodexAdapter : IDisposable
+{
+    private readonly RequestBroker broker;
+    private readonly NotificationCenter notifications;
+    private readonly string _statePath;
+    private readonly SemaphoreSlim _turnGate = new(1, 1);
+    private readonly SemaphoreSlim _connectionGate = new(1, 1);
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly object _stateGate = new();
+    private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonNode>> _calls = new();
+    private readonly Dictionary<string, JsonNode> _sessions = [];
+    private readonly HashSet<string> _owned = [];
+    private readonly HashSet<string> _loaded = [];
+    private readonly Dictionary<(string Thread,string Item),JsonNode> _fileChanges=[];
+    private readonly CancellationTokenSource _stop = new();
+    private Process? _process;
+    private string _connectionId = "";
+    private string? _pausedConnection;
+    private long _nextId;
+    private JsonNode? _account, _limits, _models;
+    private DateTimeOffset? _limitsAt;
+    public string Status { get; private set; } = "Nicht verbunden";
+    public event Action? Changed;
+    public CodexAdapter(RequestBroker broker, NotificationCenter notifications, string? stateDirectory = null)
+    {
+        this.broker = broker; this.notifications = notifications;
+        var root = stateDirectory ?? AppPaths.Root; Directory.CreateDirectory(root); _statePath = Path.Combine(root, "codex-managed.json");
+        try
+        {
+            var saved = JsonNode.Parse(File.ReadAllText(_statePath))?.AsArray();
+            foreach (var session in saved?.TakeLast(50) ?? [])
+            {
+                if (session?["id"]?.GetValue<string>() is not string id || !Guid.TryParse(id, out _)) continue;
+                var item = session.DeepClone(); item["owned"] = true;
+                if (item["status"]?.GetValue<string>() is "running" or "waiting" or "starting") item["status"] = "disconnected";
+                _owned.Add(id); _sessions[id] = item;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException) { }
+    }
+    public static string? FindExecutable()
+    {
+        var candidates = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator).Select(x => Path.Combine(x, "codex.exe"))
+            .Append(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "OpenAI", "Codex", "bin", "codex.exe"));
+        return candidates.FirstOrDefault(File.Exists);
+    }
+    public JsonNode Snapshot()
+    {
+        lock (_stateGate) return JsonOptions.Node(new { status = Status, connectionId = _connectionId, account = _account?.DeepClone(), limits = _limits?.DeepClone(), limitsAt = _limitsAt, models = _models?.DeepClone(), sessions = _sessions.Values.Select(x => x.DeepClone()).ToArray() });
+    }
+    public async Task ConnectAsync()
+    {
+        await _connectionGate.WaitAsync(_stop.Token);
+        try
+        {
+            if (_process is { HasExited: false } && Status == "Verbunden") return;
+            var executable = FindExecutable() ?? throw new FileNotFoundException("Codex CLI ist nicht installiert oder nicht im PATH.");
+            _process?.Dispose(); _connectionId = Guid.NewGuid().ToString("N");_pausedConnection=null;
+            lock (_stateGate) _loaded.Clear();
+            var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            start.ArgumentList.Add("app-server"); start.ArgumentList.Add("--listen"); start.ArgumentList.Add("stdio://");
+            _process = Process.Start(start) ?? throw new IOException("Codex App Server konnte nicht gestartet werden.");
+            var process = _process; var connection = _connectionId;
+            _ = ReadLoopAsync(process, connection); _ = DrainErrorsAsync(process);
+            await CallAsync("initialize", new { clientInfo = new { name = "emberdeck", title = "EmberDeck", version = "0.1.0" }, capabilities = new { experimentalApi = true } });
+            await SendAsync(new { method = "initialized" });
+            Status = "Verbunden";
+            await RefreshAsync(); Changed?.Invoke();
+        }
+        catch { Status = "Nicht verbunden"; _process?.Kill(true); Changed?.Invoke(); throw; }
+        finally { _connectionGate.Release(); }
+    }
+    public async Task RefreshAsync()
+    {
+        if (_process is not { HasExited: false }) return;
+        var account = await CallAsync("account/read", new { refreshToken = false });
+        var list = await CallAsync("thread/list", new { limit = 30, sortKey = "updated_at", useStateDbOnly = true });
+        lock (_stateGate)
+        {
+            _account = account["account"]?.DeepClone();
+            foreach (var thread in list["data"]?.AsArray() ?? [])
+            {
+                if (thread?["id"]?.GetValue<string>() is not string id || _owned.Contains(id)) continue;
+                _sessions[id] = JsonOptions.Node(new { id, title = thread["name"]?.GetValue<string>() ?? thread["preview"]?.GetValue<string>() ?? "Gespeicherte Sitzung", cwd = thread["cwd"]?.GetValue<string>() ?? "", status = "saved", owned = false, updatedAt = thread["updatedAt"]?.GetValue<long>(), model = (string?)null });
+            }
+        }
+        try { var limits = await CallAsync("account/rateLimits/read", new { }); lock (_stateGate) { _limits = limits; _limitsAt = DateTimeOffset.UtcNow; } } catch (Exception ex) { Log.Error("codex-limits", ex); }
+        try { var models = await CallAsync("model/list", new { }); lock (_stateGate) _models = models["data"]?.DeepClone(); } catch (Exception ex) { Log.Error("codex-models", ex); }
+        Changed?.Invoke();
+    }
+    public async Task ProbeAsync()
+    {
+        if(_process is {HasExited:false}&&Status=="Verbunden")await RefreshAsync();else await ConnectAsync();
+        await PauseIdleAsync(_connectionId);
+    }
+    public async Task<string> StartAsync(JsonNode args)
+    {
+        await _turnGate.WaitAsync(_stop.Token);
+        try { return await StartTurnAsync(args); } finally { _turnGate.Release(); }
+    }
+    private async Task<string> StartTurnAsync(JsonNode args)
+    {
+        await ConnectAsync();
+        lock (_stateGate) if (_account?["type"]?.GetValue<string>() != "chatgpt") throw new InvalidOperationException("Nur bestehende ChatGPT-Anmeldung erlaubt. API-Abrechnung ist in EmberDeck nicht aktiviert.");
+        var cwd = args["cwd"]?.GetValue<string>() ?? "";
+        if (!Path.IsPathFullyQualified(cwd) || !Directory.Exists(cwd)) throw new DirectoryNotFoundException("Projektordner existiert nicht.");
+        var prompt = args["prompt"]?.GetValue<string>() ?? "";
+        if (string.IsNullOrWhiteSpace(prompt) || prompt.Length > 100_000) throw new InvalidDataException("Aufgabe fehlt oder ist zu lang.");
+        string model;
+        lock (_stateGate)
+        {
+            var requested = args["model"]?.GetValue<string>();
+            var offered = _models?.AsArray() ?? [];
+            var selected = string.IsNullOrWhiteSpace(requested) ? offered.FirstOrDefault(x => x?["isDefault"]?.GetValue<bool>() == true) ?? offered.FirstOrDefault() : offered.FirstOrDefault(x => x?["model"]?.GetValue<string>() == requested);
+            model = selected?["model"]?.GetValue<string>() ?? throw new InvalidOperationException("Kein freigegebenes Codex-Modell verfügbar. Anbieterkatalog aktualisieren.");
+        }
+        var id = args["sessionId"]?.GetValue<string>();
+        bool owned, loaded;
+        lock (_stateGate)
+        {
+            owned = id != null && _owned.Contains(id); loaded = id != null && _loaded.Contains(id);
+            if (owned && loaded && _sessions[id!]["status"]?.GetValue<string>() is "starting" or "running" or "waiting") throw new InvalidOperationException("In dieser Sitzung läuft bereits eine Aufgabe.");
+        }
+        if (id == null)
+        {
+            var started = await CallAsync("thread/start", new { cwd, model, modelProvider = "openai", approvalPolicy = "on-request", sandbox = "workspace-write", approvalsReviewer = "user", ephemeral = false });
+            id = started["thread"]!["id"]!.GetValue<string>();
+        }
+        else if (!owned)
+        {
+            // Fork saved history so EmberDeck never writes into an independently running CLI/Desktop thread.
+            var forked = await CallAsync("thread/fork", new { threadId = id, cwd, model, modelProvider = "openai", approvalPolicy = "on-request", sandbox = "workspace-write", approvalsReviewer = "user" });
+            id = forked["thread"]!["id"]!.GetValue<string>();
+        }
+        else if (!loaded)
+            await CallAsync("thread/resume", new { threadId = id, cwd, model, modelProvider = "openai", approvalPolicy = "on-request", sandbox = "workspace-write", approvalsReviewer = "user", excludeTurns = true });
+        lock (_stateGate)
+        {
+            _owned.Add(id); _loaded.Add(id); _sessions[id] = JsonOptions.Node(new { id, title = prompt[..Math.Min(prompt.Length, 200)], cwd, status = "starting", owned = true, startedAt = DateTimeOffset.UtcNow, model });
+            SaveSessions();
+        }
+        var turn = await CallAsync("turn/start", new { threadId = id, input = new[] { new { type = "text", text = prompt, text_elements = Array.Empty<object>() } } });
+        lock (_stateGate) { _sessions[id]["turnId"] = turn["turn"]?["id"]?.DeepClone(); _sessions[id]["status"] = "running"; }
+        SaveSessions(); Changed?.Invoke(); return id;
+    }
+    /// <summary>
+    /// Archives a conversation EmberDeck started (it leaves Codex's active list, also in the Codex app)
+    /// and forgets it here, including its notifications, so it never pops up again.
+    /// </summary>
+    public async Task ArchiveAsync(string id)
+    {
+        lock (_stateGate) if (!_owned.Contains(id)) throw new InvalidOperationException("Nur von EmberDeck gestartete Aufgaben können archiviert werden.");
+        await ConnectAsync();
+        await CallAsync("thread/archive", new { threadId = id });
+        lock (_stateGate) { _owned.Remove(id); _loaded.Remove(id); _sessions.Remove(id); SaveSessions(); }
+        foreach (var notification in notifications.Read().Where(n => n.Id.StartsWith("codex:" + id + ":", StringComparison.Ordinal))) notifications.Delete(notification.Id);
+        Changed?.Invoke();
+    }
+    public async Task InterruptAsync(string id)
+    {
+        string? turnId;
+        lock (_stateGate) { if (!_owned.Contains(id)) throw new InvalidOperationException("Nur von EmberDeck verwaltete Aufgaben können abgebrochen werden."); turnId = _sessions[id]["turnId"]?.GetValue<string>(); }
+        if (turnId == null) throw new InvalidOperationException("Keine laufende Aufgabe.");
+        await CallAsync("turn/interrupt", new { threadId = id, turnId });
+    }
+    private async Task<JsonNode> CallAsync(string method, object args)
+    {
+        var id = Interlocked.Increment(ref _nextId); var completion = new TaskCompletionSource<JsonNode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _calls[id] = completion;
+        try { await SendAsync(new { id, method, @params = args }); return await completion.Task.WaitAsync(TimeSpan.FromSeconds(45), _stop.Token); }
+        finally { _calls.TryRemove(id, out _); }
+    }
+    private async Task SendAsync(object message, string? expectedConnection = null)
+    {
+        await _writeGate.WaitAsync(_stop.Token);
+        try { if (expectedConnection != null && expectedConnection != _connectionId) throw new IOException("Veraltete Codex-Verbindung."); if (_process is not { HasExited: false }) throw new IOException("Codex-Verbindung ist unterbrochen."); await _process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message, JsonOptions.Default)); await _process.StandardInput.FlushAsync(); }
+        finally { _writeGate.Release(); }
+    }
+    private static async Task DrainErrorsAsync(Process process) { try { while (await process.StandardError.ReadLineAsync() != null) { } } catch (IOException) { } }
+    private async Task ReadLoopAsync(Process process, string connection)
+    {
+        try
+        {
+            while (await process.StandardOutput.ReadLineAsync(_stop.Token) is string line)
+            {
+                if (line.Length > 8_000_000) throw new InvalidDataException("Codex-Nachricht ist zu groß.");
+                var message = JsonNode.Parse(line); if (message == null) continue;
+                var method = message["method"]?.GetValue<string>();
+                if (method == null && message["id"] is JsonValue value && value.TryGetValue<long>(out var id) && _calls.TryGetValue(id, out var completion))
+                {
+                    if (message["error"] != null) completion.TrySetException(new InvalidOperationException(message["error"]?["message"]?.GetValue<string>() ?? "Codex-Protokollfehler."));
+                    else completion.TrySetResult(message["result"]?.DeepClone() ?? new JsonObject());
+                }
+                else if (method != null && message["id"] != null && connection == _connectionId) HandleRequest(connection, method, message["id"]!.DeepClone(), message["params"] ?? new JsonObject());
+                else if (method != null && connection == _connectionId) HandleEvent(method, message["params"] ?? new JsonObject());
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { Log.Error("codex-stream", ex); }
+        finally
+        {
+            broker.Invalidate(connection);
+            lock (_stateGate) { if (connection == _connectionId) { foreach (var pending in _calls.Values) pending.TrySetException(new IOException("Codex-Verbindung unterbrochen.")); Status = _pausedConnection==connection?"Bereit (pausiert)":"Nicht verbunden"; foreach (var session in _sessions.Values.Where(x => x["owned"]?.GetValue<bool>() == true && x["status"]?.GetValue<string>() is "starting" or "running" or "waiting")) session["status"] = "disconnected"; SaveSessions(); } }
+            Changed?.Invoke();
+        }
+    }
+    private void HandleEvent(string method, JsonNode data)
+    {
+        lock (_stateGate)
+        {
+            if (method == "account/rateLimits/updated") { _limits = data.DeepClone(); _limitsAt = DateTimeOffset.UtcNow; }
+            var id = data["threadId"]?.GetValue<string>();
+            if (id != null && _sessions.TryGetValue(id, out var session))
+            {
+                if (method == "turn/started") { session["status"] = "running"; session["turnId"] = data["turn"]?["id"]?.DeepClone(); }
+                if (method == "turn/completed") { session["status"] = data["turn"]?["status"]?.GetValue<string>() ?? "completed"; broker.Invalidate(_connectionId,id); notifications.Add("codex:" + id + ":" + data["turn"]?["id"], "Codex", "Aufgabe beendet", session["title"]?.GetValue<string>() ?? "", "normal"); _ = PauseIdleAsync(_connectionId); }
+                if (method == "item/started")
+                {
+                    session["step"] = data["item"]?["type"]?.DeepClone();
+                    if(data["item"]?["type"]?.GetValue<string>()=="fileChange"&&data["item"]?["id"]?.GetValue<string>() is string itemId&&data["item"]?["changes"] is JsonArray changes)
+                    {
+                        _fileChanges[(id,itemId)]=changes.DeepClone();
+                        while(_fileChanges.Count>64)_fileChanges.Remove(_fileChanges.Keys.First());
+                    }
+                }
+                if (method == "thread/tokenUsage/updated") session["tokenUsage"] = data["tokenUsage"]?.DeepClone();
+                if (method == "turn/plan/updated") session["plan"] = data["plan"]?.DeepClone();
+                if (method == "item/agentMessage/delta")
+                {
+                    var text = (session["output"]?.GetValue<string>() ?? "") + data["delta"]?.GetValue<string>();
+                    session["output"] = text.Length > 12_000 ? text[^12_000..] : text;
+                }
+                if (method == "error") { session["error"] = data["error"]?["message"]?.DeepClone(); session["status"] = "error"; }
+                if (method is "turn/completed" or "error")
+                {
+                    SaveSessions();
+                    foreach(var key in _fileChanges.Keys.Where(key=>key.Thread==id).ToArray())_fileChanges.Remove(key);
+                }
+            }
+        }
+        Changed?.Invoke();
+    }
+    private void SaveSessions()
+    {
+        lock (_stateGate) try
+            {
+                var temp = _statePath + ".tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(_sessions.Where(pair => _owned.Contains(pair.Key)).TakeLast(50).Select(pair => pair.Value), JsonOptions.Default));
+                File.Move(temp, _statePath, true);
+            }
+            catch (IOException ex) { Log.Error("codex-state", ex); }
+    }
+    private void HandleRequest(string connection, string method, JsonNode wireId, JsonNode data)
+    {
+        var session = data["threadId"]?.GetValue<string>() ?? "unknown"; string project;
+        lock (_stateGate) project = _sessions.GetValueOrDefault(session)?["cwd"]?.GetValue<string>() ?? "";
+        var reviewed=data.DeepClone();
+        JsonNode? changes=null;
+        if(method=="item/fileChange/requestApproval")
+        {
+            lock(_stateGate)if(data["itemId"]?.GetValue<string>() is string itemId)changes=_fileChanges.GetValueOrDefault((session,itemId))?.DeepClone();
+            reviewed["affectedFiles"]=changes?.DeepClone();
+            if(changes==null)reviewed["emberdeckNote"]="Änderungsdetails fehlen. Erlauben ist gesperrt; im ursprünglichen Agenten prüfen.";
+        }
+        var choices = method switch
+        {
+            "item/commandExecution/requestApproval" => new[] { "accept", "acceptForSession", "decline", "cancel" },
+            "item/fileChange/requestApproval" => FileApprovalChoices(changes),
+            "item/tool/requestUserInput" => new[] { "answer" },
+            "mcpServer/elicitation/request" => new[] { "decline", "cancel" },
+            _ => Array.Empty<string>()
+        };
+        if (choices.Length == 0) { _ = SendAsync(new { id = wireId, error = new { code = -32601, message = "This request is not supported by EmberDeck; no approval granted." } },connection); return; }
+        broker.Add("Codex", connection, session, project, method, reviewed, choices, async response =>
+        {
+            if (connection != _connectionId) throw new IOException("Veraltete Codex-Verbindung.");
+            var choice = response["choice"]!.GetValue<string>();
+            object result = method switch
+            {
+                "item/tool/requestUserInput" => new { answers = response["answers"] ?? new JsonObject() },
+                "mcpServer/elicitation/request" => new { action = choice },
+                _ => new { decision = choice }
+            };
+            await SendAsync(new { id = wireId, result }, connection);
+            if(data["itemId"]?.GetValue<string>() is string itemId)lock(_stateGate)_fileChanges.Remove((session,itemId));
+            lock (_stateGate) if (_sessions.TryGetValue(session, out var item)) item["status"] = "running";
+            Changed?.Invoke();
+        });
+        lock (_stateGate) if (_sessions.TryGetValue(session, out var item)) item["status"] = "waiting";
+        Changed?.Invoke();
+    }
+    public static string[] FileApprovalChoices(JsonNode? changes)
+    {
+        var reviewable=changes is JsonArray{Count:>0} list&&list.All(change=>change is JsonObject item&&item["path"] is JsonValue path&&path.TryGetValue<string>(out var value)&&!string.IsNullOrWhiteSpace(value)&&(item["diff"] is JsonValue diff&&diff.TryGetValue<string>(out _)||item["kind"] is JsonObject));
+        return reviewable?["accept","acceptForSession","decline","cancel"]:["decline","cancel"];
+    }
+    private async Task PauseIdleAsync(string expectedConnection)
+    {
+        try
+        {
+            await _turnGate.WaitAsync(_stop.Token);
+            try
+            {
+                lock(_stateGate)
+                {
+                    if(expectedConnection!=_connectionId||_pausedConnection==expectedConnection||_sessions.Values.Any(s=>s["owned"]?.GetValue<bool>()==true&&s["status"]?.GetValue<string>() is "starting" or "running" or "waiting")||broker.Read().Any(r=>!r.Stale&&r.ConnectionId==expectedConnection))return;
+                }
+                // Keep the user's MCP services and the CLI itself out of the gaming idle footprint.
+                string[] loaded;
+                lock(_stateGate)loaded=_loaded.ToArray();
+                foreach(var threadId in loaded)await CallAsync("thread/unsubscribe",new{threadId});
+                var previous=_process;
+                _pausedConnection=expectedConnection;
+                if(previous is {HasExited:false}){previous.Kill(true);await previous.WaitForExitAsync(_stop.Token);}
+                lock(_stateGate)_loaded.Clear();
+                Status="Bereit (pausiert)";Changed?.Invoke();
+            }
+            finally{_turnGate.Release();}
+        }
+        catch(OperationCanceledException)when(_stop.IsCancellationRequested){ }
+        catch(Exception ex){Log.Error("codex-idle-release",ex);}
+    }
+    public void Dispose() { _stop.Cancel(); if (_process is { HasExited: false }) _process.Kill(true); _process?.Dispose(); broker.Invalidate(_connectionId); }
+}

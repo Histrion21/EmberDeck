@@ -1,0 +1,15 @@
+/* fixed-colors */
+/* Startup animation (Splash.tsx). Brand colours, independent of the theme; motion is driven from JS
+   (transform, opacity, box-shadow only). The lockup is sized for the 10" panel: the mark takes about
+   40 % of the window height (--splash-k scales the 120 px design). */
+.splash { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; cursor: default;
+  background: radial-gradient(ellipse at 50% 42%, #231a22 0, #100e11 62%); font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  touch-action: none; user-select: none; }
+.splash-lockup { display: flex; flex-direction: column; align-items: center; gap: 14px; transform: scale(var(--splash-k, 2)); }
+.splash-mark { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 7.5px; padding: 7.5px; }
+.splash-key, .splash-tile { width: 30px; height: 30px; border-radius: 8.75px; will-change: transform, opacity; }
+.splash-key { background: #2a2530; box-shadow: inset 0 0 0 1px #ffffff14; opacity: 0; }
+/* Each tile sits exactly on its key: both are placed in the same grid cell (inline gridColumn/gridRow). */
+.splash-name { display: flex; font-size: 38px; line-height: 1; font-weight: 700; letter-spacing: -.5px; color: #f4f1ee; }
+.splash-name span { display: inline-block; will-change: transform, opacity; }
+.splash-wait { margin: 10px 0 0; font-size: 8px; color: #a9a3ad; opacity: 0; font-family: "Segoe UI", sans-serif; }

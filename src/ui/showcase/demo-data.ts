@@ -1,0 +1,202 @@
+// Demonstration data for the public screenshots and clips (scripts/showcase/Update-Showcase.ps1).
+// Everything here is invented: no real person, device, network, home, account or copyrighted artwork. Covers and game
+// art are generated SVG. Sensor groups carry no hardware brand. The real host never sees these values; the bridge
+// shim (shim.ts) shows them instead of the host's own data and answers every action with an outside effect locally.
+import type { AgentState, Notification, Snapshot, Weather } from "../src/types";
+
+const svg = (body: string, w = 512, h = 512) =>
+  "data:image/svg+xml;base64," + Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`).toString("base64");
+
+/** Album cover: an ember sun over dark dunes (own artwork). */
+export const albumCover = svg(`
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1530"/><stop offset=".55" stop-color="#7a2f4a"/><stop offset="1" stop-color="#ff8a4c"/></linearGradient>
+    <radialGradient id="sun" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe2a8"/><stop offset=".6" stop-color="#ffb05c"/><stop offset="1" stop-color="#ff7a59" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="256" cy="300" r="150" fill="url(#sun)"/>
+  <path d="M0 360 C120 320 200 380 300 350 S460 320 512 340 V512 H0Z" fill="#3a1a2e"/>
+  <path d="M0 420 C140 380 260 440 380 410 S480 400 512 410 V512 H0Z" fill="#1c0f1c"/>
+  <g fill="#ffd9a0" opacity=".85"><circle cx="90" cy="90" r="2"/><circle cx="410" cy="70" r="1.6"/><circle cx="330" cy="130" r="1.3"/><circle cx="160" cy="150" r="1.2"/></g>`);
+
+type Motif = "sun" | "ring" | "moon" | "grid" | "trees" | "towers";
+/** Game art: a sky gradient, one motif and layered ridges; own artwork, one palette per invented title. */
+function gameArt(a: string, b: string, c: string, motif: Motif, w: number, h: number, seed: number) {
+  const ridge = (y: number, amp: number, fill: string, k: number) => {
+    let d = `M0 ${y}`;
+    for (let x = 0; x <= w; x += 40) d += ` L${x} ${(y + Math.sin((x / w) * Math.PI * (2 + k) + seed) * amp + Math.cos((x / 90) + seed * k) * amp * .35).toFixed(1)}`;
+    return `<path d="${d} L${w} ${h} L0 ${h}Z" fill="${fill}"/>`;
+  };
+  const cx = w * (w > h ? .7 : .5), cy = h * (w > h ? .34 : .3), r = Math.min(w, h) * .17;
+  const stars = Array.from({ length: 28 }, (_, i) => `<circle cx="${((i * 97 + seed * 31) % 100) / 100 * w}" cy="${((i * 53 + seed * 17) % 60) / 100 * h}" r="${1 + (i % 3) * .6}" fill="#fff" opacity="${.25 + (i % 4) * .15}"/>`).join("");
+  const art: Record<Motif, string> = {
+    sun: `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}"/><g stroke="${a}" stroke-width="${r * .09}" opacity=".55">${[0.2, .45, .7].map((k) => `<line x1="${cx - r}" x2="${cx + r}" y1="${cy + r * k}" y2="${cy + r * k}"/>`).join("")}</g>`,
+    ring: `${stars}<circle cx="${cx}" cy="${cy}" r="${r * .8}" fill="${c}"/><ellipse cx="${cx}" cy="${cy}" rx="${r * 1.6}" ry="${r * .38}" fill="none" stroke="${c}" stroke-width="${r * .12}" opacity=".8" transform="rotate(-14 ${cx} ${cy})"/>`,
+    moon: `${stars}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}"/><circle cx="${cx + r * .45}" cy="${cy - r * .3}" r="${r * .9}" fill="${a}"/>`,
+    grid: `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${c}" opacity=".85"/><g stroke="${c}" stroke-width="2" opacity=".35">${Array.from({ length: 12 }, (_, i) => `<line x1="${(i / 11) * w}" y1="${h}" x2="${w / 2}" y2="${h * .55}"/>`).join("")}${Array.from({ length: 6 }, (_, i) => `<line x1="0" x2="${w}" y1="${h * (.6 + i * i * .012)}" y2="${h * (.6 + i * i * .012)}"/>`).join("")}</g>`,
+    trees: `<circle cx="${cx}" cy="${cy}" r="${r * .7}" fill="${c}" opacity=".9"/>${Array.from({ length: 9 }, (_, i) => { const x = (i + .5) / 9 * w, s = h * (.18 + ((i * 37 + seed) % 5) * .03); return `<path d="M${x} ${h * .78 - s} L${x - s * .35} ${h * .8} L${x + s * .35} ${h * .8}Z" fill="#00000066"/>`; }).join("")}`,
+    towers: `<circle cx="${cx}" cy="${cy}" r="${r * .75}" fill="${c}"/>${Array.from({ length: 7 }, (_, i) => { const bw = w / 9, x = i * w / 7 + bw * .2, th = h * (.2 + ((i * 29 + seed) % 6) * .05); return `<rect x="${x}" y="${h * .82 - th}" width="${bw}" height="${th}" fill="#00000055"/>`; }).join("")}`,
+  };
+  return svg(`
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>
+    <rect width="${w}" height="${h}" fill="url(#g)"/>${art[motif]}
+    ${ridge(h * .64, h * .07, "#00000030", 1)}${ridge(h * .74, h * .06, "#00000055", 2)}${ridge(h * .86, h * .045, "#00000088", 3)}`, w, h);
+}
+export const games = ([
+  { id: "demo-skyline", title: "Skyline Drift", colors: ["#1b1f4a", "#ff7a59", "#ffd28a"], motif: "sun" },
+  { id: "demo-lantern", title: "Lantern Woods", colors: ["#0f2a24", "#3c8a5c", "#f5e08a"], motif: "trees" },
+  { id: "demo-tide", title: "Tidewater", colors: ["#0b2440", "#2f8fbf", "#bfe9ff"], motif: "moon" },
+  { id: "demo-orchard", title: "Orchard Valley", colors: ["#3a2a10", "#d98a2b", "#ffe7b0"], motif: "grid" },
+  { id: "demo-rally", title: "Star Rally", colors: ["#1a0f2e", "#d63d8f", "#ffb0d8"], motif: "ring" },
+  { id: "demo-tower", title: "Tower Builder", colors: ["#262626", "#8a8f98", "#ffcf6b"], motif: "towers" },
+] as const).map((g, i) => ({ ...g, hero: gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 1600, 700, i + 1), cover: gameArt(g.colors[0], g.colors[1], g.colors[2], g.motif, 600, 900, i + 1) }));
+
+const now = () => Date.now();
+const agent = (name: string, plan: string, sessions: AgentState["sessions"], used: [number, number]): AgentState => ({
+  status: "Verbunden",
+  installed: true,
+  observationEnabled: true,
+  statusLineEnabled: true,
+  auth: { loggedIn: true, authMethod: "subscription" },
+  account: { type: "subscription", planType: plan },
+  limits: { rateLimits: {
+    primary: { usedPercent: used[0], windowDurationMins: 300, resetsAt: Math.floor(now() / 1000) + 2 * 3600 + 14 * 60 },
+    secondary: { usedPercent: used[1], windowDurationMins: 10080, resetsAt: Math.floor(now() / 1000) + 3 * 86400 },
+  } },
+  limitsAt: new Date().toISOString(),
+  sessions,
+});
+
+/** Base values; the shim adds a small, smooth variation so graphs and numbers move like on a real PC. */
+export const sensorBase = [
+  { id: "windows/cpu/load", name: "CPU gesamt", group: "CPU", kind: "Load", unit: "%", value: 23, wobble: 9 },
+  { id: "/gpu-demo/0/load/0", name: "GPU Core", group: "Graphics card", kind: "Load", unit: "%", value: 38, wobble: 12 },
+  { id: "/gpu-demo/0/load/3", name: "GPU Memory", group: "Graphics card", kind: "Load", unit: "%", value: 46, wobble: 2 },
+  { id: "/gpu-demo/0/temperature/0", name: "GPU Core", group: "Graphics card", kind: "Temperature", unit: "°C", value: 54, wobble: 3 },
+  { id: "windows/ram/load", name: "RAM belegt", group: "RAM", kind: "Load", unit: "%", value: 47, wobble: 2 },
+  { id: "windows/ram/used", name: "RAM belegt", group: "RAM", kind: "Data", unit: "GB", value: 15.1, wobble: .3 },
+  { id: "windows/ram/total", name: "RAM gesamt", group: "RAM", kind: "Data", unit: "GB", value: 32, wobble: 0 },
+  { id: "/intelcpu/0/temperature/16", name: "CPU Package", group: "CPU", kind: "Temperature", unit: "°C", value: 51, wobble: 4 },
+];
+/** Values while the demo game runs (Gaming view). */
+export const sensorGaming: Record<string, number> = {
+  "windows/cpu/load": 41, "/gpu-demo/0/load/0": 93, "/gpu-demo/0/load/3": 71, "/gpu-demo/0/temperature/0": 68,
+  "windows/ram/load": 58, "windows/ram/used": 18.6, "/intelcpu/0/temperature/16": 64,
+};
+
+export function demoSnapshot(gaming = false): Snapshot {
+  const game = games[0];
+  return {
+    time: new Date().toISOString(),
+    sensors: sensorBase.map(({ wobble: _w, ...s }) => ({ ...s, value: gaming && sensorGaming[s.id] != null ? sensorGaming[s.id] : s.value })),
+    cpuTemperatureIssue: null,
+    game: gaming ? { id: game.id, title: game.title, source: "Demo", process: "skyline-drift", artwork: game.hero } : undefined,
+    fps: gaming ? { value: 144, low1: 118, low01: 97, frameTime: 6.9, frames: Array.from({ length: 60 }, (_, i) => 6.9 + Math.sin(i / 3) * .6 + (i % 17 === 0 ? 2.4 : 0)), status: null, source: "service", needsPermission: false } : undefined,
+    audio: {
+      devices: [
+        { id: "demo-speakers", name: "Speakers", flow: "Render", volume: .62, mute: false, active: true },
+        { id: "demo-headset", name: "Headset", flow: "Render", volume: .48, mute: false, active: false },
+        { id: "demo-mic", name: "Microphone", flow: "Capture", volume: .8, mute: false, active: true },
+      ],
+      sessions: [
+        { id: "demo-s1", deviceId: "demo-speakers", name: "Demo-Player", pid: 101, volume: .8, mute: false },
+        { id: "demo-s2", deviceId: "demo-speakers", name: "Skyline Drift", pid: 102, volume: .65, mute: false },
+        { id: "demo-s3", deviceId: "demo-speakers", name: "Browser", pid: 103, volume: .4, mute: true },
+        { id: "demo-s4", deviceId: "demo-speakers", name: "Systemklänge", pid: 104, volume: .3, mute: false },
+      ],
+    },
+    media: {
+      available: true, source: "Demo-Player", title: "Slow Ember", artist: "Demo Ensemble", album: "Afterglow Sessions",
+      cover: albumCover, playing: true, position: 96, positionAt: now(), duration: 238,
+      controls: { play: true, next: true, previous: true, seek: true, shuffle: true, repeat: true }, shuffle: false, repeat: "none",
+    },
+    mediaLast: { title: "Slow Ember", artist: "Demo Ensemble", album: "Afterglow Sessions", cover: albumCover, source: "Demo-Player", app: null, appName: "Demo-Player" },
+    discord: {
+      ready: true,
+      user: { id: "1001", username: "demo", global_name: "Demo" },
+      voice: { id: "2001", name: "Game night", guild_id: "3001", voice_states: ["Demo", "Alex", "Robin", "Sam"].map((n, i) => ({ nick: n, user: { id: String(1001 + i), username: n.toLowerCase(), global_name: n }, voice_state: { self_mute: i === 3, self_deaf: false } })) },
+      audio: { mute: false, deaf: false, input: { volume: 80 }, output: { volume: 100 } },
+    },
+    discordSpeaking: ["1002"],
+    oledActive: false,
+    monitors: [
+      { id: "\\\\.\\DISPLAY1", deviceName: "\\\\.\\DISPLAY1", primary: true, x: 0, y: 0, width: 2560, height: 1440, scale: 1.25 },
+      { id: "\\\\.\\DISPLAY2", deviceName: "\\\\.\\DISPLAY2", primary: false, x: 2560, y: 0, width: 1280, height: 720, scale: 1 },
+    ],
+    dashboardDeviceName: "\\\\.\\DISPLAY2",
+    haStatus: "Verbunden",
+    haControls: [
+      { id: "light.desk", domain: "light", state: "on", name: "Floor lamp" },
+      { id: "light.ceiling", domain: "light", state: "off", name: "Ceiling light" },
+      { id: "switch.fan", domain: "switch", state: "on", name: "Fan" },
+      { id: "scene.evening", domain: "scene", state: "2026-12-08T18:00:00Z", name: "Evening" },
+      { id: "calendar.demo", domain: "calendar", state: "off", name: "Demo calendar" },
+    ],
+    network: { connected: true, name: "Ethernet", wireless: false, linkMbps: 1000, downBytes: 3_150_000, upBytes: 240_000, pingRouter: 1, pingInternet: 14, lossPercent: 0 },
+    codex: agent("Codex", "plus", [
+      { id: "demo-codex-1", owned: true, status: "running", title: "Draft the release notes", cwd: "C:\\Projects\\demo-app", model: "demo-model", step: "fileChange", startedAt: new Date(now() - 9 * 60_000).toISOString(), updatedAt: new Date().toISOString(),
+        output: "I am summing up the changes since the last version.\n\nNext I will check the links in the changelog.", plan: [{ step: "Collect changes", status: "completed" }, { step: "Write notes", status: "inProgress" }, { step: "Check links", status: "pending" }] },
+    ], [34, 12]),
+    claude: agent("Claude Code", "pro", [
+      { id: "demo-claude-1", owned: false, status: "completed", title: "Add tests for the parser", cwd: "C:\\Projects\\demo-app", startedAt: new Date(now() - 42 * 60_000).toISOString(), updatedAt: new Date(now() - 6 * 60_000).toISOString(),
+        output: "Twelve new tests, all passing.", context: { usedPercent: 38, size: 200000, updatedAt: new Date().toISOString() } },
+    ], [21, 8]),
+    activity: { foreground: "explorer", idleSeconds: 4, processes: [] },
+    resources: { workingSetMB: 186, cpuSeconds: 14 },
+  };
+}
+
+export const demoNotifications = (): Notification[] => [
+  { id: "demo-n1", source: "Claude Code", title: "Claude-Antwort beendet", message: "Add tests for the parser", priority: "normal", time: new Date(now() - 6 * 60_000).toISOString(), read: false },
+  { id: "demo-n2", source: "Home Assistant", title: "Washing machine done", message: "Programme finished", priority: "normal", time: new Date(now() - 24 * 60_000).toISOString(), read: false },
+  { id: "demo-n3", source: "Hardware", title: "GPU temperature back to normal", message: "Below 80 °C", priority: "normal", time: new Date(now() - 63 * 60_000).toISOString(), read: true },
+];
+
+export function demoWeather(): Weather {
+  const start = new Date(); start.setMinutes(0, 0, 0);
+  const hours = Array.from({ length: 48 }, (_, i) => new Date(start.getTime() + i * 3600_000));
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() + i); return d.toISOString().slice(0, 10); });
+  const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return {
+    provider: "Open-Meteo", attribution: "Demo data", updatedAt: new Date().toISOString(),
+    data: {
+      current: { time: local(start), temperature_2m: 6.4, weather_code: 2, is_day: 1 },
+      hourly: { time: hours.map(local), temperature_2m: hours.map((_, i) => +(6 + Math.sin((i - 6) / 24 * Math.PI * 2) * 3.5).toFixed(1)), weather_code: hours.map((_, i) => [2, 2, 3, 3, 61, 3, 2, 1][i % 8]) },
+      daily: { time: days, weather_code: [2, 3, 61, 1, 0, 3, 2], temperature_2m_max: [9, 8, 7, 10, 11, 8, 9], temperature_2m_min: [3, 2, 4, 1, 0, 2, 3] },
+      current_units: { temperature_2m: "°C" },
+    },
+  };
+}
+
+export const demoLibrary = () => games.map((g, i) => ({ id: g.id, title: g.title, source: "Demo", lastPlayed: Math.floor(now() / 1000) - i * 86400 * (i + 1) }));
+export const demoCalendar = () => {
+  const at = (days: number, h: number, m = 0) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.toISOString(); };
+  const soon = new Date(Math.ceil((now() + 40 * 60_000) / 900_000) * 900_000); // next quarter hour, 40+ minutes away
+  return [
+    { calendar: "Demo calendar", title: "Team call", start: soon.toISOString(), end: new Date(soon.getTime() + 30 * 60_000).toISOString(), allDay: false },
+    { calendar: "Demo calendar", title: "Workout", start: at(1, 19), end: at(1, 20, 30), allDay: false },
+    { calendar: "Demo calendar", title: "Pick up parcel", start: at(2, 0), end: at(3, 0), allDay: true },
+  ];
+};
+export const demoWindows = () => [
+  { id: "w1", title: "Project plan – Editor", process: "editor", minimized: false, icon: null },
+  { id: "w2", title: "Dokumentation – Browser", process: "browser", minimized: false, icon: null },
+  { id: "w3", title: "Explorer", process: "explorer", minimized: true, icon: null },
+];
+
+/** Everything the shim needs, as plain JSON (it runs inside the page). */
+export function demoBundle() {
+  return {
+    snapshot: demoSnapshot(false),
+    gamingSnapshot: demoSnapshot(true),
+    wobble: Object.fromEntries(sensorBase.map((s) => [s.id, s.wobble])),
+    notifications: demoNotifications(),
+    weather: demoWeather(),
+    library: demoLibrary(),
+    covers: Object.fromEntries(games.map((g) => [g.id, g.cover])),
+    heroes: Object.fromEntries(games.map((g) => [g.id, g.hero])),
+    calendar: demoCalendar(),
+    windows: demoWindows(),
+  };
+}
+export type DemoBundle = ReturnType<typeof demoBundle>;

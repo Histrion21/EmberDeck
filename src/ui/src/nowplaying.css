@@ -1,0 +1,94 @@
+/* fixed-colors */
+/* Media page and audio island (NowPlaying.tsx). Text sits on the blurred album cover, so it stays light
+   in every theme (like the full-screen players this follows); the strips below are themed glass. */
+
+/* ---------- live bars ---------- */
+.eq-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 1em; }
+.eq-bars i { width: 3px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: 50% 100%; transform: scaleY(var(--v, .08)); transition: transform 90ms linear; }
+.eq-bars.mini { height: 14px; color: var(--accent); }
+
+/* ---------- media page ---------- */
+.np-page { --np-tint: var(--accent); position: relative; height: 100%; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: var(--page-gap, 12px); }
+.np-backdrop { position: absolute; inset: 0; z-index: 0; overflow: hidden; border-radius: inherit; background: #120f14; pointer-events: none; }
+.np-backdrop img { position: absolute; inset: -12%; width: 124%; height: 124%; object-fit: cover; filter: blur(48px) saturate(1.5) brightness(.7); transform: scale(1.05); animation: np-drift 38s ease-in-out infinite alternate; }
+.np-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 30% 40%, transparent, #0008 70%), linear-gradient(180deg, #0003, #000a); }
+@keyframes np-drift { from { transform: scale(1.05) translate(-2%, -1%) rotate(-1deg); } to { transform: scale(1.18) translate(2%, 2%) rotate(1.5deg); } }
+.np-page > * { position: relative; z-index: 1; }
+/* The player is its own card (rounded, clipped, thin edge); the spectrum stands on its bottom edge. */
+.np-hero { position: relative; isolation: isolate; border-radius: var(--card-radius); box-shadow: 0 0 0 1px #ffffff17, 0 12px 34px #0006; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(20px, 3.4vw, 52px); padding: clamp(14px, 2.4vw, 34px) clamp(18px, 3vw, 44px); min-height: 0; color: #fff; overflow: hidden; }
+.np-cover { position: relative; z-index: 1; height: min(100%, 46vh, 360px); aspect-ratio: 1; border-radius: clamp(16px, 2vw, 26px); overflow: hidden; display: grid; place-items: center; background: #ffffff14; color: #ffffffb0; box-shadow: 0 24px 60px #000000a0, 0 0 0 1px #ffffff1a; transition: transform .5s cubic-bezier(.3, 1.3, .4, 1); }
+.np-page:not(.playing) .np-cover { transform: scale(.94); }
+.np-cover img { width: 100%; height: 100%; object-fit: cover; }
+.np-info { position: relative; z-index: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.np-source { display: inline-flex; align-items: center; gap: 8px; font-size: calc(15px * var(--font-scale)); font-weight: 600; color: #ffffffc0; letter-spacing: .2px; }
+.np-title { margin: 0; font-size: calc(clamp(28px, 3.9vw, 58px) * var(--font-scale)); font-weight: 800; line-height: 1.04; letter-spacing: -1px; color: #fff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: balance; }
+.np-artist { margin: 0; font-size: calc(clamp(17px, 1.9vw, 26px) * var(--font-scale)); font-weight: 600; color: #ffffffd8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-artist span { font-weight: 400; color: #ffffff99; }
+.np-timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 0; margin-top: 8px; font-size: calc(13px * var(--font-scale)); color: #ffffffb0; font-variant-numeric: tabular-nums; }
+.np-timeline > span:last-child { text-align: right; }
+.np-track { grid-column: 1 / -1; position: relative; height: 8px; border-radius: 4px; background: #ffffff33; touch-action: none; }
+.np-track::before { content: ""; position: absolute; inset: -14px 0; }
+.np-track i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: #fff; }
+.np-track.seekable i::after { content: ""; position: absolute; right: -8px; top: 50%; width: 16px; height: 16px; margin-top: -8px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px #0006; }
+.np-controls { display: flex; align-items: center; gap: clamp(10px, 1.6vw, 22px); margin-top: 10px; }
+.np-controls button { display: grid; place-items: center; color: #fff; border-radius: 50%; }
+.np-controls button:disabled { opacity: .35; }
+.np-small { width: 52px; height: 52px; color: #ffffffa8 !important; }
+.np-small.on { color: var(--accent) !important; }
+.np-skip { width: 64px; height: 64px; }
+.np-play { width: 88px; height: 88px; background: #fff; color: #111 !important; box-shadow: 0 10px 30px #0006; }
+.np-resume { min-height: 64px; padding: 0 30px; font-size: calc(19px * var(--font-scale)); border-radius: 22px; }
+/* Colourful spectrum: each bar a step further around the colour wheel, starting at the cover's colour. */
+.np-spectrum { position: absolute; left: 0; right: 0; bottom: 16px; height: 28%; gap: 6px; padding: 0 clamp(18px, 3vw, 44px); opacity: .72; z-index: 0;
+  -webkit-mask-image: linear-gradient(to top, #000 45%, #0000); mask-image: linear-gradient(to top, #000 45%, #0000); }
+.np-spectrum i { flex: 1; width: auto; border-radius: 6px;
+  background: linear-gradient(to top, oklch(from var(--np-tint) .6 .19 calc(h + var(--i, 0) * 9)), oklch(from var(--np-tint) .82 .15 calc(h + 50 + var(--i, 0) * 9)));
+  box-shadow: 0 0 22px oklch(from var(--np-tint) .7 .2 calc(h + var(--i, 0) * 9) / .45); }
+.np-strips { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--page-gap, 12px); min-height: 0; }
+.np-strip { display: flex; align-items: center; gap: 12px; min-width: 0; height: clamp(76px, 13vh, 96px); padding: 8px 12px; border-radius: var(--card-radius); }
+.np-strip-label { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: calc(12px * var(--font-scale)); font-weight: 600; color: var(--muted); }
+.np-strip-label svg { color: var(--accent); }
+/* Lists scroll sideways and fade out at the right edge instead of running under the next element. */
+.np-strip-list { flex: 1; min-width: 0; height: 100%; display: flex; align-items: stretch; gap: 8px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; overscroll-behavior-x: contain; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000); mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000); padding-right: 22px; }
+.np-strip-list::-webkit-scrollbar { display: none; }
+.np-strip-list > button { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 6px 14px 6px 8px; border-radius: 16px; background: #ffffff0f; border: 1px solid #ffffff1a; text-align: left; scroll-snap-align: start; max-width: 240px; }
+.np-strip-list > button.running { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.np-strip-list > button > span:last-child { min-width: 0; display: flex; flex-direction: column; }
+.np-strip-list strong { font-size: calc(15px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-strip-list small { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
+.np-strip-list > .muted { align-self: center; }
+.np-output .np-strip-list .audio-devices { display: flex; flex-direction: row; align-items: stretch; gap: 8px; height: 100%; }
+.np-output .np-strip-list .audio-devices > button { flex: 0 0 auto; max-width: 220px; min-height: 0; height: 100%; scroll-snap-align: start; }
+.np-output .np-strip-list .audio-devices > button :is(strong, span, small) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-mixer { flex: none; display: flex; align-items: center; gap: 2px; align-self: stretch; min-height: 52px; padding: 0 6px 0 14px; border-left: 1px solid color-mix(in srgb, var(--muted) 30%, transparent); color: var(--accent); font-weight: 600; }
+.reduce-motion .np-backdrop img { animation: none; }
+@media (prefers-reduced-motion: reduce) { .np-backdrop img { animation: none; } }
+@media (max-width: 900px) { .np-strips { grid-template-columns: minmax(0, 1fr); } .np-output { display: none; } .np-play { width: 68px; height: 68px; } .np-skip { width: 52px; height: 52px; } }
+
+/* ---------- audio island ---------- */
+.media-island { position: fixed; top: 4px; left: 50%; transform: translateX(-50%); z-index: 15; color: #fff; font-family: inherit; }
+.mi-pill, .mi-player { background: #060608f2; border: 1px solid #ffffff1f; box-shadow: 0 10px 30px #0008; }
+.mi-pill { display: flex; align-items: center; gap: 14px; height: 68px; padding: 0 24px 0 10px; border-radius: 34px; animation: island-in .35s cubic-bezier(.3, 1.3, .4, 1); }
+.mi-cover { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; overflow: hidden; background: #ffffff1a; color: #ffffffb0; flex: none; }
+.media-island.playing .mi-pill .mi-cover { animation: island-spin 12s linear infinite; }
+.mi-cover img { width: 100%; height: 100%; object-fit: cover; }
+.mi-bars { height: 27px; color: var(--accent); gap: 4px; }
+.mi-bars i { width: 6px; border-radius: 3px; }
+.mi-paused { color: #ffffffa0; }
+.mi-player { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 16px; width: min(780px, 94vw); padding: 14px 20px 14px 14px; border-radius: 40px; animation: island-open .42s cubic-bezier(.3, 1.25, .4, 1); }
+.mi-cover.big { width: 84px; height: 84px; border-radius: 24px; }
+.mi-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mi-text strong { font-size: calc(19px * var(--font-scale)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi-text > span { font-size: calc(14px * var(--font-scale)); color: #ffffffa8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mi-text .np-timeline { margin-top: 6px; font-size: calc(11px * var(--font-scale)); }
+.mi-text .np-track { height: 5px; }
+.mi-controls { display: flex; align-items: center; gap: 6px; }
+.mi-controls button { display: grid; place-items: center; width: 60px; height: 60px; border-radius: 50%; color: #fff; }
+.mi-controls button:disabled { opacity: .35; }
+.mi-controls .mi-play { width: 72px; height: 72px; background: #fff; color: #111; }
+@keyframes island-in { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes island-open { from { clip-path: inset(0 36% 0 36% round 34px); opacity: .7; } to { clip-path: inset(0 0 0 0 round 40px); opacity: 1; } }
+@keyframes island-spin { to { rotate: 360deg; } }
+.app.is-editing ~ .media-island, .reduce-motion .media-island * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .media-island * { animation: none !important; } }

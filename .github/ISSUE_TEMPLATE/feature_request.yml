@@ -1,0 +1,37 @@
+name: Idea or improvement
+description: Suggest a new feature or a better way to do something. / Neue Funktion oder Verbesserung vorschlagen.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or German is fine. EmberDeck is maintained by one person in their spare time, so not every idea can
+        be built, but every one is read. Please check the [open issues](https://github.com/morty8170/EmberDeck/issues) first.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the situation or problem, not only the solution. Who would use it, and how often?
+      placeholder: "When I play a game, I would like to …"
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could EmberDeck help? Sketches or examples are welcome (without personal data).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried so far?
+  - type: dropdown
+    id: screen
+    attributes:
+      label: Your screen
+      options:
+        - Small touch panel (7 to 10 inch)
+        - Bar or wide display
+        - Regular monitor
+        - Other or does not matter

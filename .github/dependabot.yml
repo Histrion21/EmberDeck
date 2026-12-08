@@ -1,0 +1,17 @@
+# Weekly dependency updates as pull requests (they run the build and security workflows before anyone merges).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /src/ui
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      ui-minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: nuget
+    directories: [/src/EmberDeck, /src/EmberDeck.CpuSensor, /tests/EmberDeck.Tests]
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

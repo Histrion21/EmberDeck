@@ -1,0 +1,24 @@
+* text=auto eol=lf
+graphify-out/graph.json merge=graphify
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.gif binary
+*.webp binary
+*.mp4 binary
+*.ico binary
+
+# Local working material; also ignored by .gitignore and refused by scripts/security/forbidden-files.txt.
+# They stay in the local working repository.
+#   internal hand-over notes and AI planning documents with details of the local setup
+HANDOFF.md export-ignore
+docs/superpowers/ export-ignore
+#   local knowledge-graph output of a developer tool
+graphify-out/ export-ignore
+.graphifyignore export-ignore
+#   verbatim copy of a third-party skill without a licence (github.com/haider-nawaz/liquid-glass-skill): no right to
+#   redistribute; the Windows translation of its rules is our own text in DESIGN_SYSTEM.md
+.agents/ export-ignore
+#   design mood board with third-party trademarks and an imitated album cover
+docs/design/ export-ignore

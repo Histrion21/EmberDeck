@@ -1,0 +1,131 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace EmberDeck.Services;
+
+public static class JsonOptions
+{
+    public static readonly JsonSerializerOptions Default = new(JsonSerializerDefaults.Web);
+    public static readonly JsonSerializerOptions Pretty = new(Default) { WriteIndented = true };
+    public static JsonNode Node(object value) => JsonSerializer.SerializeToNode(value, Default)!;
+}
+public static class AppPaths
+{
+    /// <summary>File next to EmberDeck.exe that makes it a portable copy: all data then lives in .\data.</summary>
+    public const string PortableMarker = "EmberDeck.portable";
+    /// <summary>Windows PowerShell by full path. A bare "powershell.exe" is looked up in the working directory first
+    /// (CreateProcess, ShellExecute, cmd), so a project folder could put its own program in its place.</summary>
+    public static string PowerShell { get; } = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+    public static string DefaultRoot { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "EmberDeck");
+    public static string Root { get; private set; } = DefaultRoot;
+    public static bool Portable { get; private set; }
+    /// <summary>Not the normal per-user folder (portable copy or --data-dir for tests and a clean first run).</summary>
+    public static bool Isolated => !string.Equals(Path.GetFullPath(Root), Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase);
+    /// <summary>A copy started with --data-dir (tests, showcase pictures, trying things out), not a portable copy.
+    /// Such a copy sends no requests that use the person's AI subscriptions.</summary>
+    public static bool TestCopy => Isolated && !Portable;
+    public static string FilePath(string name) { Directory.CreateDirectory(Root); return Path.Combine(Root, name); }
+    /// <summary>
+    /// Chooses the data folder once at start-up, before anything reads or writes data: --data-dir=&lt;path&gt;
+    /// wins, then the portable marker next to the executable, otherwise %LOCALAPPDATA%\EmberDeck.
+    /// </summary>
+    public static void Configure(IEnumerable<string> args, string baseDirectory)
+    {
+        var explicitDir = args.FirstOrDefault(a => a.StartsWith("--data-dir=", StringComparison.Ordinal))?["--data-dir=".Length..].Trim('"');
+        if (!string.IsNullOrWhiteSpace(explicitDir)) { Root = Path.GetFullPath(explicitDir); Portable = false; return; }
+        if (File.Exists(Path.Combine(baseDirectory, PortableMarker))) { Root = Path.Combine(baseDirectory, "data"); Portable = true; return; }
+        Root = DefaultRoot; Portable = false;
+    }
+}
+public static class Log
+{
+    private static readonly object Gate = new();
+    public static void Error(string area, Exception error)
+    {
+        // Never log provider payloads, commands, credentials or user prompts.
+        lock (Gate)
+        {
+            try
+            {
+                var file = AppPaths.FilePath("emberdeck.log");
+                if (File.Exists(file) && new FileInfo(file).Length > 2_000_000) File.Move(file, file + ".1", true);
+                File.AppendAllText(file, JsonSerializer.Serialize(new { time = DateTimeOffset.UtcNow, area, type = error.GetType().Name, code = error.HResult }) + Environment.NewLine);
+            }
+            catch (IOException) { }
+        }
+    }
+}
+public sealed class ProfileStore(string? directory = null)
+{
+    private readonly string _directory = directory ?? AppPaths.Root;
+    /// <summary>
+    /// Set by <see cref="Read"/> when a profile file exists but neither it nor the backup could be read. Then the
+    /// UI must not treat the start as a first run (that would replace the file); it offers recovery instead.
+    /// </summary>
+    public string? Unreadable { get; private set; }
+    public JsonNode? Read()
+    {
+        Unreadable = null;
+        string? error = null;
+        foreach (var name in new[] { "profile.json", "profile.backup.json" })
+            try { var path = Path.Combine(_directory, name); if (File.Exists(path)) return Validate(File.ReadAllText(path)); }
+            catch (Exception ex) when (ex is IOException or JsonException or InvalidDataException or UnauthorizedAccessException)
+            { Log.Error("profile-read", ex); error ??= ex is InvalidDataException ? ex.Message : "Die Profildatei ist beschädigt oder nicht lesbar."; }
+        Unreadable = error;
+        return null;
+    }
+    /// <summary>Copies the current profile file to a name that is never rotated, before it is replaced on purpose.</summary>
+    public string? Preserve()
+    {
+        var path = Path.Combine(_directory, "profile.json");
+        if (!File.Exists(path)) return null;
+        var target = Path.Combine(_directory, $"profile.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}.json");
+        File.Copy(path, target, false);
+        return Path.GetFileName(target);
+    }
+    public void Save(string json)
+    {
+        var parsed = Validate(json); Directory.CreateDirectory(_directory);
+        var path = Path.Combine(_directory, "profile.json"); var temp = path + ".tmp";
+        File.WriteAllText(temp, parsed.ToJsonString(JsonOptions.Pretty));
+        if (File.Exists(path)) File.Replace(temp, path, Path.Combine(_directory, "profile.backup.json")); else File.Move(temp, path);
+    }
+    /// <summary>Profile setting "uiScale" (1–2) zooms the whole interface like Windows display scaling.
+    /// Small touch panels often report a wrong physical size, so Windows stays at 100 % there.</summary>
+    public static double UiScale(JsonNode? profile)
+    {
+        try { return profile?["settings"]?["uiScale"] is JsonValue value && value.TryGetValue<double>(out var scale) && double.IsFinite(scale) ? Math.Clamp(scale, 1, 2) : 1; }
+        catch (InvalidOperationException) { return 1; }
+    }
+    /// <summary>Profile setting "keepCursor": touching the panel leaves the mouse cursor where it was (default on).</summary>
+    public static bool KeepCursor(JsonNode? profile)
+    {
+        try { return profile?["settings"]?["keepCursor"] is not JsonValue value || !value.TryGetValue<bool>(out var keep) || keep; }
+        catch (InvalidOperationException) { return true; }
+    }
+    public static JsonNode Validate(string json)
+    {
+        if (Encoding.UTF8.GetByteCount(json) > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
+        var node = JsonNode.Parse(json, documentOptions: new() { MaxDepth = 32 });
+        if (node is not JsonObject || node["version"] is not JsonValue version || !version.TryGetValue<int>(out var number) || number != 1 || node["layouts"] is not JsonObject) throw new InvalidDataException("Ungültiges Profilformat oder unbekannte Profilversion.");
+        return node;
+    }
+}
+public static class Secrets
+{
+    public static void Set(string value, string origin) => File.WriteAllBytes(AppPaths.FilePath("ha-token.bin"), ProtectedData.Protect(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { value, origin })), null, DataProtectionScope.CurrentUser));
+    public static string? Read(string origin)
+    {
+        var path = AppPaths.FilePath("ha-token.bin");
+        if (!File.Exists(path)) return null;
+        var stored = JsonNode.Parse(ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser));
+        if (stored?["origin"]?.GetValue<string>() != origin) throw new InvalidDataException("Für eine andere Home-Assistant-Adresse ist ein neuer Token erforderlich.");
+        return stored["value"]?.GetValue<string>();
+    }
+    /// <summary>Deletes the saved Home Assistant token (settings → Home Assistant → "Token löschen").</summary>
+    public static void Delete()
+    {
+        var path = AppPaths.FilePath("ha-token.bin");
+        if (File.Exists(path)) File.Delete(path);
+    }
+}

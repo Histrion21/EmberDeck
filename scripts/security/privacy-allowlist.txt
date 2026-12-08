@@ -1,0 +1,6 @@
+# path-regex	rule	reason (tab separated). Only add entries after checking the match is not personal.
+^\.gitleaks\.toml$	*	Rule definitions contain the patterns themselves.
+^scripts/security/	user-path	Scanner sources contain the user-path pattern and placeholders.
+^\.github/	email	Workflow comments only reference documentation.
+^tests/EmberDeck\.Tests/SafetyTests\.cs$	email	Artificial user:password URL proves that unsafe Home Assistant URLs are rejected.
+/licenses/[^/]+\.txt$	email	Third-party licence texts name their authors (required attribution).

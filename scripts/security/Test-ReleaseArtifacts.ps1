@@ -1,0 +1,92 @@
+﻿# Checks what a release actually ships: an explicit allowlist of files in the program folder (no exclusion list),
+# no debug symbols or source maps, no local build paths or personal identifiers in any file (binaries included),
+# no secrets (gitleaks + TruffleHog over the unpacked program and the release folder), and checksums that match.
+# Exit code 1 on any violation. Called by scripts/Build.ps1 -Installer and by Invoke-SecurityAudit.ps1 -Mode Release.
+param(
+    [string]$Publish = 'artifacts/publish',
+    [string]$Release,
+    [string]$CpuPublish,       # program folder of the CPU sensor service (LocalSystem), part of the installer
+    [string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
+)
+# Native scanners write progress to stderr; that must not abort the script (Windows PowerShell 5.1).
+$ErrorActionPreference = 'Continue'
+Push-Location $Root
+$problems = New-Object System.Collections.Generic.List[string]
+try {
+    $tools = Join-Path $Root '.tools/security'
+    foreach ($t in 'gitleaks.exe', 'trufflehog.exe') { if (-not (Test-Path (Join-Path $tools $t))) { throw "Pflichtwerkzeug fehlt: $t (scripts/security/Install-SecurityTools.ps1)" } }
+    $pub = (Resolve-Path $Publish).Path
+
+    # 1. Allowlist: everything that may be in the program folder. Anything else fails the check.
+    $allowed = @(
+        '^[^/]+\.dll$', '^EmberDeck\.exe$', '^createdump\.exe$', '^EmberDeck\.deps\.json$', '^EmberDeck\.runtimeconfig\.json$',
+        '^LICENSE$', '^THIRD_PARTY_NOTICES\.md$', '^EmberDeck\.portable$',
+        '^[a-z]{2}(-[A-Za-z]{2,4})?/[^/]+\.resources\.dll$', '^amd64/(KernelTraceControl|msdia140)\.dll$', '^runtimes/win-x64/native/WebView2Loader\.dll$',
+        '^licenses/[^/]+\.txt$', '^scripts/(Claude-Hook|Claude-Observe|Configure-Claude|Launch-Claude)\.ps1$',
+        '^wwwroot/index\.html$', '^wwwroot/assets/index-[A-Za-z0-9_-]+\.(js|css)$'
+    )
+    $files = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1).Replace('\', '/') }
+    foreach ($f in $files) { if (-not ($allowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Programmordner: $f") } }
+    foreach ($f in $files | Where-Object { $_ -match '\.(pdb|map|xml|config|log|env|bak|tmp)$' }) { $problems.Add("Debug-/Nebendatei im Release: $f") }
+    $js = Get-ChildItem (Join-Path $pub 'wwwroot/assets') -Filter *.js
+    foreach ($j in $js) { if ((Get-Content $j.FullName -Raw) -match 'sourceMappingURL') { $problems.Add("Source-Map-Verweis im UI-Bundle: $($j.Name)") } }
+
+    # 1b. CPU sensor service: own allowlist, same rules.
+    if ($CpuPublish) {
+        $cpu = (Resolve-Path $CpuPublish).Path
+        $cpuAllowed = '^[^/]+\.dll$', '^EmberDeck\.CpuSensor\.(exe|deps\.json|runtimeconfig\.json)$', '^createdump\.exe$', '^[a-z]{2}(-[A-Za-z]{2,4})?/[^/]+\.resources\.dll$', '^amd64/(KernelTraceControl|msdia140)\.dll$'
+        $cpuFiles = Get-ChildItem $cpu -Recurse -File | ForEach-Object { $_.FullName.Substring($cpu.Length + 1).Replace('\', '/') }
+        foreach ($f in $cpuFiles) { if (-not ($cpuAllowed | Where-Object { $f -match $_ })) { $problems.Add("Nicht erlaubte Datei im Sensordienst: $f") } }
+        foreach ($f in $cpuFiles | Where-Object { $_ -match '\.(pdb|map|xml|config|log|env|bak|tmp)$' }) { $problems.Add("Debug-/Nebendatei im Sensordienst: $f") }
+        $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ((Get-ChildItem $cpu -Recurse -File | Where-Object { $_.Name -like 'EmberDeck*' }).FullName) -Binary
+        foreach ($p in $privacy) { $problems.Add("Persönliche Kennung im Sensordienst: $($p.file.Substring($cpu.Length + 1)) ($($p.rule), $($p.masked))") }
+    }
+
+    # 2. Personal identifiers and build paths in every file, binaries included (own files; runtime DLLs are Microsoft's).
+    $own = Get-ChildItem $pub -Recurse -File | Where-Object { $_.Name -like 'EmberDeck*' -or $_.FullName -match '\\(wwwroot|scripts|licenses)\\' -or $_.Extension -in '.json', '.md', '' }
+    $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($own.FullName) -Binary
+    foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Release-Datei: $($p.file.Substring($pub.Length + 1)) ($($p.rule), $($p.masked))") }
+    if ($Release -and (Test-Path $Release)) {
+        # Release folder: exactly the published deliverables, nothing else.
+        $releaseAllowed = '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?(-silent)?\.exe$', '^EmberDeck-\d+\.\d+\.\d+-portable-win-x64\.zip$', '^EmberDeck-\d+\.\d+\.\d+(-test)?(-cpu-sensor)?-sbom\.cdx\.json$', '^CHANGELOG\.md$', '^SHA256SUMS\.txt$', '^SHA256SUMS\.txt\.sig$'
+        foreach ($f in Get-ChildItem $Release -Recurse -File) { if (-not ($releaseAllowed | Where-Object { $f.Name -match $_ }) -or $f.DirectoryName -ne (Resolve-Path $Release).Path) { $problems.Add("Nicht erlaubte Datei im Release-Ordner: $($f.Name)") } }
+        $setups = Get-ChildItem $Release -Filter '*.exe'
+        $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($setups.FullName) -Binary
+        foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Setup: $(Split-Path $p.file -Leaf) ($($p.rule), $($p.masked))") }
+        $texts = Get-ChildItem $Release -File | Where-Object Extension -in '.json', '.md', '.txt'
+        $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($texts.FullName)
+        foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Release-Datei: $(Split-Path $p.file -Leaf) ($($p.rule), $($p.masked))") }
+    }
+
+    # 3. Secrets: gitleaks and TruffleHog (no verification) over the program folder and the release folder.
+    $report = Join-Path $Root 'artifacts/security'; New-Item -ItemType Directory -Force $report | Out-Null
+    foreach ($target in @($pub) + @($CpuPublish, $Release | Where-Object { $_ -and (Test-Path $_) } | ForEach-Object { (Resolve-Path $_).Path })) {
+        & (Join-Path $tools 'gitleaks.exe') dir $target --config (Join-Path $Root '.gitleaks.toml') --redact --no-banner --exit-code 3 *> $null
+        if ($LASTEXITCODE -eq 3) { $problems.Add("gitleaks meldet Funde in $target (Details: gitleaks dir --redact)") }
+        elseif ($LASTEXITCODE -ne 0) { $problems.Add("gitleaks konnte $target nicht prüfen (Code $LASTEXITCODE)") }
+        $th = & (Join-Path $tools 'trufflehog.exe') filesystem $target --no-verification --json --no-update 2>$null
+        $found = @($th | Where-Object { $_ -like '{*' } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.DetectorName })
+        if ($LASTEXITCODE -ne 0 -and -not $found.Count) { $problems.Add("TruffleHog konnte $target nicht prüfen (Code $LASTEXITCODE)") }
+        foreach ($x in $found) { $problems.Add("TruffleHog: $($x.DetectorName) in $($x.SourceMetadata.Data.Filesystem.file.Replace($target, '')) (unverifiziert)") }
+    }
+
+    # 5. Update signature, if present: valid for the key built into the app (UpdateService.cs).
+    if ($Release -and (Test-Path (Join-Path $Release 'SHA256SUMS.txt.sig'))) {
+        & (Join-Path (Split-Path $PSScriptRoot -Parent) 'release/UpdateSigningKey.ps1') -Verify $Release | Out-Null
+        if ($LASTEXITCODE) { $problems.Add('Update-Signatur (SHA256SUMS.txt.sig) passt nicht zum Schlüssel in UpdateService.cs') }
+    }
+    # 4. Checksums in SHA256SUMS.txt match the files.
+    if ($Release -and (Test-Path (Join-Path $Release 'SHA256SUMS.txt'))) {
+        foreach ($line in Get-Content (Join-Path $Release 'SHA256SUMS.txt')) {
+            $hash, $name = $line -split '\s+', 2
+            $file = Join-Path $Release $name.Trim()
+            if (-not (Test-Path $file)) { $problems.Add("Prüfsummendatei nennt fehlende Datei: $name"); continue }
+            if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant() -ne $hash) { $problems.Add("Prüfsumme stimmt nicht: $name") }
+        }
+    }
+} catch { $problems.Add("Prüfung abgebrochen: $($_.Exception.Message)") }
+finally { Pop-Location }
+
+if ($problems.Count) { $problems | ForEach-Object { Write-Host "FAIL  $_" -ForegroundColor Red }; exit 1 }
+Write-Host "PASS  Release-Artefakte: Allowlist, keine Debug-Dateien, keine persönlichen Kennungen, keine Secrets, Prüfsummen" -ForegroundColor Green
+exit 0

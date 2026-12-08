@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="EmberDeck">
+  <title>EmberDeck</title>
+  <rect x="7.5" y="7.5" width="30" height="30" rx="8.75" fill="#ff7a59"/>
+  <rect x="45" y="7.5" width="30" height="30" rx="8.75" fill="#f56b67"/>
+  <rect x="82.5" y="7.5" width="30" height="30" rx="8.75" fill="#eb5c74"/>
+  <rect x="7.5" y="45" width="30" height="30" rx="8.75" fill="#f56b67"/>
+  <rect x="45" y="45" width="30" height="30" rx="8.75" fill="#eb5c74"/>
+  <rect x="82.5" y="45" width="30" height="30" rx="8.75" fill="#3a2f40"/>
+  <rect x="7.5" y="82.5" width="30" height="30" rx="8.75" fill="#eb5c74"/>
+  <rect x="45" y="82.5" width="30" height="30" rx="8.75" fill="#e04c82"/>
+  <rect x="82.5" y="82.5" width="30" height="30" rx="8.75" fill="#d63d8f"/>
+</svg>

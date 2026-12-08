@@ -1,0 +1,6 @@
+#!/bin/sh
+# EmberDeck pre-commit hook (installed by scripts/security/Install-Hooks.ps1).
+# Blocks secrets, personal data and forbidden files (keys, profiles, tokens) in the staged changes:
+# scripts/security/Invoke-SecurityAudit.ps1 -Mode Commit. A missing scanner blocks too.
+# "git commit --no-verify" skips the hook; the CI workflow security.yml repeats the checks, so that is caught there.
+exec "${SYSTEMROOT:-C:/Windows}/System32/WindowsPowerShell/v1.0/powershell.exe" -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/security/Invoke-SecurityAudit.ps1 -Mode Commit

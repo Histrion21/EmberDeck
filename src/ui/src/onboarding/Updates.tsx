@@ -1,0 +1,102 @@
+// Updates from the GitHub releases: where things stand, "check now", "update now", the update mode and the automatic
+// installation. The host does the work (UpdateService: stable releases only, the installer runs only with a valid
+// signature); this shows it and, in mode "auto", starts the installation after a countdown.
+import { useEffect, useRef, useState } from "react";
+import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { useDeck } from "../DeckContext";
+import { ChoiceChips } from "../dialogs";
+import { labels, locale, msg, t } from "../i18n";
+import type { Profile, UpdateMode, UpdateState } from "../types";
+import { updateModes } from "../types";
+
+export const updateAvailable = (u?: UpdateState): u is UpdateState & { latest: string } => u?.status === "available" && !!u.latest;
+export const updateBusy = (u?: UpdateState) => !!u && ["downloading", "verifying", "installing"].includes(u.status);
+const busy = (u?: UpdateState) => u?.status === "checking" || updateBusy(u);
+
+/** The update mode of a profile (missing = "auto"; profiles before 0.17 with the check switched off = "off"). */
+export const updateModeOf = (s: Profile["settings"]): UpdateMode => s.updateMode ?? (s.updateCheck === false ? "off" : "auto");
+export const updateModeNames: Record<UpdateMode, string> = labels({ auto: msg("Automatisch"), manual: msg("Manuell"), off: msg("Aus") });
+export function updateModeDetail(mode: UpdateMode, perUser = true): string {
+  switch (mode) {
+    case "auto": return t("Neue Versionen werden selbst geladen und nach einem Hinweis mit 60 Sekunden Countdown installiert, nie während eines Spiels. Mit „Später“ wartet das Update 6 Stunden.")
+      + (perUser ? "" : t(" Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis."));
+    case "manual": return t("EmberDeck meldet neue Versionen; installiert wird erst, wenn du „Jetzt aktualisieren“ tippst.");
+    case "off": return t("Keine automatische Suche. „Jetzt suchen“ funktioniert trotzdem.");
+  }
+}
+/** Seconds between the notice and the automatic installation. */
+export const autoUpdateDelay = 60;
+
+export function updateStatusText(u?: UpdateState): string {
+  if (!u) return t("Updates sind in der Browser-Vorschau nicht verfügbar.");
+  switch (u.status) {
+    case "checking": return t("Suche nach Updates …");
+    case "current": return t("Du hast die neueste Version ({current}).", { current: u.current });
+    case "available": return t("Version {latest} ist verfügbar (installiert: {current}).", { latest: u.latest ?? "", current: u.current });
+    case "downloading": return t("Update wird geladen … {progress} %", { progress: u.progress ?? 0 });
+    case "verifying": return t("Signatur und Prüfsumme werden geprüft …");
+    case "installing": return t("Der Installer übernimmt. EmberDeck startet danach neu.");
+    case "error": return u.error ? t(u.error) : t("Update-Prüfung fehlgeschlagen.");
+    default: return t("Noch nicht geprüft.");
+  }
+}
+
+/** Choice of the update mode (settings and setup). */
+export function UpdateModeChoice({ columns = 3 }: { columns?: number }) {
+  const { profile, app, update } = useDeck();
+  const mode = updateModeOf(profile.settings);
+  return <>
+    <ChoiceChips label={t("Updates")} value={mode} columns={columns} options={updateModes.map((m) => [m, updateModeNames[m]] as const)}
+      onChange={(m) => update((p) => { p.settings.updateMode = m; delete p.settings.updateCheck; })} />
+    <p className="muted">{updateModeDetail(mode, app?.perUser ?? true)}</p>
+  </>;
+}
+
+/** Countdown card before an automatic installation; "Später" lets it wait. Installs once when the time is up. */
+export function AutoUpdateCard({ latest, onLater, onInstall }: { latest: string; onLater: () => void; onInstall: () => void }) {
+  // Counts against a fixed deadline, so throttled timers (hidden window) cannot stretch the wait.
+  const [deadline] = useState(() => Date.now() + autoUpdateDelay * 1000);
+  const [left, setLeft] = useState(autoUpdateDelay);
+  const started = useRef(false);
+  useEffect(() => {
+    const timer = window.setInterval(() => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 500);
+    return () => window.clearInterval(timer);
+  }, [deadline]);
+  useEffect(() => {
+    if (left > 0 || started.current) return;
+    started.current = true;
+    onInstall();
+  }, [left, onInstall]);
+  return <div className="hint-card" role="dialog" aria-label={t("Update wird installiert")}>
+    <h2>{t("Update auf {latest}", { latest })}</h2>
+    <p role="timer" aria-live="off">{t("EmberDeck installiert das Update in {seconds} s und startet danach neu. Einstellungen und Dashboards bleiben erhalten.", { seconds: left })}</p>
+    <div className="hint-card-actions">
+      <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
+      <button className="primary-button" onClick={() => { if (!started.current) { started.current = true; onInstall(); } }}>{t("Jetzt aktualisieren")}</button>
+    </div>
+  </div>;
+}
+
+/** The "Updates" section in Hilfe & Info. */
+export function UpdatesSection() {
+  const { snapshot, run } = useDeck();
+  const u = snapshot.update;
+  const available = updateAvailable(u);
+  return <>
+    <h3>{t("Updates")}</h3>
+    <p className="muted" role="status">{updateStatusText(u)}
+      {u?.checkedAt && u.status !== "checking" && <> · {t("Zuletzt geprüft: {time}", { time: new Date(u.checkedAt).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) })}</>}</p>
+    {u?.error && u.status !== "error" && <p className="info-box">{t(u.error)}</p>}
+    {available && u.notes && <details className="update-notes">
+      <summary>{t("Was ist neu in {latest}?", { latest: u.latest })}</summary>
+      <p>{u.notes}</p>
+    </details>}
+    {available && !u.canInstall && <p className="muted">{t("Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Die neue Version gibt es auf GitHub.")}</p>}
+    <div className="help-actions">
+      {available && u.canInstall && <button className="primary-button" disabled={busy(u)} onClick={() => void run("update.install")}><Download size={18} />{t("Jetzt aktualisieren")}</button>}
+      {u?.page && <button className="secondary-button" onClick={() => void run("update.page")}><ExternalLink size={18} />{t("Auf GitHub ansehen")}</button>}
+      {u && <button className="secondary-button" disabled={busy(u)} onClick={() => void run("update.check")}><RefreshCw size={18} />{t("Jetzt suchen")}</button>}
+    </div>
+    <UpdateModeChoice />
+  </>;
+}

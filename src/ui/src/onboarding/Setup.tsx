@@ -1,0 +1,376 @@
+// First-run setup. One screen per step, all choices saved in the normal profile as they are made, so the
+// setup resumes where it stopped and every change is the real thing (theme, display, integrations), not a
+// mock-up. Progress is the EmberDeck mark itself: each finished step lights one tile of the E.
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Bot, Check, ChevronLeft, CloudSun, Gamepad2, Gauge, Hand, House, LoaderCircle, MessageCircle, Monitor, Music2, Sparkles, Zap } from "lucide-react";
+import { BackgroundArt } from "../Backgrounds";
+import { useDeck } from "../DeckContext";
+import { Toggle, WeatherLocation } from "../dialogs";
+import { applyScheme, applyStyle } from "../themes";
+import { resolveDecor, themePacks } from "../themePacks";
+import { brandCells } from "../Splash";
+import type { Interest, Monitor as MonitorInfo, Profile, SetupStep } from "../types";
+import { LivePreview, PresetSketch, usePresetPages } from "./PresetPreview";
+import { applyPreset, capabilitiesFrom, capabilityLabels, combinedPreset, interestLabels, interests, presetById, presetNeeds, recommend, type DashboardPreset } from "./presets";
+import { nextStep, previousStep, setupSteps, stepsFor } from "./state";
+import { UpdateModeChoice } from "./Updates";
+import { languages, msg, t } from "../i18n";
+
+const interestIcons: Record<Interest, typeof Gamepad2> = { gaming: Gamepad2, monitor: Gauge, media: Music2, smarthome: House, ai: Bot, communication: MessageCircle, productivity: Zap, info: CloudSun };
+const stepTitles: Record<SetupStep, [string, string]> = {
+  welcome: [msg("Willkommen bei EmberDeck"), msg("Dein Touch-Dashboard für Leistung, Musik, Spiele und Smart Home, auf einem eigenen kleinen Bildschirm.")],
+  display: [msg("Wo soll EmberDeck laufen?"), msg("Wähle den Bildschirm für das Dashboard. EmberDeck füllt ihn dann ganz aus.")],
+  interests: [msg("Wofür nutzt du EmberDeck?"), msg("Wähle alles, was passt. Danach schlagen wir dir ein Dashboard vor.")],
+  preset: [msg("Dein Dashboard"), msg("Die Vorschau zeigt die echten Widgets mit deinen Daten. Alles lässt sich später ändern.")],
+  design: [msg("Wie soll es aussehen?"), msg("Jedes Theme bringt Farben, Hintergrund und kleine Details mit. Änderungen siehst du sofort.")],
+  integrations: [msg("Verbindungen"), msg("Alles hier ist freiwillig. Was du überspringst, richtest du später unter Einstellungen ein.")],
+  summary: [msg("Alles bereit"), msg("Prüfe kurz deine Auswahl. Mit „Ändern“ springst du direkt zum Schritt.")],
+};
+const densities = [
+  { id: "compact", name: msg("Kompakt"), gap: 8, radius: 16 },
+  { id: "balanced", name: msg("Ausgewogen"), gap: 12, radius: 22 },
+  { id: "airy", name: msg("Luftig"), gap: 18, radius: 26 },
+] as const;
+const monitorName = (m: MonitorInfo) => m.deviceName.replace(/^.*DISPLAY/i, t("Bildschirm") + " ");
+/** The panel is usually the smallest secondary display; with only one display it is that one. */
+function recommendedMonitor(monitors: MonitorInfo[]) {
+  const others = monitors.filter((m) => !m.primary);
+  return (others.length ? others : monitors).slice().sort((a, b) => a.width * a.height - b.width * b.height)[0];
+}
+
+/** The E-mark as progress: lit tiles follow the stroke of the E as steps are done. */
+const eOrder: [number, number][] = [[2, 0], [1, 0], [0, 0], [0, 1], [1, 1], [0, 2], [1, 2], [2, 2]];
+function ProgressMark({ done, total, finished = false, decorative = false }: { done: number; total: number; finished?: boolean; decorative?: boolean }) {
+  const lit = finished ? 8 : Math.round((done / Math.max(1, total)) * 8);
+  const a11y = decorative ? { "aria-hidden": true } : { role: "progressbar", "aria-label": t("Fortschritt der Einrichtung"), "aria-valuemin": 0, "aria-valuemax": total, "aria-valuenow": done };
+  return <span className={`setup-mark ${finished ? "finished" : ""}`} {...a11y}>
+    {brandCells.map((cell) => {
+      const order = eOrder.findIndex(([c, r]) => c === cell.c && r === cell.r);
+      const on = cell.dim ? finished : order >= 0 && order < lit;
+      return <i key={`${cell.c}${cell.r}`} className={on ? "on" : ""} style={{ "--tile": cell.color, "--order": order } as React.CSSProperties} />;
+    })}
+  </span>;
+}
+
+export function Setup({ onFinish, onCancelRerun }: {
+  onFinish: (offerTour: boolean) => void;
+  /** A re-run from the help was cancelled: the caller restores the profile from before the re-run. */
+  onCancelRerun: () => void;
+}) {
+  const { profile, update, replace, snapshot, version, app, toast } = useDeck();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const o = profile.settings.onboarding ?? {};
+  const path = o.path ?? "custom";
+  const monitors = snapshot.monitors;
+  const steps = stepsFor(path, monitors.length);
+  // A saved step that does not apply any more (e.g. "display" after the panel was unplugged) moves to the next one.
+  const saved: SetupStep = o.step ?? "welcome";
+  const step: SetupStep = steps.includes(saved) ? saved : steps.find((s) => setupSteps.indexOf(s) > setupSteps.indexOf(saved)) ?? steps[steps.length - 1];
+  const chosen = useMemo(() => o.interests ?? [], [o.interests]);
+  const caps = useMemo(() => capabilitiesFrom(snapshot, profile.settings), [snapshot, profile.settings]);
+  const mix = useMemo(() => combinedPreset(chosen), [chosen]);
+  const options = useMemo(() => [...(mix ? [mix] : []), ...recommend(chosen)], [mix, chosen]);
+  const preset: DashboardPreset = (o.preset === "mix" ? mix : o.preset ? presetById(o.preset) : undefined) ?? options[0];
+  const [finishing, setFinishing] = useState(false);
+
+  const setOnboarding = (patch: Partial<NonNullable<Profile["settings"]["onboarding"]>>) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, ...patch }; });
+  const go = (target: SetupStep | null) => { if (target) setOnboarding({ step: target }); };
+
+  const finish = async () => {
+    if (finishing) return;
+    setFinishing(true);
+    // (A re-run was backed up as a profile slot when it was opened, before anything changed.)
+    let next = structuredClone(profile);
+    if (!o.rerun || o.apply !== undefined) next = applyPreset(next, preset, caps, o.rerun ? o.apply ?? "add" : "replace");
+    next.settings.onboarding = { setup: "done", interests: chosen, preset: preset.id, seenVersion: version || undefined, tour: o.tour };
+    // The closing animation plays first; replacing the profile closes the setup.
+    window.setTimeout(() => { replace(next); onFinish(true); }, matchMedia("(prefers-reduced-motion: reduce)").matches || profile.settings.reducedMotion ? 150 : 1000);
+  };
+  const skip = () => {
+    if (o.rerun) { onCancelRerun(); return; }
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: o.rerun ? "done" : "skipped", step: undefined, rerun: undefined, apply: undefined, seenVersion: version || undefined }; });
+    if (!o.rerun) toast(t("Einrichtung übersprungen. Du findest sie jederzeit unter Einstellungen → Hilfe & Info."));
+    onFinish(false);
+  };
+
+  // Keyboard and screen reader users land on the new step's heading.
+  useEffect(() => { heading.current?.focus({ preventScroll: true }); }, [step]);
+  const index = Math.max(0, steps.indexOf(step));
+  const [title, lead] = stepTitles[step].map((text) => t(text));
+  const back = previousStep(path, monitors.length, step);
+  const forward = nextStep(path, monitors.length, step);
+  return <div className={`setup ${finishing ? "finishing" : ""}`} role="dialog" aria-modal="true" aria-label={t("Einrichtung von EmberDeck")}>
+    <div className="setup-frame">
+      <header className="setup-head">
+        <ProgressMark done={finishing ? steps.length : index} total={steps.length} finished={finishing} />
+        <span className="setup-step-count">{step === "welcome" ? `Version ${version || app?.version || ""}` : t("Schritt {index} von {v}", { index: index, v: steps.length - 1 })}</span>
+        <button className="setup-skip" onClick={skip}>{o.rerun ? t("Abbrechen") : t("Später einrichten")}</button>
+      </header>
+      <section className={`setup-body step-${step}`} key={step}>
+        <div className="setup-text">
+          <h1 ref={heading} tabIndex={-1}>{title}</h1>
+          <p>{lead}</p>
+          {step === "welcome" && <LanguageChoice />}
+          {step === "welcome" && <WelcomeChoices onQuick={() => { setOnboarding({ path: "quick", preset: undefined, step: stepsFor("quick", monitors.length)[1] }); }}
+            onCustom={() => setOnboarding({ path: "custom", step: stepsFor("custom", monitors.length)[1] })} rerun={!!o.rerun} />}
+        </div>
+        <div className="setup-content">
+          {step === "welcome" && <WelcomeArt />}
+          {step === "display" && <DisplayStep monitors={monitors} />}
+          {step === "interests" && <InterestStep chosen={chosen} onChange={(list) => setOnboarding({ interests: list, preset: undefined })} />}
+          {step === "preset" && <PresetStep options={options} selected={preset} onSelect={(id) => setOnboarding({ preset: id })} rerun={!!o.rerun} apply={o.apply} onApply={(apply) => setOnboarding({ apply })} />}
+          {step === "design" && <DesignStep preset={preset} />}
+          {step === "integrations" && <IntegrationStep chosen={chosen} preset={preset} />}
+          {step === "summary" && <SummaryStep preset={preset} chosen={chosen} path={path} onEdit={(target) => setOnboarding({ path: "custom", step: target })} />}
+        </div>
+      </section>
+      {step !== "welcome" && <footer className="setup-actions">
+        {back && <button className="setup-back" onClick={() => go(back)} disabled={finishing}><ChevronLeft size={22} />{t("Zurück")}</button>}
+        {forward
+          ? <button className="setup-next primary-button" onClick={() => go(forward)}>{t("Weiter")}</button>
+          : <button className="setup-next primary-button" onClick={() => void finish()} disabled={finishing}>
+            {finishing ? <><LoaderCircle className="spin" size={20} />{t("Wird eingerichtet …")}</> : o.rerun ? t("Übernehmen") : t("Dashboard starten")}</button>}
+      </footer>}
+    </div>
+  </div>;
+}
+
+function WelcomeChoices({ onQuick, onCustom, rerun }: { onQuick: () => void; onCustom: () => void; rerun: boolean }) {
+  return <div className="setup-choices">
+    <button className="setup-choice primary" onClick={onQuick}>
+      <strong>{t("Schnell einrichten")}</strong><span>{t("Empfohlenes Dashboard, in unter einer Minute fertig.")}</span>
+    </button>
+    <button className="setup-choice" onClick={onCustom}>
+      <strong>{rerun ? t("Neu zusammenstellen") : t("Selbst einrichten")}</strong><span>{t("Interessen, Dashboard, Design und Verbindungen wählen.")}</span>
+    </button>
+  </div>;
+}
+
+/** First choice of the setup: the interface language (preselected from the installer or the Windows language). */
+function LanguageChoice() {
+  const { profile, update } = useDeck();
+  return <div className="setup-language">
+    <Segmented label="Sprache · Language" value={profile.settings.language ?? "de"} options={languages.map((l) => [l.id, l.name] as const)}
+      onChange={(language) => update((p) => { p.settings.language = language; })} />
+  </div>;
+}
+
+function WelcomeArt() {
+  const facts: [typeof Gauge, string, string][] = [
+    [Gauge, t("Leistung live"), t("CPU, GPU, RAM und Temperaturen")],
+    [Music2, t("Musik & Lautstärke"), t("Player, Mixer, Audiogeräte")],
+    [Gamepad2, t("Spiele"), t("Bibliothek, FPS, eigene Ansicht")],
+    [House, t("Smart Home"), t("Home Assistant, wenn du es nutzt")],
+  ];
+  return <div className="welcome-art">
+    <ProgressMark done={8} total={8} finished decorative />
+    <ul>{facts.map(([Icon, name, detail]) => <li key={name}><Icon size={22} /><span><strong>{name}</strong><small>{detail}</small></span></li>)}</ul>
+  </div>;
+}
+
+function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
+  const { profile, update, run, snapshot, app, toast } = useDeck();
+  const recommended = recommendedMonitor(monitors);
+  const [selected, setSelected] = useState(profile.settings.displayId || recommended?.id || "");
+  const [busy, setBusy] = useState(false);
+  const bounds = useMemo(() => {
+    const xs = monitors.flatMap((m) => [m.x, m.x + m.width]), ys = monitors.flatMap((m) => [m.y, m.y + m.height]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }, [monitors]);
+  const apply = async (fullscreen: boolean) => {
+    setBusy(true);
+    const target = fullscreen ? selected : monitors.find((m) => m.primary)?.id ?? selected;
+    const ok = await run("display.apply", { id: target, fullscreen });
+    setBusy(false);
+    if (ok) { update((p) => { p.settings.displayId = target; p.settings.fullscreen = fullscreen; }); toast(fullscreen ? t("EmberDeck läuft jetzt auf diesem Bildschirm.") : t("EmberDeck läuft als Fenster.")); }
+  };
+  return <div className="display-step">
+    <div className="monitor-map" role="radiogroup" aria-label={t("Bildschirm für EmberDeck")} style={{ aspectRatio: `${bounds.w} / ${bounds.h}` }}>
+      {monitors.map((m) => <button key={m.id} role="radio" aria-checked={selected === m.id} className={selected === m.id ? "active" : ""}
+        aria-label={`${monitorName(m)}, ${m.width} × ${m.height}${m.primary ? t(", Hauptbildschirm") : ""}`}
+        style={{ left: `${((m.x - bounds.x) / bounds.w) * 100}%`, top: `${((m.y - bounds.y) / bounds.h) * 100}%`, width: `${(m.width / bounds.w) * 100}%`, height: `${(m.height / bounds.h) * 100}%` }}
+        onClick={() => setSelected(m.id)}>
+        <strong>{monitorName(m)}</strong>
+        <small>{m.width} × {m.height}{m.scale && m.scale !== 1 ? ` · ${Math.round(m.scale * 100)} %` : ""}{m.portrait ? t(" · Hochformat") : ""}</small>
+        {m.id === recommended?.id && <em>{t("Empfohlen")}</em>}
+        {m.deviceName === snapshot.dashboardDeviceName && <em className="here">{t("EmberDeck ist hier")}</em>}
+      </button>)}
+    </div>
+    <div className="setup-row">
+      <button className="primary-button" disabled={!selected || busy} onClick={() => void apply(true)}><Monitor size={20} />{t("Auf diesem Bildschirm anzeigen")}</button>
+      <button className="secondary-button" disabled={busy} onClick={() => void apply(false)}>{t("Als Fenster nutzen")}</button>
+    </div>
+    {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat: Das Dashboard wird an die Breite angepasst. Am besten wirkt es im Querformat.")}</p>}
+    {app?.touch && <p className="setup-note"><Hand size={18} />{t("Reagiert das Panel beim Antippen an der falschen Stelle?")}{" "}
+      <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button></p>}
+  </div>;
+}
+
+function InterestStep({ chosen, onChange }: { chosen: Interest[]; onChange: (list: Interest[]) => void }) {
+  return <div className="interest-grid" role="group" aria-label={t("Interessen")}>
+    {interests.map((id) => {
+      const Icon = interestIcons[id], on = chosen.includes(id);
+      return <button key={id} aria-pressed={on} className={on ? "active" : ""} onClick={() => onChange(on ? chosen.filter((x) => x !== id) : [...chosen, id])}>
+        <Icon size={26} /><strong>{interestLabels[id].name}</strong><small>{interestLabels[id].detail}</small>
+        {on && <Check className="tick" size={18} />}
+      </button>;
+    })}
+  </div>;
+}
+
+function PresetStep({ options, selected, onSelect, rerun, apply, onApply }: {
+  options: DashboardPreset[]; selected: DashboardPreset; onSelect: (id: string) => void; rerun: boolean; apply?: "replace" | "add"; onApply: (a: "replace" | "add") => void;
+}) {
+  const { snapshot, profile } = useDeck();
+  const caps = useMemo(() => capabilitiesFrom(snapshot, profile.settings), [snapshot, profile.settings]);
+  const pages = usePresetPages(selected, caps);
+  const missing = presetNeeds(selected).filter((need) => !caps.has(need));
+  return <div className="preset-step">
+    <div className="preset-list" role="radiogroup" aria-label={t("Dashboard-Vorlagen")}>
+      {options.map((p, i) => <button key={p.id} role="radio" aria-checked={p.id === selected.id} className={p.id === selected.id ? "active" : ""} onClick={() => onSelect(p.id)}>
+        <PresetSketch preset={p} />
+        <span><strong><span className="preset-name">{p.name}</span>{i === 0 && <em>{t("Empfohlen")}</em>}</strong><small>{p.tagline}</small></span>
+      </button>)}
+    </div>
+    <div className="preset-detail">
+      <LivePreview pages={pages} label={t("Vorschau: {name}", { name: selected.name })} />
+      {missing.length > 0 && <p className="setup-note">{t("Ohne {needs} zeigt die Vorlage an dieser Stelle ein anderes Widget. Verbinden kannst du es im Schritt „Verbindungen“.", { needs: missing.map((m) => capabilityLabels[m]).join(t(" und ")) })}</p>}
+      {rerun && <div className="setup-row" role="radiogroup" aria-label={t("Wie übernehmen")}>
+        <button role="radio" aria-checked={apply === "add"} className={`setup-chip ${apply === "add" ? "active" : ""}`} onClick={() => onApply("add")}>{t("Als neue Seiten hinzufügen")}</button>
+        <button role="radio" aria-checked={apply === "replace"} className={`setup-chip ${apply === "replace" ? "active" : ""}`} onClick={() => onApply("replace")}>{t("Start-Seiten ersetzen")}</button>
+      </div>}
+      {rerun && <p className="setup-note">{t("Vor dem Übernehmen wird dein jetziges Dashboard als Profil gesichert (Einstellungen → Seiten & Profile).")}</p>}
+    </div>
+  </div>;
+}
+
+function DesignStep({ preset }: { preset: DashboardPreset }) {
+  const { profile, update, snapshot } = useDeck();
+  const s = profile.settings;
+  const d = resolveDecor(s.style, s.decor);
+  const caps = useMemo(() => capabilitiesFrom(snapshot, s), [snapshot, s]);
+  const pages = usePresetPages(preset, caps);
+  const density = densities.find((x) => x.gap === s.gap && x.radius === s.radius)?.id;
+  return <div className="design-step">
+    <div className="design-controls">
+      <div className="theme-chips" role="radiogroup" aria-label="Theme">
+        {themePacks.map((pack) => <button key={pack.id} role="radio" aria-checked={d.pack.id === pack.id} className={d.pack.id === pack.id ? "active" : ""}
+          onClick={() => update((p) => applyStyle(p.settings, pack.id, d.pack.id === pack.id ? d.scheme : pack.scheme))}>
+          <span className="theme-thumb"><BackgroundArt id={pack.scene} scheme={d.pack.id === pack.id ? d.scheme : pack.scheme} /></span>{pack.name}
+        </button>)}
+      </div>
+      <Segmented label={t("Helligkeit")} value={d.scheme} options={[["light", t("Hell")], ["dark", t("Dunkel")]] as const} onChange={(scheme) => update((p) => applyScheme(p.settings, scheme))} />
+      <Segmented label={t("Abstände")} value={density} options={densities.map((x) => [x.id, t(x.name)] as const)}
+        onChange={(id) => { const x = densities.find((y) => y.id === id)!; update((p) => { p.settings.gap = x.gap; p.settings.radius = x.radius; }); }} />
+      <Segmented label={t("Animationen")} value={s.reducedMotion ? "off" : String(d.motion)} options={[["off", t("Aus")], ["1", t("Ruhig")], ["2", t("Sanft")], ["3", t("Lebendig")]] as const}
+        onChange={(v) => update((p) => { p.settings.reducedMotion = v === "off"; if (v !== "off") p.settings.decor = { ...p.settings.decor, motion: Number(v) as 1 | 2 | 3 }; })} />
+      <Segmented label={t("Schriftgröße")} value={s.fontScale >= 1.15 ? "large" : "normal"} options={[["normal", t("Normal")], ["large", t("Groß")]] as const}
+        onChange={(v) => update((p) => { p.settings.fontScale = v === "large" ? 1.2 : 1; })} />
+    </div>
+    <LivePreview pages={pages} label={t("Vorschau mit deinem Design")} />
+  </div>;
+}
+
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T | undefined; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return <div className="setup-seg" role="radiogroup" aria-label={label}>
+    <span>{label}</span>
+    <div>{options.map(([id, name]) => <button key={id} role="radio" aria-checked={value === id} className={value === id ? "active" : ""} onClick={() => onChange(id)}>{name}</button>)}</div>
+  </div>;
+}
+
+function IntegrationStep({ chosen, preset }: { chosen: Interest[]; preset: DashboardPreset }) {
+  const { snapshot, app, run, toast } = useDeck();
+  const needs = new Set(presetNeeds(preset));
+  const wants = (interest: Interest, ...caps: string[]) => chosen.includes(interest) || caps.some((c) => needs.has(c as never));
+  const [games, setGames] = useState<number | null>(null);
+  useEffect(() => {
+    if (!wants("gaming")) return;
+    let live = true;
+    void run<unknown[]>("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list.length : 0); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run]);
+  const cards: ReactNode[] = [];
+  if (wants("smarthome", "ha")) cards.push(<HomeAssistantCard key="ha" />);
+  if (wants("ai", "codex", "claude")) cards.push(<StatusCard key="ai" icon={Bot} title={t("KI-Center")} lines={[
+    [snapshot.codex.status === "Verbunden", snapshot.codex.status === "Verbunden" ? t("Codex ist verbunden.") : t("Codex nicht gefunden: Codex CLI installieren und anmelden, EmberDeck verbindet sich dann selbst.")],
+    [!!snapshot.claude.installed, snapshot.claude.installed ? t("Claude Code ist installiert.") : t("Claude Code nicht gefunden: nach der Installation erscheint es hier automatisch.")],
+  ]} />);
+  if (wants("communication", "discord")) cards.push(<StatusCard key="discord" icon={MessageCircle} title="Discord" lines={[[!!snapshot.discord?.ready, snapshot.discord?.ready ? t("Discord ist verbunden.") : snapshot.discord?.message ?? t("Discord-Desktop starten, dann verbindet sich EmberDeck.")]]}
+    action={!snapshot.discord?.ready ? <button className="secondary-button" onClick={() => void run("system.open", { name: "discord" })}>{t("Discord öffnen")}</button> : undefined} />);
+  if (wants("monitor") || wants("gaming")) cards.push(<StatusCard key="sensors" icon={Gauge} title={t("Sensoren")} lines={[
+    [snapshot.sensors.some((x) => x.value !== null), t("{length} Sensoren liefern Werte.", { length: snapshot.sensors.filter((x) => x.value !== null).length })],
+    [!!app?.cpuSensorService && !snapshot.cpuTemperatureIssue, !app?.cpuSensorService ? t("CPU-Temperatur braucht die Installation „Für alle Benutzer“ (mit Adminrechten).") : snapshot.cpuTemperatureIssue ?? t("CPU-Temperatur ist aktiv.")],
+  ]} />);
+  // FPS: ready through the EmberDeck service (installation for all users) or measured by EmberDeck itself; otherwise
+  // Windows needs a one-time permission (group "Performance Log Users", effective after signing in again).
+  const fps = snapshot.fps;
+  const fpsLine: [boolean, string] = fps?.status == null ? [true, t("FPS in Spielen werden gemessen.")]
+    : fps.needsPermission ? [false, t("Für FPS braucht Windows einmalig deine Freigabe; sie gilt ab der nächsten Anmeldung.")] : [false, fps.status];
+  if (wants("gaming")) cards.push(<StatusCard key="games" icon={Gamepad2} title={t("Spiele")} lines={[[!!games, games === null ? t("Bibliothek wird gelesen …") : games ? t("{games} Spiele gefunden.", { games: games }) : t("Keine Spielebibliothek gefunden (Steam, Epic, GOG, Xbox …).")], fpsLine]}
+    action={fps?.needsPermission ? <button className="secondary-button" onClick={async () => { if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.")); }}>{t("FPS freischalten")}</button> : undefined} />);
+  return <div className="integration-grid">
+    <div className="integration-card wide"><WeatherLocation /></div>
+    {cards}
+    {!cards.length && <p className="setup-note">{t("Für deine Auswahl ist keine weitere Verbindung nötig. Home Assistant, Discord und mehr kannst du jederzeit unter Einstellungen ergänzen.")}</p>}
+  </div>;
+}
+
+function StatusCard({ icon: Icon, title, lines, action }: { icon: typeof Bot; title: string; lines: [boolean, string][]; action?: ReactNode }) {
+  return <div className="integration-card">
+    <h3><Icon size={20} />{title}</h3>
+    {/* Lines can carry host status texts (German), which t() translates. */}
+    {lines.map(([ok, text]) => <p key={text} className={ok ? "ok" : "missing"}>{ok ? <Check size={16} /> : <span className="dot" />}{t(text)}</p>)}
+    {action}
+  </div>;
+}
+
+function HomeAssistantCard() {
+  const { snapshot, run, toast } = useDeck();
+  const [url, setUrl] = useState(""), [token, setToken] = useState(""), [busy, setBusy] = useState(false);
+  const connected = snapshot.haStatus === "Verbunden";
+  const save = async () => {
+    setBusy(true);
+    // No "entities" key: the host keeps a saved entity selection.
+    const ok = await run("ha.configure", { enabled: true, url: url.trim(), token: token.trim() });
+    setBusy(false);
+    if (ok) { setToken(""); toast(t("Home Assistant wird verbunden …")); }
+  };
+  return <div className="integration-card">
+    <h3><House size={20} />Home Assistant</h3>
+    <p className={connected ? "ok" : "missing"}>{connected ? <Check size={16} /> : <span className="dot" />}{t("Status:")}{" "}{t(snapshot.haStatus)}</p>
+    {!connected && <>
+      <label className="field">{t("Adresse")}<input placeholder={t("http://homeassistant.local:8123")} value={url} onChange={(e) => setUrl(e.target.value)} /></label>
+      <label className="field">{t("Long-Lived Access Token")}<input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)}
+        placeholder={t("In Home Assistant: Profil → Sicherheit")} /></label>
+      <button className="secondary-button" disabled={busy || !url.trim() || !token.trim()} onClick={() => void save()}>{busy ? t("Verbinde …") : t("Verbinden")}</button>
+      <small className="muted">{t("Der Token wird verschlüsselt nur auf diesem PC gespeichert.")}{/^http:\/\//i.test(url.trim()) && t(" Mit http:// geht er unverschlüsselt durchs Netzwerk; https:// verwenden, wenn Home Assistant es anbietet.")}</small>
+    </>}
+  </div>;
+}
+
+function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset; chosen: Interest[]; path: "quick" | "custom"; onEdit: (step: SetupStep) => void }) {
+  const { profile, snapshot, run } = useDeck();
+  const s = profile.settings;
+  const d = resolveDecor(s.style, s.decor);
+  const monitor = snapshot.monitors.find((m) => m.id === s.displayId);
+  const [autostart, setAutostart] = useState<boolean | null>(null);
+  useEffect(() => { void run<{ autostartEnabled: boolean; autostartAvailable?: boolean }>("settings.read").then((r) => setAutostart(r && r.autostartAvailable !== false ? r.autostartEnabled : null)); }, [run]);
+  const rows: [SetupStep, string, string][] = [
+    ...(snapshot.monitors.length > 1 ? [["display", t("Bildschirm"), monitor ? `${monitorName(monitor)} · ${monitor.width} × ${monitor.height}${s.fullscreen ? "" : t(" · als Fenster")}` : t("Noch nicht gewählt")] as [SetupStep, string, string]] : []),
+    ["interests", t("Interessen"), chosen.length ? chosen.map((i) => interestLabels[i].name).join(", ") : path === "quick" ? t("Schnelleinrichtung") : t("Keine Auswahl")],
+    ["preset", "Dashboard", s.onboarding?.rerun && !s.onboarding.apply ? t("Unverändert") : `${preset.name} · ${preset.pages.length === 1 ? t("1 Seite") : t("{length} Seiten", { length: preset.pages.length })}${s.onboarding?.apply === "add" ? t(" · als neue Seiten") : ""}`],
+    ["design", "Design", `${d.pack.name} · ${d.scheme === "light" ? t("hell") : t("dunkel")}${s.reducedMotion ? t(" · ohne Animationen") : ""}`],
+    ["integrations", t("Verbindungen"), [s.weather.enabled ? t("Wetter: {name}", { name: t(s.weather.name) }) : "", snapshot.haStatus === "Verbunden" ? "Home Assistant" : ""].filter(Boolean).join(", ") || t("Keine, später möglich")],
+  ];
+  return <div className="summary-step">
+    <dl>{rows.map(([target, name, value]) => <div key={target}>
+      <dt>{name}</dt><dd>{value}</dd>
+      <button className="link-button" onClick={() => onEdit(target)}>{t("Ändern")}</button>
+    </div>)}</dl>
+    {autostart !== null && <Toggle label={t("Mit Windows starten")} detail={t("Startet nur, wenn der gewählte Bildschirm angeschlossen ist.")} checked={autostart}
+      onChange={async (enabled) => { if (await run("autostart.set", { enabled })) setAutostart(enabled); }} />}
+    <UpdateModeChoice />
+    <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>
+  </div>;
+}

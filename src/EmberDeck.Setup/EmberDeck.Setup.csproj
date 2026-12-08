@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Branded installer front end. .NET Framework 4.8 is part of every supported Windows 10/11, so Setup starts
+       without a runtime download. The Inno Setup engine (artifacts/installer/*-engine.exe) and payload.txt are
+       embedded by scripts/Build.ps1 via -p:PayloadDir=...; without them the window only shows its pages (preview). -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>EmberDeck.Setup</RootNamespace>
+    <AssemblyName>EmberDeck-Setup</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\EmberDeck\Assets\EmberDeck.ico</ApplicationIcon>
+    <Version>0.0.0</Version>
+    <Product>EmberDeck Setup</Product>
+    <Company>EmberDeck Contributors</Company>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Resource Include="..\EmberDeck\Assets\EmberDeck.ico" Link="EmberDeck.ico" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PayloadDir)' != ''">
+    <EmbeddedResource Include="$(PayloadDir)\engine.exe" LogicalName="engine.exe" />
+    <EmbeddedResource Include="$(PayloadDir)\payload.txt" LogicalName="payload.txt" />
+  </ItemGroup>
+</Project>

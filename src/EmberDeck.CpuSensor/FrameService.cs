@@ -1,0 +1,134 @@
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+
+namespace EmberDeck.Services;
+
+/// <summary>
+/// Frames per second for the EmberDeck app (FpsProtocol over a local pipe). As LocalSystem the service may record
+/// the graphics ETW events, so signed-in users need neither admin rights nor the "Performance Log Users" group.
+/// The ETW session runs only while the app asks for frames (it stops after 60 s without a request). Signed-in users
+/// may send one small request per connection; they cannot create pipe instances, and network access is denied.
+/// </summary>
+internal sealed class FrameService : IDisposable
+{
+    private const string SessionName = "EmberDeck-FPS-Service";
+    private readonly object _gate = new();
+    private readonly System.Threading.Timer _idle;
+    private FrameCapture? _capture;
+    private DateTime _lastRequest, _failedAt;
+
+    public FrameService() => _idle = new System.Threading.Timer(_ => StopIfIdle(), null, 15_000, 15_000);
+
+    public async Task ServeAsync(CancellationToken stop)
+    {
+        // As in the app: the first instance refuses a name someone else holds, the next instance exists before the
+        // connected one is handed off, and FirstPipeInstance is used again whenever there may be none.
+        NamedPipeServerStream? next = null;
+        var first = true;
+        while (!stop.IsCancellationRequested)
+        {
+            NamedPipeServerStream pipe;
+            if (next != null) { pipe = next; next = null; }
+            else
+            {
+                try { pipe = Create(first); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    first = true;
+                    try { await Task.Delay(TimeSpan.FromSeconds(30), stop); } catch (OperationCanceledException) { break; }
+                    continue;
+                }
+            }
+            first = false;
+            try { await pipe.WaitForConnectionAsync(stop); }
+            catch (OperationCanceledException) { pipe.Dispose(); break; }
+            catch (IOException) { pipe.Dispose(); first = true; continue; }
+            try { next = Create(false); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { first = true; }
+            _ = HandleAsync(pipe, stop);
+        }
+        next?.Dispose();
+    }
+
+    internal static PipeSecurity Security()
+    {
+        var security = new PipeSecurity();
+        var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+        security.SetOwner(system);
+        security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), PipeAccessRights.FullControl, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null), PipeAccessRights.ReadWrite, AccessControlType.Allow));
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
+        return security;
+    }
+
+    private static NamedPipeServerStream Create(bool first) =>
+        NamedPipeServerStreamAcl.Create(FpsProtocol.PipeName, PipeDirection.InOut, 4, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None), 0, 0, Security());
+
+    private async Task HandleAsync(NamedPipeServerStream pipe, CancellationToken stop)
+    {
+        await using (pipe)
+        {
+            try
+            {
+                using var reader = new StreamReader(pipe, new UTF8Encoding(false), false, 1024, true);
+                var line = await ReadLineAsync(reader, FpsProtocol.MaxRequest, stop).WaitAsync(TimeSpan.FromSeconds(2), stop);
+                var pids = FpsProtocol.ParseRequest(line);
+                if (pids == null) return;
+                var capture = await CaptureAsync();
+                var running = capture?.Running == true;
+                var response = FpsProtocol.Response(running, running ? capture!.Presenting : new Dictionary<int, int>(), running ? capture!.Measure(pids) : null);
+                await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 8192, true) { AutoFlush = true };
+                await writer.WriteLineAsync(response.AsMemory(), stop);
+            }
+            catch (Exception ex) when (ex is IOException or System.TimeoutException or OperationCanceledException or ObjectDisposedException) { }
+        }
+    }
+
+    /// <summary>One line of at most <paramref name="max"/> characters; null for longer input or a closed pipe.</summary>
+    internal static async Task<string?> ReadLineAsync(TextReader reader, int max, CancellationToken stop)
+    {
+        var buffer = new char[1];
+        var line = new StringBuilder();
+        while (line.Length <= max)
+        {
+            if (await reader.ReadAsync(buffer.AsMemory(), stop) == 0) return null;
+            if (buffer[0] == '\n') return line.ToString().TrimEnd('\r');
+            line.Append(buffer[0]);
+        }
+        return null;
+    }
+
+    private async Task<FrameCapture?> CaptureAsync()
+    {
+        FrameCapture? capture;
+        lock (_gate)
+        {
+            _lastRequest = DateTime.UtcNow;
+            if (_capture != null && !_capture.Running && (_capture.Denied || _capture.Error != null)) { _capture.Dispose(); _capture = null; _failedAt = DateTime.UtcNow; }
+            // After a failure, try again at most once a minute.
+            if (_capture == null && DateTime.UtcNow - _failedAt > TimeSpan.FromMinutes(1)) _capture = new FrameCapture(SessionName);
+            capture = _capture;
+        }
+        // A new session needs a moment before events arrive.
+        for (var i = 0; i < 15 && capture is { Running: false, Denied: false, Error: null }; i++) await Task.Delay(100);
+        return capture;
+    }
+
+    private void StopIfIdle()
+    {
+        lock (_gate)
+        {
+            if (_capture != null && DateTime.UtcNow - _lastRequest > TimeSpan.FromSeconds(60)) { _capture.Dispose(); _capture = null; }
+        }
+    }
+
+    public void Dispose()
+    {
+        _idle.Dispose();
+        lock (_gate) { _capture?.Dispose(); _capture = null; }
+    }
+}

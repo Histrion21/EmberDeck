@@ -1,0 +1,313 @@
+// Widget builder: the rendered widget and its editor (no code; blocks, data, actions and rules by tapping).
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { ChoiceChips, Dialog } from "./dialogs";
+import { RateGraph } from "./extraWidgets";
+import { hotkeyActions, type HotkeyAction } from "./hotkeys";
+import { powerActionIds } from "./power";
+import { uid } from "./profile";
+import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, validCustom, validTemplate,
+  type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
+import { labels, msg, t } from "./i18n";
+
+export const deckActionEvent = "emberdeck:action";
+
+const powerTitles: Record<string, string> = labels({ lock: msg("Sperren"), sleep: msg("Energiesparen"), displayoff: msg("Bildschirme aus"), hibernate: msg("Ruhezustand"), logoff: msg("Abmelden"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
+const confirmPower = new Set(["sleep", "hibernate", "logoff", "restart", "shutdown"]);
+
+/** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
+export function useActionRunner() {
+  const { profile, run } = useDeck();
+  const [ask, setAsk] = useState<{ title: string; subtitle: string; label: string; danger: boolean; go: () => void } | null>(null);
+  const execute = (action: Action | undefined) => {
+    if (!action) return;
+    switch (action.kind) {
+      case "deck": window.dispatchEvent(new CustomEvent(deckActionEvent, { detail: action.action })); return;
+      case "shortcut": {
+        const shortcut = profile.shortcuts.find((s) => s.id === action.id);
+        if (shortcut) void run(shortcut.type === "system" ? "system.open" : "shortcut.run", shortcut.type === "system" ? { name: shortcut.target } : shortcut);
+        return;
+      }
+      case "ha": {
+        const go = () => void run("ha.toggle", { entity: action.entity });
+        if (action.confirm) setAsk({ title: t("Home-Assistant-Aktion ausführen?"), subtitle: t("Aus einer importierten Datei: {entity}", { entity: action.entity }), label: t("Ausführen"), danger: false, go });
+        else go();
+        return;
+      }
+      case "url": {
+        const go = () => void run("shortcut.run", { id: "builder-url", label: t("Webseite"), type: "url", target: action.url });
+        if (action.confirm) setAsk({ title: t("Webseite öffnen?"), subtitle: t("Aus einer importierten Datei: {url}", { url: action.url }), label: t("Öffnen"), danger: false, go });
+        else go();
+        return;
+      }
+      case "power": {
+        const go = () => void run("power.action", { action: action.action });
+        if (confirmPower.has(action.action)) setAsk({ title: `${powerTitles[action.action]}?`, subtitle: t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen."), label: powerTitles[action.action], danger: true, go });
+        else go();
+        return;
+      }
+    }
+  };
+  const dialog = ask && <Dialog title={ask.title} subtitle={ask.subtitle} onClose={() => setAsk(null)}>
+    <div className="power-confirm">
+      <button className="secondary-button" onClick={() => setAsk(null)}>{t("Abbrechen")}</button>
+      <button className={`primary-button ${ask.danger ? "danger" : ""}`} onClick={() => { const a = ask; setAsk(null); a.go(); }}>{ask.label}</button>
+    </div>
+  </Dialog>;
+  return { execute, dialog };
+}
+
+/** Long press (550 ms) on an element; the click that ends a long press is swallowed. */
+export function usePress(onTap: (() => void) | undefined, onLong: (() => void) | undefined) {
+  const timer = useRef(0), fired = useRef(false);
+  const clear = () => window.clearTimeout(timer.current);
+  return {
+    onPointerDown: () => { fired.current = false; if (!onLong) return; clear(); timer.current = window.setTimeout(() => { fired.current = true; onLong(); }, 550); },
+    onPointerUp: clear, onPointerLeave: clear, onPointerCancel: clear,
+    onContextMenu: (e: React.MouseEvent) => { if (onLong) e.preventDefault(); },
+    onClick: () => { if (fired.current) { fired.current = false; return; } onTap?.(); },
+  };
+}
+
+function Ring({ fraction, children }: { fraction: number; children: ReactNode }) {
+  const r = 42, c = 2 * Math.PI * r;
+  return <div className="cw-ring"><svg viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r={r} className="cw-ring-track" />
+    <circle cx="50" cy="50" r={r} className="cw-ring-fill" strokeDasharray={`${c * Math.max(0, Math.min(1, fraction))} ${c}`} transform="rotate(-90 50 50)" />
+  </svg><div className="cw-ring-text">{children}</div></div>;
+}
+
+function BlockView({ block, ctx, history, execute }: { block: Block; ctx: Context; history: number[]; execute: (a?: Action) => void }) {
+  const reading = readSource(block.source, ctx);
+  const { color, hide } = applyRules(block.rules, reading);
+  const press = usePress(block.action ? () => execute(block.action) : undefined, block.longAction ? () => execute(block.longAction) : undefined);
+  if (hide) return null;
+  const style = { "--block-color": color ?? block.color ?? "var(--accent)" } as CSSProperties;
+  const shown = formatReading(block, reading);
+  const unit = reading.value != null && block.unit ? <small>{block.unit}</small> : null;
+  const fraction = reading.value == null ? 0 : (reading.value - (block.min ?? 0)) / ((block.max ?? 100) - (block.min ?? 0) || 1);
+  const cls = `cw-block cw-${block.type} cw-size-${block.size ?? "m"}`;
+  const label = block.label && <span className="cw-label">{block.label}</span>;
+  switch (block.type) {
+    case "text": return <div className={cls} style={style}>{label}<span className="cw-text-value">{(block.text ?? "{wert}").replaceAll("{wert}", shown)}</span></div>;
+    case "value": return <div className={cls} style={style} {...(block.action || block.longAction ? press : {})}>{label}<strong className="cw-number">{shown}{unit}</strong></div>;
+    case "ring": return <div className={cls} style={style}>{label}<Ring fraction={fraction}><strong>{shown}</strong>{unit}</Ring></div>;
+    case "bar": return <div className={cls} style={style}><div className="cw-bar-head">{label}<strong>{shown}{unit}</strong></div>
+      <div className="cw-bar"><span style={{ width: `${Math.max(0, Math.min(1, fraction)) * 100}%` }} /></div></div>;
+    case "graph": return <div className={cls} style={style}>{history.length > 1 && <RateGraph values={history} />}{label}<strong className="cw-number">{shown}{unit}</strong></div>;
+    case "image": return <div className={cls} style={style}>{block.image ? <img src={block.image} alt={block.label ?? ""} draggable={false} /> : <span className="muted">{t("Kein Bild")}</span>}</div>;
+    case "button": return <button className={cls} style={style} {...press}><span className="cw-button-label">{block.label || t("Knopf")}</span>
+      {block.source && <small>{shown}</small>}</button>;
+    case "toggle": { const on = reading.value === 1 || reading.text === "on";
+      return <button className={`${cls} ${on ? "on" : ""}`} style={style} role="switch" aria-checked={on} {...press}>
+        <span className="cw-switch" aria-hidden="true"><span /></span><span className="cw-button-label">{block.label || t("Schalter")}</span></button>; }
+  }
+}
+
+export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
+  const { snapshot, notifications, requests, profile } = useDeck();
+  const [now, setNow] = useState(() => new Date());
+  const usesTime = custom.blocks.some((b) => b.source?.kind === "time");
+  useEffect(() => { if (!usesTime) return; const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, [usesTime]);
+  const ctx: Context = { snapshot, notifications, pending: requests.filter((r) => !r.stale).length, dnd: profile.settings.dnd, now };
+  // Graph history: one value per host update (about every 2 s), last 40.
+  const history = useRef<Record<string, number[]>>({});
+  useEffect(() => {
+    for (const b of custom.blocks) if (b.type === "graph") {
+      const v = readSource(b.source, ctx).value;
+      if (v != null) history.current[b.id] = [...(history.current[b.id] ?? []), v].slice(-40);
+    }
+  }, [snapshot.time]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { execute, dialog } = useActionRunner();
+  return <div className={`cw cw-layout-${custom.layout}`} style={{ "--cw-columns": custom.columns ?? 2 } as CSSProperties}>
+    {custom.blocks.map((b) => <BlockView key={b.id} block={b} ctx={ctx} history={history.current[b.id] ?? []} execute={execute} />)}
+    {dialog}
+  </div>;
+}
+
+/* ===================================== Editor ===================================== */
+const sourceKinds = labels({ sensor: msg("Sensor"), media: msg("Medien"), ha: msg("Home Assistant"), network: msg("Netzwerk"), time: msg("Zeit"), discord: msg("Discord"), audio: msg("Audio"), game: msg("Spiel"), deck: msg("EmberDeck"), formula: msg("Formel") });
+const sourceFields: Record<string, [string, string][]> = {
+  media: [["title", msg("Titel")], ["artist", msg("Interpret")], ["album", msg("Album")], ["progress", msg("Fortschritt %")], ["playing", msg("Läuft (1/0)")]],
+  network: [["down", msg("Download Mbit/s")], ["up", msg("Upload Mbit/s")], ["ping", msg("Ping ms")]],
+  time: [["time", msg("Uhrzeit")], ["date", msg("Datum")], ["weekday", msg("Wochentag")], ["seconds", msg("Sekunden")]],
+  discord: [["channel", msg("Sprachkanal")], ["members", msg("Teilnehmer")], ["speaking", msg("Wer spricht")], ["muted", msg("Mikro stumm")]],
+  audio: [["volume", msg("Lautstärke %")], ["micMuted", msg("Mikro stumm (1/0)")]],
+  game: [["title", msg("Laufendes Spiel")], ["fps", msg("FPS")], ["low1", msg("1 %-Low")]],
+  deck: [["unread", msg("Ungelesene Mitteilungen")], ["pending", msg("Offene Freigaben")], ["dnd", msg("Nicht stören (1/0)")]],
+};
+function defaultSource(kind: string): DataSource {
+  if (kind === "sensor") return { kind: "sensor", id: "windows/cpu/load" };
+  if (kind === "ha") return { kind: "ha", entity: "" };
+  if (kind === "formula") return { kind: "formula", expr: "a", vars: { a: { kind: "sensor", id: "windows/cpu/load" } } };
+  return { kind, field: sourceFields[kind][0][0] } as DataSource;
+}
+function SourcePicker({ value, onChange, allowFormula = true }: { value?: DataSource; onChange: (s: DataSource | undefined) => void; allowFormula?: boolean }) {
+  const { snapshot } = useDeck();
+  const [search, setSearch] = useState("");
+  const kinds = Object.entries(sourceKinds).filter(([k]) => allowFormula || k !== "formula");
+  return <div className="cw-picker">
+    <select aria-label={t("Datenquelle")} value={value?.kind ?? ""} onChange={(e) => onChange(e.target.value ? defaultSource(e.target.value) : undefined)}>
+      <option value="">{t("Keine Daten")}</option>
+      {kinds.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+    </select>
+    {value?.kind === "sensor" && <>
+      <input placeholder={t("Sensor suchen …")} value={search} onChange={(e) => setSearch(e.target.value)} aria-label={t("Sensor suchen")} />
+      <select aria-label={t("Sensor")} value={value.id} onChange={(e) => onChange({ kind: "sensor", id: e.target.value })}>
+        {snapshot.sensors.filter((s) => `${s.group} ${s.name}`.toLowerCase().includes(search.toLowerCase()) || s.id === value.id).slice(0, 300)
+          .map((s) => <option key={s.id} value={s.id}>{s.group} · {t(s.name)}{s.value != null ? ` (${Math.round(s.value * 10) / 10} ${s.unit})` : ""}</option>)}
+      </select></>}
+    {value?.kind === "ha" && <select aria-label={t("Home-Assistant-Entität")} value={value.entity} onChange={(e) => onChange({ kind: "ha", entity: e.target.value })}>
+      <option value="">{t("Entität wählen")}</option>
+      {(snapshot.haControls ?? []).map((c) => <option key={c.id} value={c.id}>{c.name} ({c.state})</option>)}
+    </select>}
+    {value && "field" in value && <select aria-label={t("Wert")} value={value.field} onChange={(e) => onChange({ ...value, field: e.target.value } as DataSource)}>
+      {sourceFields[value.kind].map(([f, label]) => <option key={f} value={f}>{t(label)}</option>)}
+    </select>}
+    {value?.kind === "formula" && <div className="cw-formula">
+      <input aria-label={t("Formel")} value={value.expr} maxLength={200} placeholder="z. B. (a + b) / 2" onChange={(e) => onChange({ ...value, expr: e.target.value })} />
+      {Object.entries(value.vars).map(([name, src]) => <div key={name} className="cw-var"><strong>{name}</strong>
+        <SourcePicker value={src} allowFormula={false} onChange={(s) => { const vars = { ...value.vars }; if (s) vars[name] = s; else delete vars[name]; onChange({ ...value, vars }); }} /></div>)}
+      {Object.keys(value.vars).length < 3 && <button className="secondary-button" onClick={() => {
+        const name = ["a", "b", "c"].find((n) => !(n in value.vars))!; onChange({ ...value, vars: { ...value.vars, [name]: { kind: "sensor", id: "windows/cpu/load" } } });
+      }}><Plus size={16} />{t("Variable")}</button>}
+      <small className="muted">{t("Erlaubt: Zahlen, + − × ÷ als + - * /, Klammern und die Variablen.")}</small>
+    </div>}
+  </div>;
+}
+export function ActionPicker({ label, value, onChange }: { label: string; value?: Action; onChange: (a: Action | undefined) => void }) {
+  const { profile, snapshot } = useDeck();
+  const kind = value?.kind ?? "";
+  return <div className="cw-picker"><span className="cw-picker-label">{label}</span>
+    <select aria-label={label} value={kind} onChange={(e) => {
+      const k = e.target.value;
+      onChange(!k ? undefined : k === "deck" ? { kind: "deck", action: "micMute" } : k === "shortcut" ? { kind: "shortcut", id: profile.shortcuts[0]?.id ?? "" }
+        : k === "ha" ? { kind: "ha", entity: snapshot.haControls?.[0]?.id ?? "" } : k === "url" ? { kind: "url", url: "https://" } : { kind: "power", action: "lock" });
+    }}>
+      <option value="">{t("Keine")}</option><option value="deck">{t("EmberDeck-Aktion")}</option><option value="shortcut">{t("Shortcut")}</option>
+      <option value="ha">{t("Home Assistant schalten")}</option><option value="url">{t("Webseite öffnen")}</option><option value="power">{t("PC-Aktion")}</option>
+    </select>
+    {value?.kind === "deck" && <select aria-label={t("Aktion")} value={value.action} onChange={(e) => onChange({ kind: "deck", action: e.target.value as HotkeyAction })}>
+      {Object.entries(hotkeyActions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
+    {value?.kind === "shortcut" && <select aria-label={t("Shortcut")} value={value.id} onChange={(e) => onChange({ kind: "shortcut", id: e.target.value })}>
+      {profile.shortcuts.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select>}
+    {value?.kind === "ha" && <select aria-label={t("Entität")} value={value.entity} onChange={(e) => onChange({ kind: "ha", entity: e.target.value })}>
+      {(snapshot.haControls ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}
+    {value?.kind === "url" && <input aria-label={t("Adresse")} value={value.url} maxLength={2000} onChange={(e) => onChange({ kind: "url", url: e.target.value })} />}
+    {value?.kind === "power" && <select aria-label={t("PC-Aktion")} value={value.action} onChange={(e) => onChange({ kind: "power", action: e.target.value as typeof value.action })}>
+      {powerActionIds.map((id) => <option key={id} value={id}>{powerTitles[id]}</option>)}</select>}
+  </div>;
+}
+function RulesEditor({ rules, onChange }: { rules: Rule[]; onChange: (r: Rule[]) => void }) {
+  return <div className="cw-rules">
+    {rules.map((rule, i) => <div key={i} className="cw-rule">
+      <span>{t("Wenn Wert")}</span>
+      <select aria-label={t("Vergleich")} value={rule.op} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, op: e.target.value as Rule["op"] } : r))}>
+        <option value=">">{t("größer als")}</option><option value="<">{t("kleiner als")}</option><option value="=">{t("gleich")}</option><option value="!=">{t("ungleich")}</option>
+      </select>
+      <input aria-label={t("Vergleichswert")} value={rule.value} maxLength={60} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, value: e.target.value } : r))} />
+      <select aria-label={t("Folge")} value={rule.hide ? "hide" : "color"} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, hide: e.target.value === "hide" || undefined, color: e.target.value === "hide" ? undefined : r.color ?? "#ff9b8f" } : r))}>
+        <option value="color">{t("Farbe")}</option><option value="hide">{t("ausblenden")}</option>
+      </select>
+      {!rule.hide && <input type="color" aria-label={t("Farbe")} value={rule.color ?? "#ff9b8f"} onChange={(e) => onChange(rules.map((r, j) => j === i ? { ...r, color: e.target.value } : r))} />}
+      <button className="icon-button small" aria-label={t("Regel entfernen")} onClick={() => onChange(rules.filter((_, j) => j !== i))}><X size={16} /></button>
+    </div>)}
+    {rules.length < 6 && <button className="secondary-button" onClick={() => onChange([...rules, { op: ">", value: "80", color: "#ff9b8f" }])}><Plus size={16} />{t("Regel")}</button>}
+  </div>;
+}
+const numericTypes: BlockType[] = ["value", "ring", "bar", "graph"];
+
+export function CustomWidgetEditor({ initial, onSave, onClose }: { initial: CustomWidget; onSave: (c: CustomWidget) => void; onClose: () => void }) {
+  const { profile, update, run, toast } = useDeck();
+  const [draft, setDraft] = useState<CustomWidget>(() => structuredClone(initial));
+  const [selected, setSelected] = useState(draft.blocks[0]?.id ?? "");
+  const block = draft.blocks.find((b) => b.id === selected);
+  const setBlock = (patch: Partial<Block>) => setDraft((d) => ({ ...d, blocks: d.blocks.map((b) => b.id === selected ? { ...b, ...patch } : b) }));
+  const add = (type: BlockType) => {
+    if (draft.blocks.length >= 12) return toast(t("Höchstens 12 Bausteine."));
+    const b: Block = { id: uid(), type, label: blockLabels[type], ...(numericTypes.includes(type) ? { source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100 } : {}),
+      ...(type === "text" ? { text: "{wert}", source: { kind: "time", field: "time" } } : {}), ...(type === "button" ? { action: { kind: "deck", action: "micMute" } } : {}),
+      ...(type === "toggle" ? { source: { kind: "deck", field: "dnd" }, action: { kind: "deck", action: "dnd" } } : {}) } as Block;
+    setDraft((d) => ({ ...d, blocks: [...d.blocks, b] })); setSelected(b.id);
+  };
+  const move = (by: number) => setDraft((d) => { const i = d.blocks.findIndex((b) => b.id === selected), j = i + by; if (i < 0 || j < 0 || j >= d.blocks.length) return d;
+    const blocks = [...d.blocks]; [blocks[i], blocks[j]] = [blocks[j], blocks[i]]; return { ...d, blocks }; });
+  const valid = validCustom(draft);
+  const [templateName, setTemplateName] = useState("");
+  const storeTemplate = (name: string) => {
+    if (!valid) return toast(t("Erst die markierten Bausteine vervollständigen."));
+    update((p) => { p.settings.widgetTemplates = [...(p.settings.widgetTemplates ?? []), { id: uid(), name: name.slice(0, 60), custom: draft }].slice(-40); });
+    toast(t("Vorlage „{name}“ gespeichert. Du findest sie beim Hinzufügen von Widgets.", { name: name }));
+  };
+  const importTemplate = async () => {
+    const data = await run<unknown>("json.import", { kind: "widget" });
+    if (!data) return;
+    const tpl = { ...(data as object), id: uid() };
+    if (!validTemplate(tpl)) return toast(t("Diese Datei ist keine gültige EmberDeck-Widget-Vorlage."));
+    // The template opens in the builder (nothing runs and nothing is saved yet). Its Home Assistant and web actions
+    // keep asking before each run until they are chosen again here.
+    setDraft(markImportedCustom(structuredClone(tpl.custom))); setSelected(tpl.custom.blocks[0].id); toast(t("„{name}“ geladen. Aktionen der Bausteine vor dem Speichern prüfen.", { name: tpl.name }));
+  };
+  return <Dialog title={t("Widget-Baukasten")} subtitle={t("Bausteine antippen, Daten und Aktionen auswählen. Die Vorschau zeigt Live-Werte.")} onClose={onClose} wide className="builder-dialog">
+    <div className="builder">
+      <div className="builder-preview"><GlassPreview custom={draft} /></div>
+      <div className="builder-side">
+        <ChoiceChips label={t("Anordnung")} value={draft.layout} columns={3} options={[["row", t("Nebeneinander")], ["column", t("Untereinander")], ["grid", t("Raster")]] as const}
+          onChange={(layout) => setDraft({ ...draft, layout })} />
+        {draft.layout === "grid" && <ChoiceChips label={t("Spalten")} value={draft.columns ?? 2} columns={5} options={[[1, "1"], [2, "2"], [3, "3"], [4, "4"], [6, "6"]] as const}
+          onChange={(columns) => setDraft({ ...draft, columns })} />}
+        <h4>{t("Bausteine")}</h4>
+        <div className="builder-blocks">
+          {draft.blocks.map((b) => <button key={b.id} className={b.id === selected ? "active" : ""} onClick={() => setSelected(b.id)}>{blockLabels[b.type]}{b.label ? ` · ${b.label}` : ""}</button>)}
+        </div>
+        <div className="builder-add">{blockTypes.map((t) => <button key={t} className="secondary-button" onClick={() => add(t)}><Plus size={15} />{blockLabels[t]}</button>)}</div>
+      </div>
+    </div>
+    {block && <div className="builder-block">
+      <div className="builder-block-head">
+        <h4>{blockLabels[block.type]}</h4>
+        <button className="icon-button small" aria-label={t("Baustein nach vorn")} onClick={() => move(-1)}><ArrowUp size={16} /></button>
+        <button className="icon-button small" aria-label={t("Baustein nach hinten")} onClick={() => move(1)}><ArrowDown size={16} /></button>
+        <button className="icon-button small" aria-label={t("Baustein kopieren")} onClick={() => { const copy = { ...structuredClone(block), id: uid() }; setDraft((d) => ({ ...d, blocks: [...d.blocks, copy].slice(0, 12) })); setSelected(copy.id); }}><Copy size={16} /></button>
+        <button className="icon-button small" aria-label={t("Baustein löschen")} disabled={draft.blocks.length === 1} onClick={() => { setDraft((d) => ({ ...d, blocks: d.blocks.filter((b) => b.id !== selected) })); setSelected(draft.blocks.find((b) => b.id !== selected)?.id ?? ""); }}><Trash2 size={16} /></button>
+      </div>
+      <div className="builder-fields">
+        <label className="field">{t("Beschriftung")}<input value={block.label ?? ""} maxLength={60} onChange={(e) => setBlock({ label: e.target.value || undefined })} /></label>
+        {block.type === "text" && <label className="field">{t("Text (")}{"{wert}"} {" "}{t("= Datenwert)")}<input value={block.text ?? ""} maxLength={200} onChange={(e) => setBlock({ text: e.target.value })} /></label>}
+        {block.type !== "image" && <div className="field">{t("Daten")}<SourcePicker value={block.source} onChange={(source) => setBlock({ source })} /></div>}
+        {numericTypes.includes(block.type) && <div className="form-row">
+          <label className="field">{t("Einheit")}<input value={block.unit ?? ""} maxLength={12} onChange={(e) => setBlock({ unit: e.target.value || undefined })} /></label>
+          <label className="field">{t("Nachkommastellen")}<input type="number" min={0} max={3} value={block.decimals ?? 0} onChange={(e) => setBlock({ decimals: Math.max(0, Math.min(3, Number(e.target.value) || 0)) })} /></label>
+          {block.type !== "value" && block.type !== "graph" && <>
+            <label className="field">{t("Minimum")}<input type="number" value={block.min ?? 0} onChange={(e) => setBlock({ min: Number(e.target.value) })} /></label>
+            <label className="field">{t("Maximum")}<input type="number" value={block.max ?? 100} onChange={(e) => setBlock({ max: Number(e.target.value) })} /></label></>}
+        </div>}
+        {block.type === "image" && <button className="secondary-button" onClick={async () => { const image = await run<string>("icon.pick"); if (image) setBlock({ image }); }}><ImagePlus size={16} />{t("Bild wählen")}</button>}
+        <ChoiceChips label={t("Größe")} value={block.size ?? "m"} columns={3} options={[["s", t("Klein")], ["m", t("Mittel")], ["l", t("Groß")]] as const} onChange={(size) => setBlock({ size })} />
+        <div className="widget-style-row"><span>{t("Farbe")}</span>
+          <button className="secondary-button" aria-pressed={!block.color} onClick={() => setBlock({ color: undefined })}>{t("Akzent")}</button>
+          <input type="color" aria-label={t("Farbe des Bausteins")} value={block.color ?? profile.settings.accent} onChange={(e) => setBlock({ color: e.target.value })} /></div>
+        {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Beim Tippen")} value={block.action} onChange={(action) => setBlock({ action })} />}
+        {(block.type === "button" || block.type === "toggle" || block.type === "value") && <ActionPicker label={t("Lang drücken")} value={block.longAction} onChange={(longAction) => setBlock({ longAction })} />}
+        {block.type !== "image" && <><h4>{t("Regeln")}</h4><RulesEditor rules={block.rules ?? []} onChange={(rules) => setBlock({ rules: rules.length ? rules : undefined })} /></>}
+        {block.action && <p className="muted">{t("Aktion:")}{" "}{actionLabel(block.action, profile.shortcuts)}</p>}
+      </div>
+    </div>}
+    <div className="section-divider" />
+    <div className="theme-actions">
+      <input value={templateName} maxLength={60} placeholder={t("Name für die Vorlage")} aria-label={t("Name für die Vorlage")} onChange={(e) => setTemplateName(e.target.value)} />
+      <button className="secondary-button" onClick={() => { storeTemplate(templateName.trim() || t("Mein Widget")); setTemplateName(""); }}><Save size={16} />{t("Als Vorlage speichern")}</button>
+      <button className="secondary-button" disabled={!valid} onClick={() => void run("json.export", { kind: "widget", name: templateName.trim() || "Widget", data: { name: templateName.trim() || "Widget", custom: draft } })}><Download size={16} />{t("Exportieren")}</button>
+      <button className="secondary-button" onClick={() => void importTemplate()}><Upload size={16} />{t("Importieren")}</button>
+    </div>
+    <div className="power-confirm">
+      <button className="secondary-button" onClick={onClose}>{t("Abbrechen")}</button>
+      <button className="primary-button" disabled={!valid} onClick={() => onSave(draft)}>{t("Übernehmen")}</button>
+    </div>
+    {!valid && <p className="info-box">{t("Ein Baustein ist unvollständig (z. B. Aktion ohne Ziel oder Adresse ohne https://).")}</p>}
+  </Dialog>;
+}
+function GlassPreview({ custom }: { custom: CustomWidget }) {
+  return <div className="widget mode-card builder-card"><div className="widget-body">{validCustom(custom) ? <CustomWidgetView custom={custom} /> : <p className="muted">{t("Vorschau erscheint, sobald alles ausgefüllt ist.")}</p>}</div></div>;
+}

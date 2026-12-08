@@ -1,0 +1,31 @@
+# File names that must never be committed (one case-insensitive regular expression per line, matched against the
+# repository path). Used by the security gate (staged and tracked files) and the CI privacy job. Paths containing
+# ".example." are exempt (placeholders only).
+(^|/)\.env(\..*)?$
+\.(pfx|p12|pem|key|snk|cer|crt)$
+(^|/)id_(rsa|ed25519|ecdsa)(\.pub)?$
+\.(sqlite3?|db|bak)$
+(^|/)profile(\.backup)?\.json$
+(^|/)profile-.*\.json$
+(^|/)ha-token\.bin$
+(^|/)home-assistant\.json$
+(^|/)pending-requests\.json$
+(^|/)notifications\.json$
+(^|/)emberdeck\.log$
+(^|/)\.security-local/
+(^|/)private-patterns\.txt$
+# AI assistant instructions, skills, plans and local tooling (local working copy only)
+(^|/)(CLAUDE|CLAUDE\.local|AGENTS|GEMINI|HANDOFF)\.md$
+(^|/)\.(claude|agents|codex|cursor|windsurf|continue|serena)/
+(^|/)\.(cursorrules|windsurfrules|graphifyignore)$
+(^|/)\.aider[^/]*$
+(^|/)\.mcp\.json$
+^\.github/(copilot-instructions\.md|instructions/|prompts/|chatmodes/)
+^docs/(superpowers|design)/
+^graphify-out/
+# Internal reports and working notes (local only; audit reports are never published)
+(^|/)SECURITY_REPORT\.md$
+(^|/)[^/]*audit[-_ ]?report[^/]*$
+^(TASKS|PROJECT_SPEC)\.md$
+^docs/(VERIFICATION|FEATURE_INVENTORY)\.md$
+^docs/(reference|protocol)/

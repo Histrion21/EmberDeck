@@ -1,0 +1,333 @@
+/* fixed-colors */
+/* Theme decoration: particles, mascots, logos, touch feedback, control feedback and card decoration.
+   This file sets its own colours per style, so the stylesheet colour transform skips it (marker above).
+   Motion: compositor only (transform, opacity); durations scale with --motion-slow (Ruhig/Sanft/Lebendig).
+   Everything stops with reduced motion; particles disappear while gaming and in standby. */
+
+.app { --motion-slow: 1; --press-scale: .965; --press-ease: cubic-bezier(.3, 1.45, .5, 1); }
+.app[data-motion="1"] { --motion-slow: 1.7; }
+.app[data-motion="3"] { --motion-slow: .62; }
+
+.theme-front { position: absolute; inset: 0; pointer-events: none; z-index: 9; overflow: hidden; contain: strict; }
+.fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 999; overflow: hidden; }
+.app.fx-paused .particles, .app.reduce-motion .particles, .app.is-editing .theme-front { display: none; }
+.app.fx-paused .theme-front *, .app.reduce-motion .theme-front *, .app.reduce-motion .theme-logo * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { .particles { display: none; } .theme-front *, .theme-logo * { animation: none !important; } }
+
+/* ---------------- particles ---------------- */
+.particles { position: absolute; inset: 0; color: var(--p-color, #fff); }
+.particles .p { position: absolute; left: var(--x); top: -6vh; width: calc(var(--p-size, 10px) * var(--s)); height: calc(var(--p-size, 10px) * var(--s));
+  animation: p-fall calc((var(--p-base, 16) + var(--t) * var(--p-spread, 10)) * 1s * var(--motion-slow)) linear infinite; animation-delay: inherit; will-change: transform; }
+.particles .p > i { display: block; width: 100%; height: 100%; animation: p-sway calc((3 + var(--t) * 3) * 1s * var(--motion-slow)) ease-in-out infinite alternate; }
+.particles .p svg { display: block; width: 100%; height: 100%; fill: currentColor; overflow: visible; }
+.particles .p-dot > i { border-radius: 50%; background: radial-gradient(circle, currentColor 0 35%, transparent 72%); }
+
+@keyframes p-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(var(--sway), 114vh, 0); } }
+@keyframes p-rise { 0% { transform: translate3d(0, 0, 0); opacity: 0; } 12% { opacity: var(--p-opacity, .8); } 80% { opacity: var(--p-opacity, .8); } 100% { transform: translate3d(var(--sway), -118vh, 0); opacity: 0; } }
+@keyframes p-sway { from { transform: translateX(-12px) rotate(0deg); } to { transform: translateX(12px) rotate(var(--spin)); } }
+@keyframes p-twinkle { 0%, 100% { opacity: .1; transform: scale(.5) rotate(0deg); } 50% { opacity: var(--p-opacity, 1); transform: scale(1) rotate(45deg); } }
+@keyframes p-drift { from { transform: translate3d(-12vw, 0, 0); } to { transform: translate3d(115vw, var(--sway), 0); } }
+@keyframes p-bob { from { transform: translateY(-14px); } to { transform: translateY(14px); } }
+@keyframes p-wander { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(var(--sway), -46px); } 50% { transform: translate(calc(var(--sway) * -.6), -100px); } 75% { transform: translate(calc(var(--sway) * .8), -36px); } }
+@keyframes p-glow { from { opacity: .15; } to { opacity: var(--p-opacity, 1); } }
+@keyframes p-fade { 0%, 100% { opacity: 0; transform: scale(.7) rotate(var(--spin)); } 35%, 65% { opacity: var(--p-opacity, .5); transform: scale(1) rotate(var(--spin)); } }
+
+/* snow */
+.p-snow { --p-color: #ffffff; --p-size: 9px; --p-base: 13; --p-spread: 12; --p-opacity: .9; }
+.p-snow[data-scheme=light] { --p-color: #8fb4d8; }
+.p-snow .p-shape { --p-size: 13px; }
+.p-snow .p > i { opacity: .85; filter: drop-shadow(0 0 2px #ffffff80); }
+/* petals and leaves: fall, spin and sway */
+.p-petals { --p-color: #f7a8c2; --p-size: 13px; --p-base: 15; --p-spread: 10; }
+.p-petals[data-scheme=dark] { --p-color: #ff9fbf; }
+.p-petals .p:nth-child(3n) { color: #fcd0dc; }
+.p-petals .p > i, .p-leaves .p > i { animation-name: p-sway, p-spin; animation-duration: calc((3 + var(--t) * 3) * 1s * var(--motion-slow)), calc((5 + var(--t) * 4) * 1s * var(--motion-slow)); animation-timing-function: ease-in-out, linear; animation-iteration-count: infinite; animation-direction: alternate, normal; }
+@keyframes p-spin { from { rotate: 0deg; } to { rotate: 360deg; } }
+.p-leaves { --p-color: #d9822b; --p-size: 15px; --p-base: 14; --p-spread: 9; }
+.p-leaves .p:nth-child(3n) { color: #b5541f; } .p-leaves .p:nth-child(4n) { color: #e8b33a; }
+/* rising: embers, bubbles, hearts, motes */
+.p-embers, .p-bubbles, .p-hearts, .p-motes { --sway: 40px; }
+.p-embers .p, .p-bubbles .p, .p-hearts .p, .p-motes .p { top: 104vh; animation-name: p-rise; }
+.p-embers { --p-color: var(--accent); --p-size: 8px; --p-base: 11; --p-spread: 9; --p-opacity: .85; }
+.p-embers .p > i { box-shadow: 0 0 10px 2px color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 50%; animation: p-sway 2.4s ease-in-out infinite alternate, p-glow .9s ease-in-out infinite alternate; }
+.p-bubbles { --p-color: #c8fbff; --p-size: 16px; --p-base: 14; --p-spread: 10; --p-opacity: .7; }
+.p-bubbles[data-scheme=light] { --p-color: #2a9d9a; }
+.p-bubbles .p-dot > i { background: radial-gradient(circle at 32% 30%, #ffffffd0 0 14%, transparent 16%), radial-gradient(circle, transparent 58%, currentColor 62% 70%, transparent 74%); }
+.p-hearts { --p-color: #ff8fb8; --p-size: 13px; --p-base: 16; --p-spread: 10; --p-opacity: .75; }
+.p-motes { --p-color: #ffd59a; --p-size: 12px; --p-base: 22; --p-spread: 14; --p-opacity: .55; }
+.p-motes .p-dot > i { filter: blur(1.5px); }
+.p-motes[data-scheme=light] { --p-color: #e0a45e; }
+/* pollen drifts sideways; every seventh one is a bee */
+.p-pollen { --p-color: #fff3c9; --p-size: 9px; --p-base: 26; --p-spread: 16; --p-opacity: .9; }
+.p-pollen[data-scheme=light] { --p-color: #e2b65a; }
+.p-pollen .p { top: var(--y); left: 0; animation-name: p-drift; }
+.p-pollen .p > i { animation: p-bob calc((2.4 + var(--t) * 2) * 1s * var(--motion-slow)) ease-in-out infinite alternate; }
+.p-pollen .p-shape { --p-size: 26px; animation-duration: calc((12 + var(--t) * 6) * 1s * var(--motion-slow)); }
+.p-pollen .p-shape > i { animation-duration: .7s; }
+.p-pollen .p-wing { transform-box: fill-box; transform-origin: 50% 100%; animation: wing .12s linear infinite alternate; }
+@keyframes wing { from { transform: scaleY(1); } to { transform: scaleY(.35); } }
+/* paws fade in and out where they are; hearts rise between them */
+.p-paws { --p-color: #9b6fc6; --p-size: 18px; --p-opacity: .35; }
+.p-paws[data-scheme=dark] { --p-color: #d7b8ff; }
+.p-paws .p { top: var(--y); animation: p-fade calc((7 + var(--t) * 6) * 1s * var(--motion-slow)) ease-in-out infinite; }
+.p-paws .p > i { animation: none; }
+.p-paws .p.p-alt { color: #ff8fb8; }
+/* stars twinkle in place; one shooting star now and then */
+.p-stars { --p-color: #f4eeff; --p-size: 12px; --p-opacity: .9; }
+.p-stars[data-scheme=light] { --p-color: #8a72d8; }
+.p-stars .p { top: var(--y); animation: p-twinkle calc((3 + var(--t) * 5) * 1s * var(--motion-slow)) ease-in-out infinite; }
+.p-stars .p > i { animation: none; filter: drop-shadow(0 0 4px currentColor); }
+.p-shoot { position: absolute; top: 12vh; left: -20vw; width: 18vw; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--p-color)); rotate: 18deg;
+  animation: shoot calc(11s * var(--motion-slow)) ease-in infinite; animation-delay: 3s; opacity: 0; }
+@keyframes shoot { 0%, 82% { transform: translateX(0); opacity: 0; } 84% { opacity: 1; } 100% { transform: translateX(150vw); opacity: 0; } }
+/* fireflies wander and glow */
+.p-fireflies { --p-color: #e9ff7a; --p-size: 7px; --p-opacity: 1; --sway: 60px; }
+.p-fireflies .p { top: var(--y); animation: p-wander calc((14 + var(--t) * 10) * 1s * var(--motion-slow)) ease-in-out infinite; }
+.p-fireflies .p > i { box-shadow: 0 0 12px 4px #e9ff7a80; border-radius: 50%; animation: p-glow calc((1.4 + var(--t) * 2) * 1s) ease-in-out infinite alternate; }
+/* data: thin streaks falling fast, a scanline sweeping down */
+.p-data { --p-color: var(--accent); --p-base: 5; --p-spread: 6; --p-opacity: .5; }
+.p-data .p { width: 2px; height: calc(70px * var(--s)); }
+.p-data .p > i { border-radius: 2px; background: linear-gradient(180deg, transparent, currentColor); opacity: .55; animation: none; }
+.p-data .p.p-alt { width: 6px; height: 6px; }
+.p-data .p.p-alt > i { background: currentColor; box-shadow: 0 0 8px currentColor; }
+.p-scanline { position: absolute; left: 0; right: 0; top: -4vh; height: 3vh; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--accent) 10%, transparent), transparent);
+  animation: p-fall calc(9s * var(--motion-slow)) linear infinite; }
+
+/* ---------------- mascots beside the dock ---------------- */
+.mascot { position: absolute; bottom: 2px; width: clamp(70px, 7.2vw, 128px); aspect-ratio: 1.2; filter: drop-shadow(0 4px 8px #0000002e); }
+.mascot svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.mascot svg * { transform-box: fill-box; }
+.mascot-left { left: clamp(12px, 2.2vw, 40px); }
+.mascot-right { right: clamp(12px, 2.2vw, 40px); }
+.mascot .m-breathe { transform-origin: 50% 100%; animation: m-breathe calc(4.2s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-blink { transform-origin: 50% 50%; animation: m-blink 5.5s ease-in-out infinite; }
+.mascot .m-ear { transform-origin: 50% 100%; animation: m-ear 7s ease-in-out infinite; }
+.mascot .m-tail { transform-origin: 0% 50%; animation: m-tail calc(2.6s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-hover, .mascot .m-float { animation: m-hover calc(3.4s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-float { transform-origin: 50% 50%; animation-name: m-float; animation-duration: calc(6s * var(--motion-slow)); }
+.mascot .m-steam path { transform-origin: 50% 100%; animation: m-steam calc(3.2s * var(--motion-slow)) ease-out infinite; }
+.mascot .m-steam path:nth-child(2) { animation-delay: -1.1s; } .mascot .m-steam path:nth-child(3) { animation-delay: -2.2s; }
+.mascot .m-flame { transform-origin: 50% 100%; animation: m-flame .9s ease-in-out infinite alternate; }
+.mascot .m-flicker { animation: m-flicker 1.6s ease-in-out infinite alternate; }
+.mascot .m-orbit { transform-box: view-box; transform-origin: 60px 56px; animation: m-orbit calc(6s * var(--motion-slow)) linear infinite; }
+.mascot .m-wing { transform-origin: 50% 100%; animation: wing .1s linear infinite alternate; }
+.mascot .m-prop { transform-origin: 50% 50%; animation: m-prop .16s linear infinite alternate; }
+.mascot .m-eye { transform-origin: 50% 50%; animation: m-eye 2.2s ease-in-out infinite alternate; }
+.mascot .m-scan { transform-origin: 50% 0%; animation: m-scan calc(3s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-rotate { transform-box: view-box; animation: m-rotate calc(14s * var(--motion-slow)) linear infinite; }
+.mascot .m-rotate-r { transform-box: view-box; animation: m-rotate calc(9s * var(--motion-slow)) linear infinite reverse; }
+.mascot .m-roll { transform-origin: 50% 50%; animation: m-roll calc(5s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-scarf { transform-origin: 30% 0%; animation: m-tail calc(1.8s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-twinkle { transform-origin: 50% 50%; animation: p-twinkle 2.6s ease-in-out infinite; }
+.mascot .m-sway { transform-origin: 30% 100%; animation: m-sway calc(4s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-swing { transform-box: view-box; animation: m-sway calc(3.6s * var(--motion-slow)) ease-in-out infinite alternate; }
+.mascot .m-scuttle { animation: m-scuttle calc(5s * var(--motion-slow)) ease-in-out infinite alternate; }
+@keyframes m-breathe { from { transform: scale(1, 1); } to { transform: scale(1.015, 1.035); } }
+@keyframes m-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+@keyframes m-ear { 0%, 80%, 100% { transform: rotate(0deg); } 85% { transform: rotate(-14deg); } 90% { transform: rotate(6deg); } }
+@keyframes m-tail { from { transform: rotate(-9deg); } to { transform: rotate(11deg); } }
+@keyframes m-hover { from { transform: translateY(2px); } to { transform: translateY(-6px); } }
+@keyframes m-float { from { transform: translateY(3px) rotate(-6deg); } to { transform: translateY(-7px) rotate(7deg); } }
+@keyframes m-steam { 0% { transform: translateY(6px) scaleY(.6); opacity: 0; } 30% { opacity: .9; } 100% { transform: translateY(-14px) scaleY(1.1); opacity: 0; } }
+@keyframes m-flame { from { transform: scale(1, 1) skewX(-3deg); } to { transform: scale(.9, 1.12) skewX(4deg); } }
+@keyframes m-flicker { from { opacity: .55; } to { opacity: 1; } }
+@keyframes m-orbit { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes m-prop { from { transform: scaleX(1); } to { transform: scaleX(.3); } }
+@keyframes m-eye { from { opacity: .55; transform: scale(.85); } to { opacity: 1; transform: scale(1.1); } }
+@keyframes m-scan { from { transform: rotate(-10deg); opacity: .5; } to { transform: rotate(10deg); opacity: 1; } }
+@keyframes m-rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes m-roll { from { transform: translateX(-6px) rotate(-30deg); } to { transform: translateX(6px) rotate(30deg); } }
+@keyframes m-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes m-scuttle { from { transform: translateX(-10px); } to { transform: translateX(10px); } }
+
+/* ---------------- logos ---------------- */
+.theme-logo * { transform-box: fill-box; }
+.theme-logo .logo-cut { fill: #00000059; }
+.theme-logo .logo-blink { transform-origin: 50% 50%; animation: m-blink 6s ease-in-out infinite; }
+.theme-logo .logo-steam { animation: m-steam 3s ease-out infinite; transform-origin: 50% 100%; }
+.theme-logo .logo-pulse { transform-origin: 50% 50%; animation: m-eye 1.8s ease-in-out infinite alternate; }
+.theme-logo .logo-spin { transform-origin: 50% 50%; animation: m-rotate 24s linear infinite; }
+.theme-logo .logo-sway { transform-origin: 50% 0%; animation: m-sway 3s ease-in-out infinite alternate; }
+.theme-logo .logo-orbit { transform-origin: 50% 50%; animation: m-orbit-tilt 6s ease-in-out infinite alternate; }
+@keyframes m-orbit-tilt { from { transform: rotate(-20deg) scaleY(1); } to { transform: rotate(-8deg) scaleY(.8); } }
+.logo-flame { animation: m-flame 1.6s ease-in-out infinite alternate; transform-origin: 50% 100%; }
+.reduce-motion .theme-logo, .reduce-motion .theme-logo * { animation: none !important; }
+
+/* ---------------- touch feedback ---------------- */
+.fx-burst { position: fixed; width: 0; height: 0; }
+.fx-ring { position: absolute; left: -34px; top: -34px; width: 68px; height: 68px; border-radius: 50%; border: 2.5px solid var(--accent);
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%); animation: fx-ring .7s cubic-bezier(.25, .6, .35, 1) forwards; }
+.fx-small .fx-ring { scale: .6; }
+.fx-glyph { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; color: var(--accent); filter: drop-shadow(0 1px 2px #0004); animation: fx-glyph .85s cubic-bezier(.2, .7, .3, 1) forwards; }
+.fx-glyph svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.fx-glyph:nth-child(2n) { width: 17px; height: 17px; left: -8.5px; top: -8.5px; }
+@keyframes fx-ring { 0% { transform: scale(.2); opacity: 1; } 45% { opacity: .75; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes fx-glyph { 0% { transform: translate(0, 0) scale(.3) rotate(0deg); opacity: 0; } 15% { opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--r)); opacity: 0; } }
+.fx-layer[data-style=cyber] .fx-ring { border-radius: 4px; rotate: 45deg; box-shadow: 0 0 14px var(--accent); }
+.fx-layer[data-style=winter] .fx-ring { border-style: dotted; }
+.fx-layer[data-style=bear] .fx-ring, .fx-layer[data-style=cats] .fx-ring { border-width: 3px; }
+
+/* ---------------- control feedback (all styles) ---------------- */
+/* Only scale and shadow animate: colour transitions would fade (and in Chromium sometimes stick) when the theme changes. */
+.app :is(button, [role=button], summary, .chip, select) { transition: scale .22s var(--press-ease), box-shadow .2s ease; }
+.app :is(button, [role=button], summary, .chip):not(:disabled):active { scale: var(--press-scale); transition-duration: .08s; }
+.app .grid-stack-item :is(.widget-drag-handle):active { scale: 1; }
+.app[data-style=bear], .app[data-style=cats] { --press-scale: .94; --press-ease: cubic-bezier(.25, 1.8, .45, 1); }
+.app[data-style=cyber] { --press-scale: .98; --press-ease: cubic-bezier(.2, .9, .3, 1); }
+.app[data-style=cyber] :is(button, [role=button]):not(:disabled):active { box-shadow: 0 0 0 1px var(--accent), 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
+/* selected chips, choices, tabs and switches pop when they become active */
+.app :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: control-pop .38s var(--press-ease); }
+@keyframes control-pop { 0% { scale: .94; } 60% { scale: 1.03; } 100% { scale: 1; } }
+/* switches: the knob stretches while pressed and springs over */
+.app .toggle-row input, .app .mode-switch input { transition: background-color .25s ease, box-shadow .25s ease; }
+.app .toggle-row input::after, .app .mode-switch input::after { transition: transform .34s cubic-bezier(.3, 1.6, .5, 1), width .18s ease, background-color .2s ease !important; }
+.app .toggle-row:active input:not(:disabled)::after, .app .mode-switch input:active::after { width: 28px !important; }
+.app .toggle-row:active input:checked:not(:disabled)::after, .app .mode-switch input:checked:active::after { transform: translateX(16px) !important; }
+.app .toggle-row input:checked, .app .mode-switch input:checked { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+/* sliders: the knob grows and gets a halo while dragged */
+.app .touch-slider::-webkit-slider-thumb { transition: transform .2s var(--press-ease), box-shadow .2s ease; }
+.app .touch-slider:active::-webkit-slider-thumb { transform: scale(1.22); box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent) 26%, transparent), 0 2px 8px #0005; }
+.app input[type=range]:not(.touch-slider) { transition: filter .2s; }
+.app input[type=range]:not(.touch-slider):active { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent)); }
+.app[data-style=cyber] .touch-slider::-webkit-slider-thumb { border-radius: 3px !important; }
+@media (prefers-reduced-motion: reduce) { .app :is(button, [role=button], summary, .chip):active { scale: 1; } .app :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: none; } }
+.app.reduce-motion :is(button, [role=button], summary, .chip):active { scale: 1; }
+.app.reduce-motion :is(.choice-chips > button.active, .choice-list > button.active, .settings-tabs > button.active, [aria-pressed=true], .theme-choice.selected) { animation: none; }
+
+/* ---------------- card decoration per style ---------------- */
+.surface-decor { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; display: none; z-index: -1; }
+.app[data-decor=on] :is(.widget, .deck-dock, .dialog) > .surface-decor { display: block; }
+/* Honigbär: a stitched seam inside every card */
+.app[data-style=bear] .surface-decor { inset: 6px; border: 2px dashed color-mix(in srgb, var(--accent) 34%, transparent); border-radius: max(4px, calc(var(--card-radius) - 6px)); }
+.app[data-style=bear] .dialog > .surface-decor { inset: 8px; }
+/* Kaminabend: warm firelight from below that breathes */
+.app[data-style=cozy] .surface-decor { background: radial-gradient(130% 70% at 50% 125%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%); animation: m-flicker calc(4s * var(--motion-slow)) ease-in-out infinite alternate; }
+/* Neon-Horizont: HUD corner brackets and fine scan lines */
+.app[data-style=cyber] .surface-decor {
+  inset: 5px; border-radius: 0; opacity: .85;
+  background:
+    linear-gradient(var(--accent), var(--accent)) top left / 16px 2px no-repeat, linear-gradient(var(--accent), var(--accent)) top left / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) top right / 16px 2px no-repeat, linear-gradient(var(--accent), var(--accent)) top right / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom left / 16px 2px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom left / 2px 16px no-repeat,
+    linear-gradient(var(--accent), var(--accent)) bottom right / 16px 2px no-repeat, linear-gradient(var(--accent), var(--accent)) bottom right / 2px 16px no-repeat,
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--accent) 5%, transparent) 0 1px, transparent 1px 4px);
+}
+.app[data-style=cyber] :is(.widget, .deck-dock, .dialog) { box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 12%, transparent) !important; }
+/* Katzencafé: a paw print in the corner; ears on the dock */
+.app[data-style=cats] .surface-decor { background: color-mix(in srgb, var(--accent) 20%, transparent); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cellipse cx='10' cy='13' rx='5' ry='4'/%3E%3Ccircle cx='4.4' cy='7.6' r='2.2'/%3E%3Ccircle cx='8' cy='4.2' r='2.2'/%3E%3Ccircle cx='12' cy='4.2' r='2.2'/%3E%3Ccircle cx='15.6' cy='7.6' r='2.2'/%3E%3C/svg%3E") no-repeat right 12px bottom 10px / 30px 30px; }
+.app[data-style=cats] .deck-dock { overflow: visible; }
+.app[data-style=cats] .deck-dock > .surface-decor { inset: -25px 0 auto; height: 26px; mask: none; background:
+  conic-gradient(from 152deg at 50% 0%, var(--cat-ear) 0 56deg, transparent 0) 64px 0 / 34px 26px no-repeat,
+  conic-gradient(from 152deg at 50% 0%, var(--cat-ear) 0 56deg, transparent 0) 112px 0 / 34px 26px no-repeat; --cat-ear: color-mix(in srgb, var(--accent) 55%, transparent); }
+/* Winterzauber: snow lies on top of every card */
+.app[data-style=winter] .surface-decor { inset: 0 0 auto; height: 12px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: var(--snow, #f4f9ff); opacity: .9;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 12' preserveAspectRatio='none'%3E%3Cpath d='M0 0h120v5c-8 0-10 6-18 6s-9-5-17-5-10 7-19 7-9-6-17-6-11 5-19 5-9-6-17-6-8 4-13 4Z'/%3E%3C/svg%3E") repeat-x 0 0 / 120px 12px; }
+.app[data-style=winter][data-scheme=light] .surface-decor { --snow: #d7e7f6; }
+/* Kirschblüte: a small blossom twig in the top corner */
+.app[data-style=sakura] .surface-decor { background: color-mix(in srgb, var(--accent) 42%, transparent); opacity: .7; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 30'%3E%3Cpath d='M40 2C30 4 24 8 18 14' stroke='black' stroke-width='2' fill='none'/%3E%3Cg%3E%3Ccircle cx='30' cy='7' r='4'/%3E%3Ccircle cx='24' cy='11' r='3.4'/%3E%3Ccircle cx='18' cy='15' r='3'/%3E%3Ccircle cx='35' cy='10' r='2.6'/%3E%3C/g%3E%3C/svg%3E") no-repeat right 6px top 6px / 40px 30px; }
+/* Tiefsee: a slow wave along the bottom edge */
+.app[data-style=ocean] .surface-decor { inset: auto auto 0 0; width: 200%; height: 10px; border-radius: 0; background: color-mix(in srgb, var(--accent) 26%, transparent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5q10-5 20 0t20 0 20 0 20 0V10H0Z'/%3E%3C/svg%3E") repeat-x 0 0 / 80px 10px;
+  animation: wave calc(9s * var(--motion-slow)) linear infinite; }
+@keyframes wave { from { transform: translateX(0); } to { transform: translateX(-80px); } }
+/* Sternennacht: faint star dust that twinkles */
+.app[data-style=space] .surface-decor { background: radial-gradient(circle at 88% 14%, #ffffffb0 0 1.2px, transparent 2px), radial-gradient(circle at 94% 26%, #ffffff80 0 1px, transparent 1.6px),
+  radial-gradient(circle at 80% 8%, #ffffff70 0 .8px, transparent 1.4px), radial-gradient(circle at 8% 90%, #ffffff60 0 1px, transparent 1.6px); animation: p-glow calc(3s * var(--motion-slow)) ease-in-out infinite alternate; }
+.app[data-style=space][data-scheme=light] .surface-decor { filter: invert(.55) sepia(1) hue-rotate(220deg); }
+.app.reduce-motion .surface-decor { animation: none !important; }
+
+/* ---------------- theme gallery ---------------- */
+.style-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.style-card { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 8px 8px 12px; border-radius: 18px; text-align: left; overflow: hidden; }
+.style-card .style-preview { position: relative; display: block; height: 108px; border-radius: 12px; overflow: hidden; }
+.style-card .style-preview > svg.background-art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.style-card .style-preview .theme-logo { position: absolute; left: 8px; top: 8px; padding: 5px; width: 30px; height: 30px; border-radius: 10px; background: var(--sw-accent); color: #fff; box-shadow: 0 2px 8px #0004; }
+.style-card .style-preview .style-sample { position: absolute; right: 8px; bottom: 8px; width: 46%; height: 34px; border-radius: 9px; backdrop-filter: blur(6px); display: flex; align-items: center; padding: 0 8px; gap: 6px; font-size: 11px; font-weight: 600; }
+.style-card .style-preview .style-sample i { width: 10px; height: 10px; border-radius: 50%; background: var(--sw-accent); }
+.style-card strong { margin: 6px 4px 0; font-size: calc(15px * var(--font-scale)); }
+.style-card small { margin: 0 4px; line-height: 1.4; }
+.style-card .style-badge { position: absolute; top: 14px; right: 14px; padding: 3px 9px; border-radius: 99px; background: var(--accent); color: #1a120b; font-size: 11px; font-weight: 700; }
+.style-card.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
+.accent-dots { display: flex; flex-wrap: wrap; gap: 10px; }
+.accent-dots button { width: 44px; height: 44px; border-radius: 50%; background: var(--dot); border: 3px solid transparent; box-shadow: inset 0 0 0 2px #ffffff40; }
+.accent-dots button.active { border-color: var(--accent); }
+.dialog-header .theme-logo { color: var(--accent); }
+.boot .theme-logo { color: var(--accent); }
+
+/* ---------------- theme settings pickers ---------------- */
+.accent-own { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; box-shadow: inset 0 0 0 2px #ffffff40; background: conic-gradient(#ff6b6b, #ffd93d, #6bff95, #6bd5ff, #b06bff, #ff6b6b); }
+.accent-own input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.scene-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 10px; }
+.scene-picker > button { display: flex; flex-direction: column; gap: 6px; padding: 6px 6px 10px; border-radius: 14px; border: 2px solid transparent; text-align: left; font-size: calc(13px * var(--font-scale)); }
+.scene-picker > button.active { border-color: var(--accent); }
+.scene-thumb { display: block; height: 70px; border-radius: 10px; overflow: hidden; }
+.scene-thumb svg { width: 100%; height: 100%; display: block; }
+.logo-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.logo-picker > button { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 76px; padding: 10px 6px; border-radius: 14px; border: 2px solid transparent; font-size: calc(12px * var(--font-scale)); }
+.logo-picker > button .theme-logo { color: var(--accent); }
+.logo-picker > button.active { border-color: var(--accent); }
+.dialog-header .dialog-logo { flex-shrink: 0; color: var(--accent); margin-right: 2px; }
+/* ---------------- scene motion (wallpaper; stepped from App.tsx like the motifs) ---------------- */
+.wall-motion .wl-bob { --wall-anim: wall-bob; transform-box: fill-box; }
+@keyframes wall-bob { from { transform: translateY(var(--by1, -6px)); } to { transform: translateY(var(--by2, 8px)); } }
+.wall-motion .wl-tail { --wall-anim: wall-tail; transform-box: fill-box; transform-origin: var(--ox, 50%) var(--oy, 0%); }
+@keyframes wall-tail { from { transform: rotate(var(--r1, -8deg)); } to { transform: rotate(var(--r2, 8deg)); } }
+.wall-motion .wl-twinkle { --wall-anim: wall-breathe; }
+.wall-motion .wl-pan { --wall-anim: wall-pan; }
+@keyframes wall-pan { from { transform: translateX(var(--p1, -120px)); } to { transform: translateX(var(--p2, 120px)); } }
+.wall-motion .wl.wl-loop { --wall-anim: wall-loop; animation-direction: normal; animation-timing-function: linear; }
+@keyframes wall-loop { from { transform: translate(0, 0); } to { transform: translate(var(--lx, 0px), var(--ly, 0px)); } }
+.wall-motion .wl-aurora { --wall-anim: wall-aurora; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes wall-aurora { from { transform: skewX(-8deg) scaleY(.9); opacity: .55; } to { transform: skewX(8deg) scaleY(1.1); opacity: 1; } }
+.wall-motion .wl-flicker { --wall-anim: wall-flicker; }
+@keyframes wall-flicker { 0% { opacity: .7; } 20% { opacity: .95; } 35% { opacity: .78; } 60% { opacity: 1; } 80% { opacity: .82; } 100% { opacity: .92; } }
+/* Light themes: the dark text shadows meant for photos look smudged on light surfaces. */
+.app[data-scheme=light] *, .app[data-scheme=light] *::before, .app[data-scheme=light] *::after { text-shadow: none !important; }
+/* ---------- theme gallery (0.12): bigger cards, light/dark buttons on every card ---------- */
+.style-gallery { grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr)); gap: 14px; }
+.style-card { padding: 8px; gap: 8px; background: color-mix(in srgb, var(--muted) 8%, transparent); border: 1px solid color-mix(in srgb, var(--muted) 18%, transparent); }
+.style-main { flex: 1; display: flex; flex-direction: column; gap: 4px; padding: 0 0 4px; text-align: left; border-radius: 12px; }
+.style-card .style-preview { height: 136px; }
+.style-card .style-badge { top: 16px; right: 16px; }
+.style-schemes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.style-schemes button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 48px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--muted) 32%, transparent); font-weight: 600; }
+.style-schemes button.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.app .feedback-test { display: grid; place-items: center; gap: 4px; width: 100%; min-height: 110px; margin: 4px 0 14px; border-radius: 22px; border: 2px dashed color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: calc(17px * var(--font-scale)); font-weight: 600; }
+.feedback-test small { font-weight: 400; color: var(--muted); }
+/* Particle preview: after a change in the settings the chosen particles fly over everything for 3 s
+   (no pointer events). It works in every view, also where the dashboard particles are paused. */
+.particle-preview { position: fixed; inset: 0; z-index: 400; pointer-events: none; overflow: hidden; animation: pp-life 3s ease both; }
+.app .particle-preview .particles { display: block !important; }
+.app .particle-preview * { animation-play-state: running !important; }
+@keyframes pp-life { 0% { opacity: 0; } 8%, 80% { opacity: 1; } 100% { opacity: 0; } }
+/* Dialogs open with a short fade and lift instead of popping in (opacity/transform only: compositor). */
+.app .dialog-backdrop { animation: backdrop-in .16s ease-out; }
+.app .dialog { animation: dialog-in .22s cubic-bezier(.2, .8, .2, 1); }
+@keyframes backdrop-in { from { opacity: 0; } }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.985); } }
+.app.reduce-motion :is(.dialog-backdrop, .dialog) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .app :is(.dialog-backdrop, .dialog) { animation: none; } }
+/* Switching views: the new page fades in quickly (opacity and transform only, no layout work). */
+.mode-page, .dashboard > .grid-stack { animation: view-in .24s cubic-bezier(.2, .8, .2, 1); }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.app.reduce-motion :is(.mode-page, .dashboard > .grid-stack) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .mode-page, .dashboard > .grid-stack { animation: none; } }
+/* Page dots (Start view with more than one page): they sit in the dock's top margin, so nothing moves.
+   The dot is drawn small; the touch area around it is larger. */
+.page-dots { flex: none; position: relative; z-index: 3; display: flex; justify-content: center; align-items: center; gap: 2px; height: calc(var(--card-gap, 12px) / 2); min-height: 6px; }
+.app .page-dots + .deck-dock { margin-top: 0; }
+.page-dots button { position: relative; display: grid; place-items: center; width: 24px; height: 6px; padding: 0; border: 0; background: none; }
+.page-dots button::before { content: ""; position: absolute; inset: -12px -1px; }
+.page-dots button::after { content: ""; width: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 70%, transparent); transition: width .28s cubic-bezier(.2, .8, .2, 1), background-color .28s ease; }
+.page-dots button.active::after { width: 20px; background: var(--accent); }
+.page-dots button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* The new page slides in from the side it was swiped from. */
+.dashboard[data-swipe=next] > .grid-stack { animation-name: page-in-next; }
+.dashboard[data-swipe=prev] > .grid-stack { animation-name: page-in-prev; }
+@keyframes page-in-next { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes page-in-prev { from { opacity: 0; transform: translateX(-40px); } to { opacity: 1; transform: none; } }
+.touch-action.danger-action { background: color-mix(in srgb, #ff5a4f 32%, transparent); color: #fff; }
+.empty-dashboard .secondary-button { display: inline-flex; align-items: center; gap: 8px; }
+.library-full { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 14px 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.library-full p { margin: 0; flex: 1 1 320px; }
+.library-full .secondary-button { display: inline-flex; align-items: center; gap: 8px; }

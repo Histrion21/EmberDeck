@@ -1,0 +1,727 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  Bell,
+  ShieldAlert,
+  Bot,
+  Check,
+  Code2,
+  Gamepad2,
+  LayoutDashboard,
+  Activity,
+  Minimize2,
+  Moon,
+  Music2,
+  Pencil,
+  Plus,
+  Redo2,
+  Settings2,
+  Trash2,
+  Undo2,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useDeck } from "./DeckContext";
+import { call, nativeAvailable, subscribe } from "./bridge";
+import { setHotkeyStatus } from "./hotkeys";
+import { WidgetGrid } from "./Grid";
+import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
+import {Wallpaper, useImageColor} from "./Wallpaper";
+import {appearanceFor} from "./themes";
+import {paletteVars, resolveDecor} from "./themePacks";
+import {readableAccent} from "./color";
+import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
+import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
+import {MediaIsland} from "./NowPlaying";
+import {particlePreviewEvent} from "./ThemeSettings";
+import {Setup} from "./onboarding/Setup";
+import {Tour, type TourRun} from "./onboarding/Tour";
+import {HelpPanel} from "./onboarding/HelpPanel";
+import {chapterById, chaptersFor, firstTour, type TourAction} from "./onboarding/tourChapters";
+import {needsSetup, showWhatsNew} from "./onboarding/state";
+import {releaseFor} from "./onboarding/whatsNew";
+import {AutoUpdateCard, updateAvailable, updateBusy, updateModeOf, updateStatusText} from "./onboarding/Updates";
+import {LoadErrorDialog} from "./onboarding/Recovery";
+import "./onboarding/setup.css";
+import {GlassSurface} from "./GlassSurface";
+import {MediaWidget, ShortcutsWidget} from "./widgets";
+import {ModePage} from "./ModePages";
+import {
+  AgentCenter,
+  AudioDialog,
+  DiscordDialog,
+  NotificationCenterDialog,
+  RequestDialog,
+} from "./AgentDialogs";
+import { dockLabels, modeLabels, modes, type Mode } from "./types";
+import { detectMode, nextMode, type ModeState } from "./modes";
+import { autoTextScale, uid } from "./profile";
+import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
+import { locale, t, takeReopen } from "./i18n";
+
+const modeIcons = {
+  standard: LayoutDashboard,
+  gaming: Gamepad2,
+  development: Code2,
+  media: Music2,
+  discord: DiscordLogo,
+  standby: Moon,
+};
+type Panel =
+  | "claude"
+  | "shortcuts"
+  | "views"
+  | "hardware"
+  | "media"
+  | "settings"
+  | "library"
+  | "agents"
+  | "notifications"
+  | "audio"
+  | "discord"
+  | null;
+export default function App() {
+  const {
+    profile,
+    update,
+    snapshot,
+    requests,
+    notifications,
+    ready,
+    saving,
+    history,
+    undo,
+    redo,
+    run,
+    message,
+    connected,
+    toast,
+    version,
+    loadError,
+    replace,
+  } = useDeck();
+  const [modeState, setModeState] = useState<ModeState>({
+    current: "standard",
+    candidate: "standard",
+    since: Date.now(),
+  });
+  const [manualActivity, setManualActivity] = useState<Mode | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [editing, setEditing] = useState(false);
+  // After a language change the interface is mounted again; the settings section it was made in stays open.
+  const [reopen] = useState(takeReopen);
+  const [panel, setPanel] = useState<Panel>(reopen ? "settings" : null);
+  // Settings opened on a given section (tour, help links); the dialog is re-created when it changes.
+  const [settingsTab, setSettingsTab] = useState(reopen ?? "");
+  const [tourRun, setTourRun] = useState<TourRun | null>(null);
+  // Small card top right: the tour offer after the setup, or what's new once after an update.
+  const [hint, setHint] = useState<"tour" | "news" | null>(null);
+  const [widgetId, setWidgetId] = useState("");
+  const [requestKey, setRequestKey] = useState("");
+  const dismissed = useRef(new Set<string>());
+  const seenNotifications = useRef<Set<string> | null>(null);
+  // Live preview from the background sliders in the settings (not saved until release).
+  const [backgroundPreview, setBackgroundPreview] = useState<BackgroundPreview>(null);
+  // Startup animation: once per app start; it waits for the dashboard and then dissolves into it.
+  const [splash, setSplash] = useState(shouldShowSplash);
+  // After a particle change in the settings the chosen particles fly over the settings for a moment
+  // (no pointer events, nothing behind them changes). A new change restarts the preview.
+  const [particlePreview, setParticlePreview] = useState(0);
+  useEffect(() => {
+    let timer = 0;
+    const show = () => { setParticlePreview(Date.now()); window.clearTimeout(timer); timer = window.setTimeout(() => setParticlePreview(0), 3000); };
+    window.addEventListener(particlePreviewEvent, show);
+    return () => { window.removeEventListener(particlePreviewEvent, show); window.clearTimeout(timer); };
+  }, []);
+  useEffect(() => { if (ready) rememberSplashChoices(profile.settings.splash !== false, profile.settings.reducedMotion); }, [ready, profile.settings.splash, profile.settings.reducedMotion]);
+  // Text grows with the window's pixel size (see autoTextScale); the user's font size multiplies on top.
+  const [textScale, setTextScale] = useState(() => autoTextScale(window.innerWidth, window.innerHeight));
+  useEffect(() => {
+    const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+  useEffect(() => {
+    const listener = (event: Event) => setBackgroundPreview((event as CustomEvent<BackgroundPreview>).detail);
+    window.addEventListener(backgroundPreviewEvent, listener);
+    return () => window.removeEventListener(backgroundPreviewEvent, listener);
+  }, []);
+  const wallpaper = useRef<HTMLDivElement>(null);
+  const [popup, setPopup] = useState<(typeof notifications)[number] | null>(
+    null,
+  );
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const swallowTap = useRef(0);
+  // Direction of the last page change, so the new page slides in from the matching side.
+  const [pageSwipe, setPageSwipe] = useState<"next" | "prev" | undefined>();
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const edge = useRef<{ from: "top" | "bottom"; y: number } | null>(null);
+  const mode = modeState.current;
+  // Standby burn-in care: shift the content by a few pixels every minute and dim at night.
+  const [standbyTick, setStandbyTick] = useState(() => new Date());
+  useEffect(() => {
+    // Minute tick: standby pixel shift, night dimming and the evening profile.
+    if (mode !== "standby" && !profile.settings.evening?.enabled) return;
+    setStandbyTick(new Date());
+    const timer = setInterval(() => setStandbyTick(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, [mode, profile.settings.evening?.enabled]);
+  const standbyShift = mode === "standby" && !profile.settings.reducedMotion
+    ? ({ "--shift-x": `${((standbyTick.getMinutes() * 7) % 13) - 6}px`, "--shift-y": `${((standbyTick.getMinutes() * 5) % 9) - 4}px` } as CSSProperties)
+    : undefined;
+  const nightDim = mode === "standby" && (standbyTick.getHours() >= 22 || standbyTick.getHours() < 7);
+  // Background motion runs as plain CSS animation (measured: 60 fps costs no more GPU than the former
+  // 6-fps stepping since the glass textures are cached, and it looks smooth). Paused while gaming,
+  // in standby and with reduced motion; a hidden window does not render at all.
+  const wallpaperPaused = mode === "gaming" || mode === "standby" || !!snapshot.game || profile.settings.reducedMotion;
+  const pages = profile.layouts[mode];
+  const safePageIndex = Math.min(pageIndex, pages.length - 1);
+  const page = pages[safePageIndex];
+  const goToPage = (index: number) => {
+    const next = Math.max(0, Math.min(pages.length - 1, index));
+    if (next === safePageIndex) return;
+    setPageSwipe(next > safePageIndex ? "next" : "prev");
+    setPageIndex(next);
+  };
+  const addPage = () => {
+    if (pages.length >= 12) return;
+    update((p) => { p.layouts[mode].push({ id: uid(), name: t("Seite {v}", { v: p.layouts[mode].length + 1 }), widgets: [] }); });
+    setPageSwipe("next"); setPageIndex(pages.length);
+  };
+  const removePage = () => {
+    if (pages.length < 2) return;
+    const index = safePageIndex;
+    update((p) => { p.layouts[mode].splice(index, 1); });
+    setConfirmRemove(false); setPageSwipe("prev"); setPageIndex(Math.max(0, index - 1));
+  };
+  const widget = page.widgets.find((w) => w.id === widgetId);
+  const activeRequest = requests.find((r) => r.key === requestKey);
+  const pending = requests.filter((r) => !r.stale).length;
+  useEffect(() => {
+    if (editing) return;
+    if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }
+    const activity = detectMode(snapshot, profile.settings);
+    if (manualActivity === activity) return;
+    if (manualActivity !== null) setManualActivity(null);
+    setModeState(state => nextMode(state, snapshot, profile.settings, Date.now()));
+  }, [snapshot, profile.settings, editing, manualActivity]);
+  useEffect(() => {
+    setPageIndex(0); setPageSwipe(undefined);
+  }, [mode]);
+  useEffect(() => {
+    const next = requests.find(
+      (request) => !request.stale && !dismissed.current.has(request.key),
+    );
+    if (next && !requestKey) setRequestKey(next.key);
+    if (requestKey && !requests.some((r) => r.key === requestKey))
+      setRequestKey("");
+  }, [requests, requestKey]);
+  useEffect(() => {
+    if (!ready) return;
+    // Only ids never seen before count as new; deleting the newest entry must not
+    // re-announce the next older one.
+    if (seenNotifications.current === null) {
+      seenNotifications.current = new Set(notifications.map((n) => n.id));
+      return;
+    }
+    const seen = seenNotifications.current;
+    const item = notifications.find((n) => !seen.has(n.id));
+    notifications.forEach((n) => seen.add(n.id));
+    if (!item) return;
+    if (
+      // Urgent household alerts from Home Assistant break through "Nicht stören".
+      (profile.settings.dnd && !(item.source === "Home Assistant" && item.priority === "high") && item.source !== "Timer") ||
+      (item.source !== "Timer" && !profile.settings.notificationSources.includes(item.source))
+    )
+      return;
+    setPopup(item);
+    if (profile.settings.sound) void run("notification.sound");
+  }, [notifications, ready, profile.settings, run]);
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest("input,textarea,select")
+      )
+        return;
+      if (editing && event.ctrlKey && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      }
+      if (editing && event.ctrlKey && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        redo();
+      }
+      if (event.key === "Escape" && !panel && !widgetId && !requestKey)
+        setEditing(false);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [editing, undo, redo, panel, widgetId, requestKey]);
+  const selectMode = (value: Mode) => {
+    setModeState({ current: value, candidate: value, since: Date.now() });
+    setManualActivity(detectMode(snapshot, profile.settings));
+    setEditing(false);
+  };
+  /* ---------- first run, tour, what's new, updates ---------- */
+  const setupOpen = ready && !loadError && needsSetup(profile);
+  // Updates, never over the setup, the tour, another card or edit mode. Mode "auto": countdown, then the host
+  // installs (not while a game runs; "Später" waits 6 hours; after a failed attempt only the notice until the next
+  // check). Mode "manual" (and copies that cannot update themselves): notice once per version until "Später".
+  const updateMode = updateModeOf(profile.settings);
+  const [updateLater, setUpdateLater] = useState(0);
+  const calm = !setupOpen && !tourRun && hint === null && !editing;
+  const autoUpdate = calm && updateMode === "auto" && updateAvailable(snapshot.update) && snapshot.update.canInstall && !snapshot.update.error
+    && !snapshot.game && Date.now() >= updateLater;
+  const updateNotice = calm && !autoUpdate && updateMode !== "off" && updateAvailable(snapshot.update)
+    && (updateMode === "manual" || !snapshot.update.canInstall || !!snapshot.update.error) && snapshot.update.latest !== profile.settings.updateSkip;
+  const installUpdate = useCallback(() => void run("update.install"), [run]);
+  useEffect(() => {
+    if (ready && !loadError && !setupOpen && !tourRun && hint === null && showWhatsNew(profile, version) && releaseFor(version)) setHint("news");
+    // Only when the app is ready or the version is known; later profile edits must not re-open it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, version, setupOpen]);
+  // Re-running the setup: the profile as it is now is saved as a profile slot first (and kept in memory, so
+  // "Abbrechen" can restore it). If saving the slot fails, the setup does not open.
+  const rerunBackup = useRef<typeof profile | null>(null);
+  const startRerun = async () => {
+    setPanel(null); setSettingsTab("");
+    const backup = structuredClone(profile);
+    if (backup.settings.onboarding) backup.settings.onboarding = { ...backup.settings.onboarding, step: undefined, rerun: undefined, apply: undefined, setup: backup.settings.onboarding.setup ?? "done" };
+    const saved = await run("profiles.create", { name: t("Vor der Einrichtung {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile: backup });
+    if (!saved) return;
+    rerunBackup.current = backup;
+    update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: undefined, step: "welcome", path: "custom", rerun: true, apply: undefined }; });
+  };
+  const cancelRerun = () => {
+    const backup = rerunBackup.current;
+    rerunBackup.current = null;
+    if (backup) { replace(backup); toast(t("Einrichtung abgebrochen. Der vorige Stand ist wiederhergestellt.")); }
+    else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined }; });
+  };
+  const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
+  const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
+  const tourAction = useCallback((action: TourAction) => {
+    if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
+    if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
+    if (action === "leave-edit") setEditing(false);
+    if (action === "settings") openSettings("");
+    if (action === "settings-themes") openSettings("themes");
+    if (action === "settings-help") openSettings("help");
+    if (action === "close-dialogs") { setPanel(null); setSettingsTab(""); }
+    if (action === "views") setPanel("views");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+  const startTour = (ids?: string[]) => {
+    const all = chaptersFor(profile, snapshot);
+    const list = ids ? ids.map(chapterById).filter((c): c is NonNullable<typeof c> => !!c) : all;
+    if (!list.length) return;
+    const resume = profile.settings.onboarding?.tour?.resume;
+    const at = !ids || !resume ? 0 : Math.max(0, list.findIndex((c) => c.id === resume.chapter));
+    setPanel(null); setSettingsTab(""); setHint(null); setEditing(false);
+    setTourRun({ chapters: list, chapter: at, step: resume && list[at]?.id === resume.chapter ? Math.min(resume.step, list[at].steps.length - 1) : 0 });
+  };
+  const saveTour = (doneIds: string[], resume?: { chapter: string; step: number }) => update((p) => {
+    const tour = p.settings.onboarding?.tour ?? { done: [] };
+    p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [...new Set([...tour.done, ...doneIds])].slice(-30), dismissed: tour.dismissed, resume } };
+  });
+  // Global hotkeys: the host registers the bindings and reports each press; what happens is decided here.
+  const hotkeySettings = profile.settings.hotkeys;
+  const hotkeyKey = JSON.stringify(hotkeySettings?.enabled ? hotkeySettings.bindings : {});
+  useEffect(() => {
+    if (!ready || !nativeAvailable()) return;
+    void call<Record<string, string>>("hotkeys.set", { bindings: JSON.parse(hotkeyKey) }).then(setHotkeyStatus).catch(() => undefined);
+  }, [ready, hotkeyKey]);
+  const onHotkey = useRef<(action: string) => void>(() => undefined);
+  onHotkey.current = (action) => {
+    const send = (method: string, args?: unknown) => void run(method, args);
+    const views: Record<string, Mode> = { viewStandard: "standard", viewGaming: "gaming", viewMedia: "media", viewDiscord: "discord", viewDevelopment: "development", viewStandby: "standby" };
+    if (views[action]) return selectMode(views[action]);
+    switch (action) {
+      case "micMute": {
+        const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
+        if (mic) send("audio.set", { deviceId: mic.id, mute: !mic.mute });
+        else toast(t("Kein Mikrofon gefunden."));
+        return;
+      }
+      case "dnd": return update((p) => { p.settings.dnd = !p.settings.dnd; });
+      case "oled": {
+        // Same target as the OLED tile: the configured monitor, otherwise the only other one.
+        const tile = Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets).find((w) => w.kind === "oled");
+        const eligible = snapshot.monitors.filter((m) => m.deviceName !== snapshot.dashboardDeviceName);
+        const target = tile?.config.monitorId ? eligible.find((m) => m.id === tile.config.monitorId) : eligible.length === 1 ? eligible[0] : undefined;
+        if (!snapshot.oledActive && !target) return toast(t("OLED-Schutz: kein Zielmonitor."));
+        return send("oled.toggle", { id: target?.id, key: tile?.config.hotkey ?? 79, exitOnInput: tile?.config.exitOnInput ?? false });
+      }
+      case "mediaToggle": return send("media.control", { action: "toggle" });
+      case "mediaNext": return send("media.control", { action: "next" });
+      case "mediaPrevious": return send("media.control", { action: "previous" });
+      case "discordMute": return send("discord.action", { action: "mute" });
+      case "discordDeafen": return send("discord.action", { action: "deafen" });
+      case "nextView": return selectMode(modes[(modes.indexOf(mode) + 1) % modes.length]);
+      case "toggleWindow": return send("window.toggle");
+      case "lock": return send("power.action", { action: "lock" });
+      case "displayOff": return send("power.action", { action: "displayoff" });
+    }
+  };
+  useEffect(() => subscribe<{ action: string }>("hotkey", ({ action }) => onHotkey.current(action)), []);
+  // Buttons from the widget builder and long presses run the same actions as the hotkeys.
+  useEffect(() => {
+    const listener = (event: Event) => onHotkey.current((event as CustomEvent<string>).detail);
+    window.addEventListener("emberdeck:action", listener);
+    return () => window.removeEventListener("emberdeck:action", listener);
+  }, []);
+  // Panel brightness per view (DDC/CI), set once when the view changes.
+  const brightnessKey = useRef("");
+  const dashboardMonitor = snapshot.monitors.find((m) => m.deviceName === snapshot.dashboardDeviceName)?.id;
+  const viewBrightness = profile.settings.viewBrightness?.[mode];
+  useEffect(() => {
+    if (!ready || viewBrightness === undefined || !dashboardMonitor || !nativeAvailable()) return;
+    const key = `${mode}:${viewBrightness}:${dashboardMonitor}`;
+    if (brightnessKey.current === key) return;
+    brightnessKey.current = key;
+    void call("display.brightness", { id: dashboardMonitor, value: viewBrightness })
+      .catch(() => toast(t("Das Display nimmt keine Helligkeit per DDC/CI an.")));
+  }, [ready, mode, viewBrightness, dashboardMonitor, toast]);
+  const closeRequest = () => {
+    if (requestKey) dismissed.current.add(requestKey);
+    setRequestKey("");
+  };
+  // The view's own theme if it has one, otherwise the normal settings; slider previews apply on top.
+  const look = appearanceFor(profile.settings, mode);
+  const wall = { ...look, ...backgroundPreview?.values };
+  // Evening profile: dim the wallpaper inside the configured hours (not while previewing a slider).
+  const evening = profile.settings.evening;
+  const hour = standbyTick.getHours();
+  const inEvening = !!evening?.enabled && !backgroundPreview && (evening.from <= evening.to ? hour >= evening.from && hour < evening.to : hour >= evening.from || hour < evening.to);
+  if (inEvening) wall.backgroundBrightness = wall.backgroundBrightness * evening!.brightness;
+  // Automatic accent: the album cover while music plays, otherwise the running game's artwork.
+  const cover = snapshot.media?.available && snapshot.media.playing ? snapshot.media.cover : null;
+  const dynamicColor = useImageColor(profile.settings.autoAccent ? cover ?? snapshot.game?.artwork ?? null : null);
+  // The style: palette (light/dark), scene, mascot, particles and feedback, with the person's adjustments.
+  const decor = resolveDecor(look.style, look.decor);
+  const scheme = decor.scheme;
+  const palette = decor.pack.palettes[scheme];
+  // A light theme needs a darker accent, a dark one a brighter accent; an own choice is adjusted, not replaced.
+  const accent = readableAccent(dynamicColor ?? look.accent, scheme);
+  // Classic motifs mix the accent into the style's base colours (Ember dark: the original values).
+  const wallBase = palette?.wall ?? ["#b1b8c5", "#293345", "#17202e", "#0b111c"];
+  const paletteKey = JSON.stringify(paletteVars(decor.pack, scheme));
+  useLayoutEffect(() => {
+    // Before paint and on the root element, so every layer (dialogs, banners, the boot screen) follows the theme.
+    const root = document.documentElement;
+    for (const name of [...root.style].filter((n) => n.startsWith("--tc-"))) root.style.removeProperty(name);
+    for (const [name, value] of Object.entries(JSON.parse(paletteKey) as Record<string, string>)) root.style.setProperty(name, value);
+    root.style.colorScheme = scheme;
+    root.dataset.scheme = scheme;
+  }, [paletteKey, scheme]);
+  const fxLayer = useRef<HTMLDivElement>(null);
+  useTouchFeedback(fxLayer, profile.settings.reducedMotion ? "off" : decor.feedback, decor.pack.glyph);
+  const font = (name?: string) => name ? `"${name}", "Segoe UI Variable", "Segoe UI", sans-serif` : undefined;
+  const theme = {
+    "--accent": accent,
+    "--wall-a": `color-mix(in srgb, ${accent} ${(wall.backgroundTint*100).toFixed(1)}%, ${wallBase[0]})`,
+    "--wall-b": `color-mix(in srgb, ${accent} 28%, ${wallBase[1]})`,
+    "--wall-c": `color-mix(in srgb, ${accent} 12%, ${wallBase[2]})`,
+    "--wall-base": wallBase[3],
+    // Dimming darkens dark themes and lightens light ones.
+    "--wall-dim-color": scheme === "light" ? wallBase[3] : "#000",
+    "--wall-brightness": wall.backgroundBrightness,
+    "--wall-dim": wall.backgroundDim,
+    "--wall-blur": `${wall.backgroundBlur ?? 0}px`,
+    // Blurred pictures get soft, see-through edges; a slight zoom keeps them outside the screen.
+    "--wall-zoom": (wall.backgroundBlur ?? 0) > 0 ? 1.08 : 1,
+    "--font-scale": Math.round(profile.settings.fontScale * textScale * 1000) / 1000,
+    "--card-radius": `${look.radius}px`,
+    "--card-gap": `${look.gap}px`,
+    "--glass-opacity": look.transparency,
+    "--font-family": font(look.fontFamily),
+    "--clock-font": font(look.clockFont),
+  } as CSSProperties;
+  const mediaCover = profile.settings.dynamicBackground && mode === "media" ? snapshot.media?.cover ?? snapshot.mediaLast?.cover ?? null : null;
+  const splashLayer = splash && <Splash ready={ready} enabled={!ready || profile.settings.splash !== false} onDone={() => setSplash(false)} />;
+  if (!ready)
+    return (<>
+      <main className="boot">
+        <BrandMark size={38} />
+        <strong>EmberDeck</strong>
+        <span>{t("Dein Dashboard wird vorbereitet …")}</span>
+      </main>
+      {splashLayer}
+    </>);
+  return (<>
+    <div
+      className={`app ${editing ? "is-editing" : ""} ${profile.settings.reducedTransparency ? "reduce-transparency" : ""} ${profile.settings.reducedMotion ? "reduce-motion" : ""} ${backgroundPreview?.hideUi ? "previewing-background" : ""} ${wallpaperPaused ? "fx-paused" : ""}`}
+      style={theme}
+      data-cards={look.cardStyle ?? "glass"}
+      data-style={decor.pack.id}
+      data-scheme={scheme}
+      data-decor={decor.cardDecor ? "on" : "off"}
+      data-motion={decor.motion}
+      // No automatic on-screen keyboard when a text field is touched: typing happens on the real keyboard.
+      // Touch on the panel must not leave the mouse cursor here: the host moves it back to where the
+      // real mouse was (see TouchCursorGuard). Fire and forget; nothing to show if it fails.
+      onPointerUpCapture={(event) => {
+        if (event.pointerType === "touch" && nativeAvailable()) void call("cursor.touch").catch(() => undefined);
+      }}
+      // Edge gestures: down from the top edge opens notifications, up from the dock opens the views. On the
+      // root element, because a swipe from the very edge starts in the app's outer padding, outside the
+      // workspace (Windows hands edge swipes to the full-screen window, see EdgeGestures in the host).
+      onTouchStart={(event) => {
+        const y = event.touches[0].clientY;
+        edge.current = editing || panel || event.touches.length > 1 ? null : y <= 56 ? { from: "top", y } : y >= window.innerHeight - 110 ? { from: "bottom", y } : null;
+      }}
+      onTouchEnd={(event) => {
+        const start = edge.current; edge.current = null;
+        if (!start) return;
+        const dy = event.changedTouches[0].clientY - start.y;
+        if (start.from === "top" && dy > 60) setPanel("notifications");
+        if (start.from === "bottom" && dy < -60) setPanel("views");
+      }}
+    >
+      <div ref={wallpaper} className={`dashboard-wallpaper wall-motion ${wallpaperPaused ? "paused" : ""} ${mediaCover ? "has-cover" : ""}`}><Wallpaper values={wall} paused={wallpaperPaused} cover={mediaCover} scheme={scheme}/></div>
+      <div className={`workspace ${nightDim ? "night-dim" : ""}`} data-view={mode} style={standbyShift} inert={setupOpen || undefined}>
+        <div className="window-grip" title={t("Fenster verschieben")} onPointerDown={event => { if (event.button === 0 && event.pointerType === "mouse") void run("window.drag"); }} />
+        {!connected && (
+          <div className="connection-banner" role="status">
+            {nativeAvailable()
+              ? t("Windows-Daten sind veraltet. Verbindung wird geprüft.")
+              : t("Browser-Vorschau · Windows-Host nicht verbunden. Keine Live-Daten.")}
+          </div>
+        )}
+        <main
+          className="dashboard"
+          data-swipe={pageSwipe}
+          // Swipe left/right between the pages of the Start view. It may start on a widget (most of a widget
+          // is buttons); only controls that move sideways themselves are left alone. A recognised swipe
+          // swallows the tap that would otherwise follow on the widget under the finger.
+          onTouchStart={(event) => {
+            if (editing || pages.length < 2 || event.touches.length > 1 ||
+              (event.target instanceof Element && event.target.closest("input,select,textarea,[role=slider],.np-track,.ui-resizable-handle,.gaming-library-list,.np-strip-list,.scroll-x")))
+              { touch.current = null; return; }
+            touch.current = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+          }}
+          onTouchEnd={(event) => {
+            if (!touch.current) return;
+            const dx = event.changedTouches[0].clientX - touch.current.x,
+              dy = event.changedTouches[0].clientY - touch.current.y;
+            touch.current = null;
+            if (Math.abs(dx) < 80 || Math.abs(dy) > Math.abs(dx) * .6) return;
+            swallowTap.current = Date.now();
+            goToPage(safePageIndex + (dx < 0 ? 1 : -1));
+          }}
+          onClickCapture={(event) => {
+            if (Date.now() - swallowTap.current < 450) { event.preventDefault(); event.stopPropagation(); swallowTap.current = 0; }
+          }}
+        >
+          {mode !== "standard" && !editing ? <ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /> : <>
+          <WidgetGrid
+            key={`${mode}:${page.id}`}
+            page={page}
+            editing={editing}
+            gap={profile.settings.gap}
+            columns={profile.settings.columns}
+            onLayout={(widgets) =>
+              update((p) => {
+                p.layouts[mode].find((x) => x.id === page.id)!.widgets =
+                  widgets;
+              })
+            }
+            onConfigure={setWidgetId}
+              onOpenWidget={widget => {
+                const kind = widget.kind;
+                if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
+                const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
+                  discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
+                  volume: "audio", controls: "audio" } as const;
+                if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
+              }}
+          />
+          {page.widgets.length === 0 && (
+            <div className="empty-dashboard">
+              <LayoutDashboard size={42} strokeWidth={1} />
+              <h2>{t("Dein Platz für alles Wichtige.")}</h2>
+              <p>{t("Füge Widgets hinzu und mach dieses Deck zu deinem.")}</p>
+              <button
+                className="primary-button"
+                onClick={() => {
+                  setEditing(true);
+                  setPanel("library");
+                }}
+              >
+                <Plus size={18} />
+                {t("Erstes Widget hinzufügen")}</button>
+              {pages.length > 1 && <button className="secondary-button" onClick={removePage}><Trash2 size={18} />{t("Seite löschen")}</button>}
+            </div>
+          )}
+          </>}
+        </main>
+        {/* With more than one page: small dots between the dashboard and the dock (in the space of the dock's
+            margin, so nothing moves). The current page is a short line. Swiping is the main way to switch. */}
+        {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
+          {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
+        </div>}
+          <GlassSurface className="top-actions deck-dock glass-container" role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
+            {editing ? <>
+              <span className={`save-status ${saving==="Nicht gespeichert"?"error":""}`}>{t(saving)}</span>
+              <button className="touch-action" aria-label={t("Rückgängig")} disabled={!history.past.length} onClick={undo}><Undo2 size={22}/></button>
+              <button className="touch-action" aria-label={t("Wiederholen")} disabled={!history.future.length} onClick={redo}><Redo2 size={22}/></button>
+              <button className="touch-action" data-tour="add-widget" onClick={()=>setPanel("library")}><Plus size={23}/><span>Widget</span></button>
+              <button className="touch-action" aria-label={t("Seite hinzufügen")} disabled={pages.length>=12} onClick={addPage}><LayoutDashboard size={22}/><span>{t("Seite")}</span></button>
+              {pages.length>1&&<button className={`touch-action ${confirmRemove?"danger-action":""}`} aria-label={confirmRemove?t("Seite wirklich löschen"):t("Seite löschen")}
+                onClick={()=>{ if (page.widgets.length && !confirmRemove) { setConfirmRemove(true); window.setTimeout(()=>setConfirmRemove(false),3500); return; } removePage(); }}>
+                <Trash2 size={22}/><span>{confirmRemove?t("Wirklich?"):t("Löschen")}</span></button>}
+              <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={()=>setEditing(false)}><Check size={23}/><span>{t("Fertig")}</span></button>
+            </> : profile.settings.dockItems.map(item => {
+              const icons = { views: LayoutDashboard, audio: Volume2, agents: Bot, notifications: Bell,
+                settings: Settings2, media: Music2, discord: DiscordLogo, hardware: Activity, shortcuts: Gamepad2 };
+              const Icon = icons[item];
+              return <button key={item} className="touch-action" aria-label={dockLabels[item]}
+                aria-expanded={panel === item} onClick={() => setPanel(item)}>
+                <Icon size={23}/><span>{dockLabels[item]}</span>
+                {item === "agents" && pending > 0 && <span className="badge">{pending}</span>}
+                {item === "notifications" && notifications.some(n => !n.read) && <span className="unread-dot"/>}
+              </button>;
+            })}
+          </GlassSurface>
+      </div>
+      {/* Audio island: top centre on Start and Gaming. Not on Media and Standby (they show the player themselves), not
+          on Development and Discord Stream (their card titles sit right under it), not while editing, and not on a
+          Start page that already shows a media widget (it would only cover that widget's own controls). */}
+      {!["media", "standby", "development", "discord"].includes(mode) && !editing && !(mode === "standard" && page.widgets.some((w) => w.kind === "media")) && <MediaIsland />}
+      {/* Theme decoration over the dashboard (no pointer events), below every dialog. */}
+      <div className="theme-front" aria-hidden="true">
+        {!profile.settings.reducedMotion && <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />}
+        {decor.mascot && <Mascots style={decor.pack.id} />}
+      </div>
+      <div ref={fxLayer} className="fx-layer" data-style={decor.pack.id} aria-hidden="true" />
+      {panel==="views"&&<Dialog title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={()=>setPanel(null)}><div className="view-choices">{modes.map(value=>{const Icon=modeIcons[value];return <button key={value} className={mode===value?"selected":""} onClick={()=>{selectMode(value);setPanel(null);}}><Icon size={30}/><span>{value==="standard"?t("Start"):modeLabels[value]}</span></button>;})}</div></Dialog>}
+      {panel === "shortcuts" && <Dialog title={t("Alle Shortcuts")} onClose={() => setPanel(null)}><ShortcutsWidget expanded /></Dialog>}
+      {panel==="hardware"&&<Dialog title={t("Sensorstatus")} onClose={()=>setPanel(null)}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>}
+      {panel==="media"&&<Dialog title={t("Mediensteuerung")} onClose={()=>setPanel(null)}><MediaWidget expanded/></Dialog>}
+      {panel === "settings" && (
+        <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { setPanel(null); setSettingsTab(""); }}
+          help={<HelpPanel onOpenTab={(tab) => setSettingsTab(tab)} onStartTour={startTour}
+            onRerunSetup={() => void startRerun()} />}
+          actions={
+            <div className="settings-actions">
+              <button onClick={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}><Pencil/>{t("Layout anpassen")}</button>
+              <button onClick={() => setPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
+              <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
+              <button onClick={() => void run("window.close")}><X/>{t("EmberDeck beenden")}</button>
+            </div>
+          } />
+      )}
+      {panel === "library" && (
+        <WidgetLibrary
+          mode={mode}
+          pageId={page.id}
+          onClose={() => setPanel(null)}
+          onPage={(index) => goToPage(index)}
+        />
+      )}
+      {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={() => setPanel(null)} />}
+      {panel === "audio" && <AudioDialog onClose={() => setPanel(null)} />}
+      {panel === "discord" && <DiscordDialog onClose={() => setPanel(null)} />}
+      {panel === "notifications" && (
+        <NotificationCenterDialog
+          onClose={() => setPanel(null)}
+          onRequest={setRequestKey}
+        />
+      )}
+      {widget && (
+        <WidgetSettings
+          mode={mode}
+          pageId={page.id}
+          widget={widget}
+          onClose={() => setWidgetId("")}
+        />
+      )}
+      {activeRequest && (
+        <div className="approval-layer">
+          <RequestDialog
+            key={activeRequest.key}
+            request={activeRequest}
+            onClose={closeRequest}
+          />
+        </div>
+      )}
+      {pending > 0 && !activeRequest && (
+        // A closed approval stays one tap away: a large pill at the top until it is answered.
+        <button
+          className="pending-float"
+          onClick={() => setRequestKey(requests.find((r) => !r.stale)!.key)}
+        >
+          <ShieldAlert size={22} />
+          <span><strong>{pending === 1 ? t("Freigabe wartet") : t("{pending} Freigaben warten", { pending: pending })}</strong>
+            <small>{[...new Set(requests.filter((r) => !r.stale).map((r) => r.agent))].join(" · ")} {" "}{t("· Tippen zum Öffnen")}</small></span>
+        </button>
+      )}
+      {particlePreview > 0 && !profile.settings.reducedMotion && decor.particles !== "none" && (
+        <div key={particlePreview} className="particle-preview" aria-hidden="true">
+          <Particles type={decor.particles} amount={decor.amount} scheme={scheme} />
+        </div>
+      )}
+      {message && (
+        <div className="toast glass" role="status">
+          {t(message)}
+        </div>
+      )}
+      {popup && (
+        <NotificationBanner
+          key={popup.id}
+          item={popup}
+          seconds={profile.settings.popupSeconds}
+          onHide={() => setPopup((current) => (current?.id === popup.id ? null : current))}
+          onDelete={() => {
+            setPopup((current) => (current?.id === popup.id ? null : current));
+            void run("notifications.delete", { id: popup.id });
+          }}
+          onOpen={() => {
+            setPopup(null);
+            setPanel("notifications");
+          }}
+        />
+      )}
+      {hint === "tour" && !tourRun && <div className="hint-card" role="dialog" aria-label={t("Tour anbieten")}>
+        <h2>{t("Kurze Tour gefällig?")}</h2>
+        <p>{t("In einer Minute zeigt EmberDeck dir Menüleiste, Seiten und das Bearbeiten von Widgets direkt auf dem Dashboard. Abbrechen geht jederzeit.")}</p>
+        <div className="hint-card-actions">
+          <button className="secondary-button" onClick={() => { setHint(null); update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: p.settings.onboarding?.tour?.done ?? [], dismissed: true } }; }); toast(t("Die Tour findest du unter Einstellungen → Hilfe & Info.")); }}>{t("Nein, danke")}</button>
+          <button className="primary-button" onClick={() => startTour(firstTour)}>{t("Tour starten")}</button>
+        </div>
+      </div>}
+      {hint === "news" && !tourRun && !setupOpen && <div className="hint-card" role="dialog" aria-label={t("Neu in Version {version}", { version: version })}>
+        <h2>{t("Neu in EmberDeck")}{" "}{version}</h2>
+        <ul>{releaseFor(version)?.items.slice(0, 3).map((item) => <li key={item}>{item}</li>)}</ul>
+        <div className="hint-card-actions">
+          <button className="secondary-button" onClick={() => { setHint(null); markSeen(); }}>{t("Schließen")}</button>
+          <button className="primary-button" onClick={() => { setHint(null); markSeen(); openSettings("help"); }}>{t("Mehr ansehen")}</button>
+        </div>
+      </div>}
+      {autoUpdate && <AutoUpdateCard latest={snapshot.update!.latest!} onInstall={installUpdate}
+        onLater={() => { setUpdateLater(Date.now() + 6 * 3600_000); toast(t("Das Update wartet. EmberDeck fragt in 6 Stunden wieder.")); }} />}
+      {updateBusy(snapshot.update) && <div className="hint-card" role="status" aria-label={t("Update")}>
+        <h2>{t("Update")}</h2>
+        <p>{updateStatusText(snapshot.update)}</p>
+      </div>}
+      {updateNotice && <div className="hint-card" role="dialog" aria-label={t("Update verfügbar")}>
+        <h2>{t("Update verfügbar")}</h2>
+        <p>{t("EmberDeck {latest} ist da. Deine Einstellungen und Dashboards bleiben beim Aktualisieren erhalten.", { latest: snapshot.update!.latest ?? "" })}</p>
+        <div className="hint-card-actions">
+          <button className="secondary-button" onClick={() => update((p) => { p.settings.updateSkip = snapshot.update?.latest ?? undefined; })}>{t("Später")}</button>
+          <button className="secondary-button" onClick={() => openSettings("help")}>{t("Details")}</button>
+          {snapshot.update!.canInstall
+            ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
+            : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
+        </div>
+      </div>}
+      {tourRun && <Tour run={tourRun} onAction={tourAction} onMove={setTourRun}
+        onPause={(at, doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); saveTour(doneIds, { chapter: at.chapters[at.chapter].id, step: at.step }); toast(t("Tour pausiert. Weiter geht es unter Einstellungen → Hilfe & Info.")); }}
+        onEnd={(doneIds) => { setTourRun(null); tourAction("leave-edit"); tourAction("close-dialogs"); saveTour(doneIds); if (doneIds.length) toast(t("Tour beendet. Weitere Bereiche erklärt dir Einstellungen → Hilfe & Info.")); }} />}
+      {setupOpen && <Setup onCancelRerun={cancelRerun} onFinish={(offerTour) => { rerunBackup.current = null; setPanel(null); setEditing(false); if (offerTour) setHint("tour"); }} />}
+      {loadError && <LoadErrorDialog reason={loadError} />}
+    </div>
+    {splashLayer}
+  </>);
+}

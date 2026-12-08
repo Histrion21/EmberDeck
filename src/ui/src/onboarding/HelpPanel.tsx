@@ -1,0 +1,122 @@
+// "Hilfe & Info" in the settings: setup and tour again, single tour chapters, what's new, a check of every
+// connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
+import { useState } from "react";
+import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, Play, RotateCcw, Wand2 } from "lucide-react";
+import { useDeck } from "../DeckContext";
+import { applyStyle } from "../themes";
+import type { Profile } from "../types";
+import { applyPreset, capabilitiesFrom, presetById } from "./presets";
+import { firstRunProfile } from "./state";
+import { chaptersFor } from "./tourChapters";
+import { releases } from "./whatsNew";
+import { UpdatesSection } from "./Updates";
+import { language, locale, t } from "../i18n";
+
+type State = "ok" | "off" | "warn";
+const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
+
+export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
+  onRerunSetup: () => void;
+  onStartTour: (chapterIds?: string[]) => void;
+  onOpenTab: (tab: string) => void;
+}) {
+  const { profile, snapshot, run, replace, update, app, version, toast } = useDeck();
+  const [confirm, setConfirm] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const chapters = chaptersFor(profile, snapshot);
+  const done = new Set(profile.settings.onboarding?.tour?.done ?? []);
+  const pending = chapters.filter((c) => !done.has(c.id));
+  const resume = profile.settings.onboarding?.tour?.resume;
+
+  /** Resets keep the current profile as a profile slot first; nothing happens if that fails. */
+  const reset = async (id: string, change: (p: Profile) => Profile) => {
+    if (confirm !== id) { setConfirm(id); window.setTimeout(() => setConfirm((c) => (c === id ? "" : c)), 4000); return; }
+    setConfirm("");
+    const saved = await run("profiles.create", { name: t("Vor dem Zurücksetzen {value}", { value: new Date().toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" }) }), profile });
+    if (!saved) return;
+    replace(change(structuredClone(profile)));
+    toast(t("Zurückgesetzt. Der vorige Stand liegt unter Seiten & Profile."));
+  };
+  const caps = capabilitiesFrom(snapshot, profile.settings);
+  const sensorsWithValue = snapshot.sensors.filter((s) => s.value !== null).length;
+  const fps = snapshot.fps;
+  const permitFps = async () => { if (await run("fps.permit")) toast(t("Windows fragt nach der Freigabe. Nach dem nächsten Ab- und Anmelden misst EmberDeck die FPS.")); };
+  const checks: [string, State, string, string?, (() => void)?][] = [
+    ["Home Assistant", snapshot.haStatus === "Verbunden" ? "ok" : snapshot.haStatus === "Nicht eingerichtet" ? "off" : "warn",
+      snapshot.haStatus === "Verbunden" ? t("Verbunden.") : snapshot.haStatus === "Nicht eingerichtet" ? t("Optional, für Lichter, Szenen, Termine und Meldungen.") : t("{status}. Adresse und Token prüfen.", { status: t(snapshot.haStatus) }), "ha"],
+    [t("Wetter"), profile.settings.weather.enabled ? "ok" : "off", profile.settings.weather.enabled ? t("Ort: {name}.", { name: t(profile.settings.weather.name) }) : t("Optional, dafür einen Ort festlegen."), "weather"],
+    [t("Sensoren"), snapshot.sensorError ? "warn" : sensorsWithValue ? "ok" : "warn", snapshot.sensorError ? t(snapshot.sensorError) : t("{n} Sensoren liefern Werte.", { n: sensorsWithValue }) + (snapshot.cpuTemperatureIssue ? " " + t(snapshot.cpuTemperatureIssue) : "")],
+    [t("FPS in Spielen"), fps?.status == null ? "ok" : fps.needsPermission ? "off" : "warn",
+      fps?.status == null ? (fps?.source === "service" ? t("Bereit (über den EmberDeck-Dienst).") : t("Bereit.")) : fps.needsPermission ? t("Einmal freischalten; gilt ab der nächsten Windows-Anmeldung. Mit der Installation „Für alle Benutzer“ ist es sofort bereit.") : t(fps.status),
+      undefined, fps?.needsPermission ? permitFps : undefined],
+    [t("Audio & Medien"), snapshot.audioError ? "warn" : "ok", snapshot.audioError ? t(snapshot.audioError) : t("{n} Audiogeräte", { n: snapshot.audio?.devices.length ?? 0 }) + (snapshot.media?.available ? t(", Wiedergabe erkannt") : "") + "."],
+    ["Codex", caps.has("codex") ? "ok" : "off", caps.has("codex") ? t("Verbunden.") : t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")],
+    ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
+    ["Discord", caps.has("discord") ? "ok" : "off", caps.has("discord") ? t("Verbunden.") : (snapshot.discord?.message ? t(snapshot.discord.message) : t("Discord-Desktop starten.")), "integrations"],
+    [t("Netzwerk"), snapshot.network?.connected === false ? "warn" : "ok", snapshot.network?.connected === false ? t("Keine Verbindung. Lokale Funktionen laufen weiter.") : snapshot.network?.name ? t("Verbunden ({name}).", { name: snapshot.network.name }) : t("Verbunden.")],
+  ];
+  const latest = releases.find((r) => r.version === version) ?? releases[0];
+  return <>
+    <h3>{t("Erste Schritte")}</h3>
+    <div className="help-actions">
+      <button className="primary-button" onClick={() => onStartTour(resume ? pending.map((c) => c.id) : undefined)}><Play size={18} />{resume || (done.size && pending.length) ? t("Tour fortsetzen") : t("Tour starten")}</button>
+      <button className="secondary-button" onClick={onRerunSetup}><Wand2 size={18} />{t("Einrichtung erneut starten")}</button>
+    </div>
+    <p className="muted">{t("Einzelne Bereiche erklären lassen:")}</p>
+    <div className="help-chapters">
+      {chapters.map((c) => <button key={c.id} onClick={() => onStartTour([c.id])}>
+        <strong>{c.name}</strong><small>{c.summary}</small>{done.has(c.id) && <CheckCircle2 size={18} aria-label={t("angesehen")} />}
+      </button>)}
+    </div>
+    <div className="section-divider" />
+    <h3>{t("Neu in Version")}{" "}{latest.version}</h3>
+    <ul className="whats-new">{latest.items.map((item) => <li key={item}>{item}</li>)}</ul>
+    {releases.length > 1 && <button className="link-button" onClick={() => setShowAll(!showAll)}>{showAll ? t("Ältere Versionen ausblenden") : t("Ältere Versionen zeigen")}</button>}
+    {showAll && releases.filter((r) => r !== latest).map((r) => <div key={r.version}><h4>{t("Version")}{" "}{r.version}</h4><ul className="whats-new">{r.items.map((i) => <li key={i}>{i}</li>)}</ul></div>)}
+    <div className="section-divider" />
+    <UpdatesSection />
+    <div className="section-divider" />
+    <h3>{t("Verbindungen prüfen")}</h3>
+    <div className="help-checks">
+      {checks.map(([name, state, text, tab, action]) => { const Icon = icons[state]; return <div key={name}>
+        <Icon size={20} className={`state-${state}`} aria-label={state === "ok" ? t("in Ordnung") : state === "off" ? t("nicht eingerichtet") : t("Problem")} />
+        <strong>{name}</strong><span>{text}</span>
+        {action && state !== "ok" ? <button onClick={action}>{t("Freischalten")}</button> : tab && state !== "ok" ? <button onClick={() => onOpenTab(tab)}>{t("Einrichten")}</button> : <i />}
+      </div>; })}
+    </div>
+    <div className="help-actions">
+      <button className="secondary-button" onClick={async () => { const r = await run<{ saved: string | null }>("diagnostics.export"); if (r?.saved) toast(t("Diagnosebericht gespeichert: {saved}", { saved: r.saved })); }}>
+        <FileDown size={18} />{t("Diagnosebericht speichern")}</button>
+    </div>
+    <p className="muted">{t("Der Bericht enthält nur Zustände und Anzahlen (Version, Monitore, Verbindungsstatus, Fehlercodes), keine Zugangsdaten, Orte, Shortcuts oder Inhalte. Er wird nirgendwohin gesendet.")}</p>
+    <div className="section-divider" />
+    <h3>{t("Zurücksetzen")}</h3>
+    <p className="muted">{t("Vorher wird dein aktueller Stand automatisch als Profil gesichert (Seiten & Profile). Zum Bestätigen ein zweites Mal tippen.")}</p>
+    <div className="danger-zone">
+      <button className={`secondary-button ${confirm === "design" ? "confirm" : ""}`} onClick={() => void reset("design", (p) => { applyStyle(p.settings, "ember", "dark"); p.settings.gap = 12; p.settings.radius = 22; p.settings.fontScale = 1; return p; })}>
+        <RotateCcw size={18} />{confirm === "design" ? t("Wirklich Design zurücksetzen?") : t("Design zurücksetzen")}</button>
+      <button className={`secondary-button ${confirm === "layout" ? "confirm" : ""}`} onClick={() => void reset("layout", (p) => applyPreset(p, presetById("balanced")!, caps, "replace"))}>
+        <RotateCcw size={18} />{confirm === "layout" ? t("Wirklich Start-Seiten ersetzen?") : t("Start-Dashboard zurücksetzen")}</button>
+      <button className={`secondary-button ${confirm === "all" ? "confirm" : ""}`} onClick={() => void reset("all", (p) => {
+        const next = firstRunProfile(language());
+        next.settings.displayId = p.settings.displayId; next.settings.fullscreen = p.settings.fullscreen;
+        return next;
+      })}><RotateCcw size={18} />{confirm === "all" ? t("Wirklich alles zurücksetzen?") : t("Alles zurücksetzen und neu einrichten")}</button>
+    </div>
+    <div className="section-divider" />
+    <h3>{t("Über EmberDeck")}</h3>
+    <dl className="diagnostic-list">
+      <dt>{t("Version")}</dt><dd>{version || t("Browser-Vorschau")}</dd>
+      <dt>{t("Installation")}</dt><dd>{!app ? "–" : app.portable ? t("Portable Kopie") : app.isolated ? t("Eigener Datenordner") : app.perUser ? t("Nur für dich (ohne Adminrechte)") : t("Für alle Benutzer")}</dd>
+      <dt>{t("CPU-Temperatur")}</dt><dd>{!app?.cpuSensorService ? t("Ohne Sensordienst (Installation für alle Benutzer nötig)") : snapshot.cpuTemperatureIssue ? t(snapshot.cpuTemperatureIssue) : t("Sensordienst aktiv")}</dd>
+      <dt>{t("Touch")}</dt><dd>{app?.touch ? t("Touchbildschirm erkannt") : t("Kein Touchgerät erkannt")}</dd>
+    </dl>
+    <div className="help-actions">
+      <button className="secondary-button" onClick={() => void run("system.open", { name: "data" })}><FolderOpen size={18} />{t("Datenordner öffnen")}</button>
+      <button className="secondary-button" onClick={() => void run("system.open", { name: "app" })}><FolderOpen size={18} />{t("Lizenzen und Programmordner")}</button>
+      {app?.touch && <button className="secondary-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button>}
+    </div>
+    <p className="muted">{t("EmberDeck sendet keine Nutzungsdaten. Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover) und für die Update-Prüfung bei GitHub (abschaltbar).")}</p>
+    <button className="link-button" onClick={() => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [], dismissed: false } }; })}>{t("Tour-Fortschritt zurücksetzen")}</button>
+  </>;
+}

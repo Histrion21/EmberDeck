@@ -1,0 +1,61 @@
+namespace EmberDeck.Agents;
+
+using EmberDeck.Services;
+
+public record PendingRequest(string Key, string Agent, string ConnectionId, string SessionId, string Project, string Method, JsonNode Payload, string[] Choices, DateTimeOffset CreatedAt, bool Stale = false);
+public sealed class RequestBroker
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<string, (PendingRequest Request, Func<JsonNode, Task> Reply)> _pending = [];
+    private readonly List<PendingRequest> _stale = [];
+    private readonly string _path;
+    public event Action? Changed;
+    public RequestBroker(string? directory = null)
+    {
+        var root = directory ?? AppPaths.Root; Directory.CreateDirectory(root); _path = Path.Combine(root, "pending-requests.json");
+        try { var saved = JsonSerializer.Deserialize<List<PendingRequest>>(File.ReadAllText(_path), JsonOptions.Default); if (saved != null) _stale.AddRange(saved.TakeLast(50).Select(x => x with { Stale = true })); }
+        catch (Exception ex) when (ex is IOException or JsonException) { }
+    }
+    public string Add(string agent, string connectionId, string session, string project, string method, JsonNode payload, string[] choices, Func<JsonNode, Task> reply)
+    {
+        var key = Guid.NewGuid().ToString("N");
+        lock (_gate) { _pending.Add(key, (new(key, agent, connectionId, session, project, method, payload.DeepClone(), choices, DateTimeOffset.UtcNow), reply)); Save(); }
+        Changed?.Invoke(); return key;
+    }
+    public PendingRequest[] Read() { lock (_gate) return _pending.Values.Select(x => x.Request).Concat(_stale).ToArray(); }
+    public async Task AnswerAsync(string key, string session, string connection, JsonNode response)
+    {
+        Func<JsonNode, Task> reply;
+        PendingRequest request;
+        lock (_gate)
+        {
+            if (!_pending.TryGetValue(key, out var item) || item.Request.SessionId != session || item.Request.ConnectionId != connection) throw new InvalidOperationException("Anfrage ist veraltet, beantwortet oder gehört zu einer anderen Sitzung.");
+            var choice = response["choice"]?.GetValue<string>() ?? "";
+            if (!item.Request.Choices.Contains(choice)) throw new InvalidDataException("Diese Antwort wird vom Agenten nicht unterstützt.");
+            reply = item.Reply; request = item.Request; _pending.Remove(key); Save();
+        }
+        Changed?.Invoke();
+        try { await reply(response); }
+        catch
+        {
+            // A failed send is never retried automatically: its delivery may be ambiguous.
+            lock (_gate) { _stale.Add(request with { Stale = true }); Save(); }
+            Changed?.Invoke();
+            throw new IOException("Antwortübertragung fehlgeschlagen. Agent-Sitzung prüfen; keine automatische Zustimmung erfolgt.");
+        }
+    }
+    public void Invalidate(string connectionId,string? sessionId=null)
+    {
+        lock (_gate)
+        {
+            foreach (var item in _pending.Values.Where(x => x.Request.ConnectionId == connectionId&&(sessionId==null||x.Request.SessionId==sessionId)).ToArray()) { _stale.Add(item.Request with { Stale = true }); _pending.Remove(item.Request.Key); }
+            if (_stale.Count > 50) _stale.RemoveRange(0, _stale.Count - 50); Save();
+        }
+        Changed?.Invoke();
+    }
+    public void DismissStale() { lock (_gate) { _stale.Clear(); Save(); } Changed?.Invoke(); }
+    private void Save()
+    {
+        var temp = _path + ".tmp"; File.WriteAllText(temp, JsonSerializer.Serialize(_pending.Values.Select(x => x.Request).Concat(_stale), JsonOptions.Default)); File.Move(temp, _path, true);
+    }
+}

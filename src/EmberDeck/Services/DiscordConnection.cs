@@ -1,0 +1,475 @@
+﻿using System.Buffers.Binary;
+using System.Collections.Concurrent;
+using System.IO.Pipes;
+using System.Net.Http;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace EmberDeck.Services;
+
+// Uses an own Discord application stored in EmberDeck settings; an existing Console registration is an optional fallback.
+// One reader task per pipe receives every frame: replies are matched to their request by nonce, events
+// (speaking, voice states, channel switches) are raised so the dashboard updates without waiting for a poll.
+public sealed partial class DiscordConnection : IDisposable
+{
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _write = new(1, 1);
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonNode?>> _pending = new();
+    private NamedPipeClientStream? _pipe;
+    private DateTimeOffset _retry, _tokenExpires;
+    private string? _token, _application;
+    private JsonNode _state = JsonOptions.Node(new { ready = false, message = "Discord wird geprüft." });
+    private JsonNode? _user;
+
+    // Voice channel the speaking and voice-state events are subscribed for.
+    private static readonly string[] ChannelEvents = ["SPEAKING_START", "SPEAKING_STOP", "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE"];
+    private string? _subscribedChannel;
+    private readonly HashSet<string> _speaking = [];
+    private readonly Lock _speakingLock = new();
+
+    /// <summary>Someone in the current voice channel started or stopped speaking. Raised on the reader thread.</summary>
+    public event Action? SpeakingChanged;
+    /// <summary>Members, their mute state or the selected channel changed; read the state again. Raised on a background thread.</summary>
+    public event Action? VoiceChanged;
+
+    public JsonNode Snapshot() => _state.DeepClone();
+
+    /// <summary>User ids currently speaking in the subscribed voice channel.</summary>
+    public JsonArray Speaking()
+    {
+        lock (_speakingLock) return new JsonArray([.. _speaking.Order().Select(id => (JsonNode?)JsonValue.Create(id))]);
+    }
+
+    public async Task<JsonNode> ReadAsync()
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (_pipe == null && DateTimeOffset.UtcNow < _retry) return _state.DeepClone();
+            await EnsureConnectedAsync();
+            var voice = await RequestAsync("GET_SELECTED_VOICE_CHANNEL", new { });
+            var audio = await RequestAsync("GET_VOICE_SETTINGS", new { });
+            await FollowChannelAsync(voice?["id"]?.GetValue<string>());
+            await AddAvatarsAsync(voice);
+            _state = JsonOptions.Node(new { ready = true, user = SelfWithAvatar(), voice, audio, message = (string?)null });
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidDataException or HttpRequestException or JsonException)
+        {
+            _pipe?.Dispose(); _pipe = null; _subscribedChannel = null; ClearSpeaking();
+            _retry = DateTimeOffset.UtcNow.AddSeconds(30);
+            _state = JsonOptions.Node(new { ready = false, message = ex is InvalidDataException ? ex.Message : "Die lokale Discord-Verbindung ist momentan nicht erreichbar." });
+        }
+        finally { _gate.Release(); }
+        return _state.DeepClone();
+    }
+
+    public async Task<object?> ActionAsync(JsonNode args)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await EnsureConnectedAsync();
+            switch (args["action"]?.GetValue<string>())
+            {
+                case "servers":
+                    return await GuildsWithIconsAsync();
+                case "channels":
+                    return await RequestAsync("GET_CHANNELS", new { guild_id = Snowflake(args["id"]) });
+                case "join":
+                    // force switches directly when already connected to another voice channel.
+                    return await RequestAsync("SELECT_VOICE_CHANNEL", new { channel_id = Snowflake(args["id"]), force = true, timeout = 10 });
+                case "leave":
+                    return await RequestAsync("SELECT_VOICE_CHANNEL", new { channel_id = (string?)null });
+                case "mute":
+                case "deafen":
+                    var audio = await RequestAsync("GET_VOICE_SETTINGS", new { });
+                    string key = args["action"]!.GetValue<string>() == "mute" ? "mute" : "deaf";
+                    bool current = audio?[key]?.GetValue<bool>() ?? throw new InvalidDataException("Discord meldet keinen Audiozustand.");
+                    return await RequestAsync("SET_VOICE_SETTINGS", new Dictionary<string, bool> { [key] = !current });
+                default: throw new InvalidDataException("Unbekannte Discord-Aktion.");
+            }
+        }
+        finally { _gate.Release(); }
+    }
+
+    // Speaking and member events are channel-scoped: follow the selected channel. A rejected subscription
+    // (e.g. missing rpc.voice.read) is logged once per channel; the member list still works by polling.
+    private async Task FollowChannelAsync(string? channel)
+    {
+        if (channel == _subscribedChannel) return;
+        if (_subscribedChannel != null)
+            foreach (var evt in ChannelEvents)
+                try { await RequestAsync("UNSUBSCRIBE", new { channel_id = _subscribedChannel }, evt); }
+                catch (InvalidDataException) { }
+        _subscribedChannel = channel; ClearSpeaking();
+        if (channel == null) return;
+        try { foreach (var evt in ChannelEvents) await RequestAsync("SUBSCRIBE", new { channel_id = channel }, evt); }
+        catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }
+    }
+
+    private void ClearSpeaking()
+    {
+        bool had;
+        lock (_speakingLock) { had = _speaking.Count > 0; _speaking.Clear(); }
+        if (had) SpeakingChanged?.Invoke();
+    }
+
+    private void OnEvent(string? evt, JsonNode? data)
+    {
+        try
+        {
+            switch (evt)
+            {
+                case "SPEAKING_START" or "SPEAKING_STOP":
+                    var user = data?["user_id"]?.GetValue<string>();
+                    if (user == null) return;
+                    bool changed;
+                    lock (_speakingLock) changed = evt == "SPEAKING_START" ? _speaking.Add(user) : _speaking.Remove(user);
+                    if (changed) SpeakingChanged?.Invoke();
+                    break;
+                case "VOICE_STATE_DELETE":
+                    var left = data?["user"]?["id"]?.GetValue<string>();
+                    bool removed = false;
+                    if (left != null) lock (_speakingLock) removed = _speaking.Remove(left);
+                    if (removed) SpeakingChanged?.Invoke();
+                    VoiceChanged?.Invoke();
+                    break;
+                case "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_CHANNEL_SELECT":
+                    VoiceChanged?.Invoke();
+                    break;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or FormatException) { Log.Error("discord-event", ex); }
+    }
+
+    // Voice members get their avatar as a data URI, cached on disk like the server icons. Unknown avatars
+    // are downloaded in the background and appear with the next update.
+    [GeneratedRegex("^(a_)?[0-9a-f]{32}$")] private static partial Regex AvatarHash();
+    private bool _avatarFetching;
+    private async Task AddAvatarsAsync(JsonNode? voice)
+    {
+        if (voice?["voice_states"] is not JsonArray states) return;
+        var missing = new List<string>();
+        foreach (var state in states)
+        {
+            if (state?["user"] is not JsonObject user) continue;
+            string? id = user["id"]?.GetValue<string>(), hash = user["avatar"]?.GetValue<string>();
+            if (id == null || hash == null || id.Length is < 1 or > 20 || id.Any(c => c is < '0' or > '9') || !AvatarHash().IsMatch(hash)) continue;
+            string url = $"https://cdn.discordapp.com/avatars/{id}/{hash}.png";
+            if (IconKey(url) is not { } key) continue;
+            if (await CachedIconAsync(key) is { } data) user["avatarData"] = data;
+            else if (!_iconCache.ContainsKey(key)) missing.Add(url);
+        }
+        if (missing.Count > 0 && !_avatarFetching) { _avatarFetching = true; _ = FetchAvatarsAsync(missing); }
+    }
+    // The signed-in user's own picture for the Discord card. Animated avatars (hash "a_…") are fetched
+    // as GIF so they move on the dashboard too; cached on disk per hash, fetched once in the background.
+    private (string Hash, string? Data)? _selfAvatar;
+    private bool _selfFetching;
+    private JsonNode? SelfWithAvatar()
+    {
+        if (_user?.DeepClone() is not JsonObject user) return null;
+        string? id = user["id"]?.GetValue<string>(), hash = user["avatar"]?.GetValue<string>();
+        if (id == null || hash == null || id.Length is < 1 or > 20 || id.Any(c => c is < '0' or > '9') || !AvatarHash().IsMatch(hash)) return user;
+        if (_selfAvatar is { } known && known.Hash == hash) user["avatarData"] = known.Data;
+        else if (!_selfFetching) { _selfFetching = true; _ = FetchSelfAvatarAsync(id, hash); }
+        return user;
+    }
+    private async Task FetchSelfAvatarAsync(string id, string hash)
+    {
+        var animated = hash.StartsWith("a_", StringComparison.Ordinal);
+        var extension = animated ? ".gif" : ".png";
+        try
+        {
+            var file = Path.Combine(AppPaths.Root, "discord-icons", "self-" + hash + extension);
+            var bytes = File.Exists(file) ? await File.ReadAllBytesAsync(file) : null;
+            if (bytes == null)
+            {
+                using var response = await _http.GetAsync($"https://cdn.discordapp.com/avatars/{id}/{hash}{extension}?size=128");
+                if (response.IsSuccessStatusCode && response.Content.Headers.ContentLength is null or <= 4_000_000)
+                {
+                    bytes = await response.Content.ReadAsByteArrayAsync();
+                    if (bytes.Length is 0 or > 4_000_000) bytes = null;
+                    else { Directory.CreateDirectory(Path.GetDirectoryName(file)!); await File.WriteAllBytesAsync(file, bytes); }
+                }
+            }
+            _selfAvatar = (hash, bytes == null ? null : $"data:image/{(animated ? "gif" : "png")};base64,{Convert.ToBase64String(bytes)}");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { _selfAvatar = (hash, null); Log.Error("discord-avatar", ex); }
+        finally { _selfFetching = false; }
+        VoiceChanged?.Invoke();
+    }
+    private async Task FetchAvatarsAsync(List<string> urls)
+    {
+        try
+        {
+            foreach (var url in urls)
+                try { await IconAsync(url); }
+                catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException) { }
+        }
+        finally { _avatarFetching = false; }
+        VoiceChanged?.Invoke();
+    }
+
+    // GET_GUILDS has no icons; GET_GUILD per server returns icon_url. Icons are downloaded once and
+    // cached on disk, because the dashboard only shows local images (data URIs).
+    // Asking Discord for every server's icon takes ~170 ms per server (13 s for 72 servers), so the
+    // list is returned immediately with the icons known so far; missing ones are fetched in the
+    // background (index on disk: guild id -> cached file) and appear on the next request.
+    private readonly ConcurrentDictionary<string, string?> _iconCache = [];
+    private readonly string _iconIndexPath = Path.Combine(AppPaths.Root, "discord-icons", "index.json");
+    private Dictionary<string, string>? _iconIndex;
+    private bool _iconFetching;
+    public bool IconsPending { get; private set; }
+    private Dictionary<string, string> IconIndex()
+    {
+        if (_iconIndex != null) return _iconIndex;
+        try { _iconIndex = File.Exists(_iconIndexPath) ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_iconIndexPath)) : null; }
+        catch (Exception ex) when (ex is IOException or JsonException) { }
+        return _iconIndex ??= [];
+    }
+    private async Task<JsonNode> GuildsWithIconsAsync()
+    {
+        var guilds = (await RequestAsync("GET_GUILDS", new { }))?["guilds"]?.AsArray() ?? [];
+        var index = IconIndex();
+        var result = new JsonArray(); var missing = new List<string>();
+        foreach (var guild in guilds)
+        {
+            var id = guild?["id"]?.GetValue<string>(); var name = guild?["name"]?.GetValue<string>();
+            if (id == null || name == null) continue;
+            string? icon = null;
+            if (index.TryGetValue(id, out var key)) icon = key.Length == 0 ? null : await CachedIconAsync(key);
+            if (!index.ContainsKey(id) || (key?.Length > 0 && icon == null)) missing.Add(id);
+            result.Add(JsonOptions.Node(new { id, name, icon }));
+        }
+        IconsPending = missing.Count > 0;
+        if (missing.Count > 0 && !_iconFetching) { _iconFetching = true; _ = FetchIconsAsync(missing); }
+        return new JsonObject { ["guilds"] = result, ["iconsPending"] = IconsPending };
+    }
+    private async Task FetchIconsAsync(List<string> ids)
+    {
+        try
+        {
+            foreach (var id in ids)
+            {
+                await _gate.WaitAsync();
+                try
+                {
+                    await EnsureConnectedAsync();
+                    var url = (await RequestAsync("GET_GUILD", new { guild_id = Snowflake(JsonValue.Create(id)) }))?["icon_url"]?.GetValue<string>();
+                    IconIndex()[id] = url != null && await IconAsync(url) is { } && IconKey(url) is { } key ? key : "";
+                }
+                catch (Exception ex) when (ex is InvalidDataException or HttpRequestException or TaskCanceledException or IOException or TimeoutException or OperationCanceledException) { }
+                finally { _gate.Release(); }
+            }
+            Directory.CreateDirectory(Path.GetDirectoryName(_iconIndexPath)!);
+            await File.WriteAllTextAsync(_iconIndexPath, JsonSerializer.Serialize(IconIndex()));
+        }
+        finally { _iconFetching = false; IconsPending = false; }
+    }
+    /// <summary>Icons are loaded only from Discord's own CDN over HTTPS on the default port (exact host or a subdomain;
+    /// "evildiscordapp.com" does not count).</summary>
+    internal static bool IsDiscordCdn(Uri uri) => uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo)
+        && (uri.Host.Equals("discordapp.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".discordapp.com", StringComparison.OrdinalIgnoreCase));
+    private static string? IconKey(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) ? Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsolutePath)))[..32] : null;
+    private async Task<string?> CachedIconAsync(string key)
+    {
+        if (_iconCache.TryGetValue(key, out var cached)) return cached;
+        var file = Path.Combine(AppPaths.Root, "discord-icons", key + ".png");
+        return File.Exists(file) ? _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file)) : null;
+    }
+
+    private async Task<string?> IconAsync(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || !IsDiscordCdn(uri)) return null;
+        var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(uri.AbsolutePath)))[..32];
+        if (_iconCache.TryGetValue(key, out var cached)) return cached;
+        var file = Path.Combine(AppPaths.Root, "discord-icons", key + ".png");
+        if (File.Exists(file)) return _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(await File.ReadAllBytesAsync(file));
+        var sized = new UriBuilder(uri) { Query = "size=96", Path = Path.ChangeExtension(uri.AbsolutePath, ".png") }.Uri;
+        using var response = await _http.GetAsync(sized);
+        if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > 500_000) return _iconCache[key] = null;
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        if (bytes.Length is 0 or > 500_000) return _iconCache[key] = null;
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        await File.WriteAllBytesAsync(file, bytes);
+        return _iconCache[key] = "data:image/png;base64," + Convert.ToBase64String(bytes);
+    }
+
+    internal static string Snowflake(JsonNode? value)
+    {
+        string id = value?.GetValue<string>() ?? "";
+        if (id.Length is < 1 or > 20 || id.Any(c => c is < '0' or > '9')) throw new InvalidDataException("Ungültige Discord-ID.");
+        return id;
+    }
+
+    private async Task EnsureConnectedAsync()
+    {
+        if (_pipe?.IsConnected == true) return;
+        _pipe?.Dispose(); _pipe = null;
+        string id = Credential("discord-id") ?? throw new InvalidDataException("Discord-Anwendung in den Einstellungen unter Integrationen hinterlegen.");
+        Snowflake(JsonValue.Create(id));
+        if (_application != id || _token == null || _tokenExpires <= DateTimeOffset.UtcNow.AddSeconds(60))
+        {
+            var saved = Credential("discord-rpc-token");
+            var data = saved == null ? null : JsonNode.Parse(saved);
+            if (data?["application"]?.GetValue<string>() == id && data["expires"]?.GetValue<long>() > DateTimeOffset.UtcNow.ToUnixTimeSeconds() + 60)
+            {
+                _token = data["access"]?.GetValue<string>();
+                _tokenExpires = DateTimeOffset.FromUnixTimeSeconds(data["expires"]!.GetValue<long>());
+            }
+            else
+            {
+                string secret = Credential("discord-secret") ?? throw new InvalidDataException("Client Secret der Discord-Anwendung fehlt. In den Einstellungen unter Integrationen ergänzen.");
+                using var response = await _http.PostAsync("https://discord.com/api/oauth2/token", new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["client_id"] = id, ["client_secret"] = secret, ["grant_type"] = "client_credentials",
+                    ["scope"] = "rpc rpc.voice.read rpc.voice.write",
+                }));
+                if (!response.IsSuccessStatusCode) throw new InvalidDataException("Discord hat die Anwendung abgelehnt. Client-ID und Secret in den Einstellungen prüfen.");
+                var token = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+                _token = token?["access_token"]?.GetValue<string>();
+                int seconds = token?["expires_in"]?.GetValue<int>() ?? 0;
+                if (string.IsNullOrEmpty(_token) || seconds is < 1 or > 31_536_000) throw new InvalidDataException("Discord meldet keinen gültigen Zugang.");
+                _tokenExpires = DateTimeOffset.UtcNow.AddSeconds(seconds);
+            }
+            _application = id;
+        }
+        for (int i = 0; i < 10; i++)
+        {
+            // CurrentUserOnly: the connection is refused unless the pipe belongs to this Windows account, so a program of
+            // another account that creates "discord-ipc-N" first never receives the access token sent below.
+            var candidate = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            try { await candidate.ConnectAsync(100); _pipe = candidate; break; }
+            catch (UnauthorizedAccessException ex) { candidate.Dispose(); Log.Error("discord-pipe-owner", ex); }
+            catch (Exception ex) when (ex is TimeoutException or IOException) { candidate.Dispose(); }
+        }
+        if (_pipe == null) throw new IOException("Discord Desktop ist nicht geöffnet.");
+        var pipe = _pipe;
+        try
+        {
+            await WriteAsync(0, new { v = 1, client_id = id });
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+            JsonNode? ready;
+            do { ready = await FrameAsync(pipe, timeout.Token); } while (ready?["evt"]?.GetValue<string>() != "READY");
+            _ = ReadLoopAsync(pipe);
+            var auth = await RequestAsync("AUTHENTICATE", new { access_token = _token });
+            _user = auth?["user"]?.DeepClone();
+            _subscribedChannel = null; ClearSpeaking();
+            try { await RequestAsync("SUBSCRIBE", new { }, "VOICE_CHANNEL_SELECT"); }
+            catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }
+        }
+        catch { pipe.Dispose(); if (ReferenceEquals(_pipe, pipe)) _pipe = null; throw; }
+    }
+
+    private async Task ReadLoopAsync(NamedPipeClientStream pipe)
+    {
+        try
+        {
+            while (true)
+            {
+                var frame = await FrameAsync(pipe, CancellationToken.None);
+                if (frame == null) continue;
+                if (frame["nonce"] is JsonValue nonce && nonce.TryGetValue<string>(out var key) && _pending.TryRemove(key, out var waiter))
+                {
+                    if (frame["evt"] is JsonValue evt && evt.TryGetValue<string>(out var name) && name == "ERROR")
+                        waiter.TrySetException(new InvalidDataException("Discord hat die Aktion abgelehnt."));
+                    else waiter.TrySetResult(frame["data"]?.DeepClone());
+                }
+                else if (frame["cmd"] is JsonValue cmd && cmd.TryGetValue<string>(out var command) && command == "DISPATCH")
+                    OnEvent(frame["evt"] is JsonValue e && e.TryGetValue<string>(out var ev) ? ev : null, frame["data"]);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidDataException or JsonException or OperationCanceledException or InvalidOperationException)
+        {
+            // The next ReadAsync sees the closed pipe and reconnects; waiting requests fail right away.
+            pipe.Dispose();
+            foreach (var key in _pending.Keys)
+                if (_pending.TryRemove(key, out var waiter)) waiter.TrySetException(new IOException("Discord hat die Verbindung geschlossen."));
+            ClearSpeaking();
+        }
+    }
+
+    private async Task<JsonNode?> RequestAsync(string command, object args, string? evt = null)
+    {
+        string nonce = Guid.NewGuid().ToString("N");
+        var waiter = new TaskCompletionSource<JsonNode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[nonce] = waiter;
+        try
+        {
+            await WriteAsync(1, evt == null ? new { cmd = command, args, nonce } : (object)new { cmd = command, args, evt, nonce });
+            return await waiter.Task.WaitAsync(TimeSpan.FromSeconds(4));
+        }
+        finally { _pending.TryRemove(nonce, out _); }
+    }
+
+    private async Task WriteAsync(uint operation, object data)
+    {
+        var pipe = _pipe ?? throw new IOException("Discord ist nicht verbunden.");
+        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(data), header = new byte[8];
+        BinaryPrimitives.WriteUInt32LittleEndian(header, operation);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), bytes.Length);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
+        await _write.WaitAsync(timeout.Token);
+        try
+        {
+            await pipe.WriteAsync(header, timeout.Token);
+            await pipe.WriteAsync(bytes, timeout.Token);
+        }
+        finally { _write.Release(); }
+    }
+
+    private async Task<JsonNode?> FrameAsync(NamedPipeClientStream pipe, CancellationToken token)
+    {
+        byte[] header = new byte[8];
+        await pipe.ReadExactlyAsync(header, token);
+        uint operation = BinaryPrimitives.ReadUInt32LittleEndian(header);
+        int length = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(4));
+        if (length is < 0 or > 2_000_000) throw new InvalidDataException("Ungültiger Discord-Datenrahmen.");
+        byte[] bytes = new byte[length];
+        await pipe.ReadExactlyAsync(bytes, token);
+        if (operation == 2) throw new IOException("Discord hat die Verbindung geschlossen.");
+        if (operation == 3)
+        {
+            await WriteAsync(4, JsonNode.Parse(bytes) ?? new JsonObject());
+            return null;
+        }
+        return operation == 1 ? JsonNode.Parse(bytes) : null;
+    }
+
+    // Own and Console entries are never mixed: an own client id also requires an own secret.
+    private static string? Credential(string name) => CredentialStore.Read(name, consoleFallback: !CredentialStore.HasOwn("discord-id"));
+
+    public static object Status() => new
+    {
+        configured = CredentialStore.HasOwn("discord-id") && CredentialStore.HasOwn("discord-secret"),
+        consoleFallback = !CredentialStore.HasOwn("discord-id") && CredentialStore.Read("discord-id", consoleFallback: true) != null,
+    };
+
+    public async Task<object> ConfigureAsync(JsonNode args)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            if (args["remove"]?.GetValue<bool>() == true)
+            {
+                CredentialStore.Delete("discord-id"); CredentialStore.Delete("discord-secret");
+            }
+            else
+            {
+                string id = Snowflake(args["clientId"]);
+                string secret = args["clientSecret"]?.GetValue<string>()?.Trim() ?? "";
+                if (secret.Length is < 8 or > 256) throw new InvalidDataException("Client Secret fehlt oder ist ungültig.");
+                CredentialStore.Write("discord-id", id); CredentialStore.Write("discord-secret", secret);
+            }
+            _pipe?.Dispose(); _pipe = null; _token = null; _application = null; _retry = default; _subscribedChannel = null; ClearSpeaking();
+            _state = JsonOptions.Node(new { ready = false, message = "Discord wird geprüft." });
+        }
+        finally { _gate.Release(); }
+        return Status();
+    }
+
+    public void Dispose() { _pipe?.Dispose(); _http.Dispose(); }
+}

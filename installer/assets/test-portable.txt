@@ -1,0 +1,1 @@
+Testvariante: Daten liegen in .\data neben EmberDeck.exe, nie im echten Profil.

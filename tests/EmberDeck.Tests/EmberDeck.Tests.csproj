@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <ProjectReference Include="..\..\src\EmberDeck\EmberDeck.csproj" />
+    <!-- The setup front end targets .NET Framework; its engine rules are compiled in here to be tested. -->
+    <Compile Include="..\..\src\EmberDeck.Setup\Engine.cs" Link="Setup\Engine.cs" />
+    <Compile Include="..\..\src\EmberDeck.Setup\L.cs" Link="Setup\L.cs" />
+    <!-- The pipe server of the EmberDeck system service (FPS for the app). -->
+    <Compile Include="..\..\src\EmberDeck.CpuSensor\FrameService.cs" Link="Service\FrameService.cs" />
+  </ItemGroup>
+
+</Project>

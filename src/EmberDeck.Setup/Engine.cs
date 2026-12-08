@@ -1,0 +1,456 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Microsoft.Win32;
+
+namespace EmberDeck.Setup;
+
+/// <summary>What is embedded: the Inno Setup engine and its facts (written by scripts/Build.ps1).</summary>
+public sealed class PayloadInfo
+{
+    public string Version = "0.0.0", AppId = "", Title = "EmberDeck", EngineSha256 = "";
+    public bool TestBuild;
+    public long InstalledBytes = 320L * 1024 * 1024;
+    public bool Present;
+
+    public static PayloadInfo Read()
+    {
+        var info = new PayloadInfo();
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("payload.txt");
+        if (stream == null) return info;
+        using var reader = new StreamReader(stream);
+        foreach (var line in reader.ReadToEnd().Split('\n'))
+        {
+            var parts = line.Trim().Split(new[] { '=' }, 2);
+            if (parts.Length != 2) continue;
+            switch (parts[0])
+            {
+                case "version": info.Version = parts[1]; break;
+                case "appId": info.AppId = parts[1]; break;
+                case "title": info.Title = parts[1]; break;
+                case "testBuild": info.TestBuild = parts[1] == "true"; break;
+                case "installedBytes": long.TryParse(parts[1], out info.InstalledBytes); break;
+                case "engineSha256": info.EngineSha256 = parts[1].ToLowerInvariant(); break;
+            }
+        }
+        info.Present = Assembly.GetExecutingAssembly().GetManifestResourceInfo("engine.exe") != null;
+        return info;
+    }
+}
+
+public sealed class ExistingInstall
+{
+    public string Version = "", Location = "";
+    public bool AllUsers;
+}
+
+public sealed class InstallOptions
+{
+    public bool AllUsers = true, DesktopIcon = true, Autostart, StartAfter = true, Update, PawnIo;
+    public string Directory = "";
+}
+
+/// <summary>
+/// PawnIO: the signed driver through which the EmberDeck service reads the CPU temperature (Intel). Not shipped with
+/// EmberDeck: Setup downloads exactly this official release, checks size, SHA-256 and the Authenticode signer, keeps it
+/// locked and lets the elevated engine run it silently after checking the hash again (installer/EmberDeck.iss).
+/// </summary>
+public static class PawnIoDriver
+{
+    public const string Version = "2.2.0";
+    public const string Url = "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe";
+    public const string Sha256 = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032";
+    public const long Size = 3_410_960;
+
+    /// <summary>Installed (same check as LibreHardwareMonitor: its uninstall entry).</summary>
+    public static bool Installed()
+    {
+        foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using var key = root.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO");
+                if (key != null) return true;
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { }
+        }
+        return false;
+    }
+
+    /// <summary>The service reads the package temperature of Intel processors only.</summary>
+    public static bool IntelCpu()
+    {
+        try
+        {
+            using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = root.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            return key?.GetValue("VendorIdentifier") as string == "GenuineIntel";
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Downloads the pinned installer into a new random folder and returns it opened against changes, or null
+    /// when the download fails or the file is not exactly the expected, signed release.</summary>
+    public static async Task<FileStream?> DownloadAsync(CancellationToken token)
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        var folder = Path.Combine(Path.GetTempPath(), "EmberDeckDriver-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, "PawnIO_setup.exe");
+        try
+        {
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
+            using (var response = await http.GetAsync(Url, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(true))
+            {
+                if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is long length && length != Size) return Fail();
+                using var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(true);
+                using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                var buffer = new byte[81920]; long total = 0; int read;
+                while ((read = await input.ReadAsync(buffer, 0, buffer.Length, token).ConfigureAwait(true)) > 0)
+                {
+                    total += read;
+                    if (total > Size) return Fail();
+                    await file.WriteAsync(buffer, 0, read, token).ConfigureAwait(true);
+                }
+            }
+            return Verify(target) ?? Fail();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { return Fail(); }
+
+        FileStream? Fail() { try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } return null; }
+    }
+
+    /// <summary>Opens the file against changes and returns it only if size, SHA-256 and signer match.</summary>
+    internal static FileStream? Verify(string path, string sha256 = Sha256, long size = Size, bool checkSignature = true)
+    {
+        var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (locked.Length == size && Engine.Sha256(locked) == sha256 && (!checkSignature || Engine.SignedBy(path, NamazsoSubject))) return locked;
+        locked.Dispose();
+        return null;
+    }
+
+    internal static bool NamazsoSubject(string subject)
+    {
+        var parts = subject.Split(',').Select(p => p.Trim()).ToArray();
+        return parts.Contains("O=namazso", StringComparer.Ordinal) && parts.Contains("CN=namazso.eu", StringComparer.Ordinal);
+    }
+}
+
+public static class Engine
+{
+    private const string WebView2Client = @"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+
+    /// <summary>An existing installation of this AppId (all users first, then the current user).</summary>
+    public static ExistingInstall? FindExisting(string appId)
+    {
+        if (appId.Length == 0) return null;
+        var key = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\" + appId.TrimStart('{').Insert(0, "{") + "_is1";
+        foreach (var (hive, allUsers) in new[] { (RegistryHive.LocalMachine, true), (RegistryHive.CurrentUser, false) })
+        {
+            try
+            {
+                using var root = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+                using var entry = root.OpenSubKey(key);
+                if (entry == null) continue;
+                return new ExistingInstall
+                {
+                    Version = entry.GetValue("DisplayVersion") as string ?? "",
+                    Location = (entry.GetValue("Inno Setup: App Path") as string ?? entry.GetValue("InstallLocation") as string ?? "").TrimEnd('\\'),
+                    AllUsers = allUsers,
+                };
+            }
+            catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { }
+        }
+        return null;
+    }
+
+    public static bool WebView2Installed()
+    {
+        static bool Has(RegistryKey root, string path)
+        {
+            using var key = root.OpenSubKey(path);
+            return key?.GetValue("pv") is string pv && pv.Length > 0 && pv != "0.0.0.0";
+        }
+        try
+        {
+            using var lm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+            using var cu = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Default);
+            return Has(lm, @"SOFTWARE\" + WebView2Client) || Has(cu, @"Software\" + WebView2Client);
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { return false; }
+    }
+
+    public static string DefaultDirectory(bool allUsers, string title) => allUsers
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), title)
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", title);
+
+    /// <summary>
+    /// For all users EmberDeck goes only below Program Files. Elsewhere (e.g. C:\EmberDeck) every signed-in account
+    /// inherits write access and could replace program files that the uninstaller later runs with admin rights.
+    /// installer/EmberDeck.iss enforces the same rule for silent installs.
+    /// </summary>
+    public static bool AllowedAllUsersDirectory(string directory)
+    {
+        try
+        {
+            var full = Path.GetFullPath(directory).TrimEnd('\\') + "\\";
+            var roots = new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetEnvironmentVariable("ProgramW6432") ?? "" };
+            return roots.Where(r => r.Length > 3).Select(r => r.TrimEnd('\\') + "\\").Any(root => full.Length > root.Length && full.StartsWith(root, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return false; }
+    }
+
+    public static long FreeBytes(string directory)
+    {
+        try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(directory))!).AvailableFreeSpace; }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException) { return -1; }
+    }
+
+    public static bool WindowsSupported(out string description)
+    {
+        var version = Environment.OSVersion.Version;
+        var build = version.Build;
+        description = (build >= 22000 ? "Windows 11" : "Windows 10") + (Environment.Is64BitOperatingSystem ? " · 64 Bit" : " · 32 Bit");
+        return Environment.Is64BitOperatingSystem && version.Major >= 10 && build >= 19041;
+    }
+
+    /// <summary>
+    /// Copies the embedded engine to a fresh temporary folder and returns it opened so that nothing can change, replace
+    /// or delete it while it is open (others may only read and run it). Its SHA-256 must match the value Build.ps1
+    /// recorded, so the process Windows elevates is exactly the engine that was built.
+    /// </summary>
+    internal static FileStream ExtractEngine(PayloadInfo payload, Stream? source = null)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "EmberDeckSetup-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, "engine.exe");
+        source ??= Assembly.GetExecutingAssembly().GetManifestResourceStream("engine.exe") ?? throw new InvalidOperationException(L.T("Dieses Setup enthält keine Installationsdateien.", "This setup contains no installation files."));
+        using (source)
+        using (var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)) source.CopyTo(file);
+        var locked = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            if (payload.EngineSha256.Length != 64 || !string.Equals(Sha256(locked), payload.EngineSha256, StringComparison.Ordinal))
+                throw new InvalidOperationException(L.T("Die Installationsdateien sind beschädigt (Prüfsumme stimmt nicht). Bitte das Setup neu herunterladen.", "The installation files are damaged (checksum does not match). Please download the setup again."));
+            return locked;
+        }
+        catch { locked.Dispose(); try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } throw; }
+    }
+
+    internal static string Sha256(Stream stream)
+    {
+        using var sha = System.Security.Cryptography.SHA256.Create();
+        stream.Position = 0;
+        var hash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        stream.Position = 0;
+        return hash;
+    }
+
+    /// <summary>A new folder with an unpredictable name for the engine's log: the elevated engine never writes to a
+    /// path another program could have prepared (link) beforehand.</summary>
+    private static string NewLogPath()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"EmberDeck-Setup-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N").Substring(0, 8)}");
+        if (Directory.Exists(folder)) throw new IOException("Protokollordner existiert bereits.");
+        Directory.CreateDirectory(folder);
+        return Path.Combine(folder, "setup.log");
+    }
+
+    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; }
+
+    /// <summary>
+    /// Runs the Inno engine silently. Progress and stages come from the progress file the engine writes
+    /// (see Report in installer/EmberDeck.iss). For all users the engine is started elevated (UAC).
+    /// </summary>
+    public static async Task<Result> InstallAsync(PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token)
+    {
+        var engineLock = ExtractEngine(payload);
+        var engine = engineLock.Name;
+        var folder = Path.GetDirectoryName(engine)!;
+        // PawnIO (CPU temperature) only for all users; without it, or offline, the installation simply goes on.
+        FileStream? pawnIo = null;
+        if (options.PawnIo && options.AllUsers && !payload.TestBuild && !PawnIoDriver.Installed())
+        {
+            progress.Report((-1, "driver-download"));
+            pawnIo = await PawnIoDriver.DownloadAsync(token).ConfigureAwait(true);
+        }
+        try { return await RunEngineAsync(engine, folder, payload, options, progress, token, pawnIo?.Name).ConfigureAwait(true); }
+        finally
+        {
+            // Released only after the engine has finished; then the temporary folders go.
+            engineLock.Dispose();
+            try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (pawnIo != null)
+            {
+                var driverFolder = Path.GetDirectoryName(pawnIo.Name)!;
+                pawnIo.Dispose();
+                try { Directory.Delete(driverFolder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    private static async Task<Result> RunEngineAsync(string engine, string folder, PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token, string? pawnIo)
+    {
+        var log = NewLogPath();
+        var progressFile = Path.Combine(folder, "progress.txt");
+        var args = new List<string> { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/NOAPPRESTART=1",
+            $"/LOG=\"{log}\"", $"/PROGRESSFILE=\"{progressFile}\"", $"/DIR=\"{options.Directory}\"",
+            // Messages from the engine and the uninstaller follow the language chosen in this window.
+            "/LANG=" + L.InnoName };
+        // An update keeps the earlier choices (Inno remembers them); a new installation passes the options.
+        // Autostart is not an engine task here: Setup writes it for the signed-in user afterwards.
+        if (!options.Update) args.Add($"/TASKS=\"{(options.DesktopIcon ? "desktopicon" : "")}\"");
+        if (!payload.TestBuild) args.Add(options.AllUsers ? "/ALLUSERS" : "/CURRENTUSER");
+        if (pawnIo != null) args.Add($"/PAWNIO=\"{pawnIo}\"");
+        var start = new ProcessStartInfo(engine, string.Join(" ", args)) { UseShellExecute = true, WorkingDirectory = folder };
+        if (options.AllUsers && !payload.TestBuild) start.Verb = "runas";
+        Process process;
+        try { process = Process.Start(start) ?? throw new InvalidOperationException(L.T("Setup konnte nicht gestartet werden.", "Setup could not be started.")); }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return new Result { ExitCode = -1223, LogPath = log, Error = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”.") };
+        }
+        var read = 0;
+        while (!process.HasExited)
+        {
+            await Task.Delay(150, token).ConfigureAwait(true);
+            read = ReadProgress(progressFile, read, progress);
+        }
+        ReadProgress(progressFile, read, progress);
+        var result = new Result { ExitCode = process.ExitCode, LogPath = log };
+        if (result.ExitCode != 0) result.Error = ErrorText(result.ExitCode, progressFile, log);
+        return result;
+    }
+
+    private static int ReadProgress(string path, int alreadyRead, IProgress<(int, string)> progress)
+    {
+        string[] lines;
+        try { if (!File.Exists(path)) return alreadyRead; using var s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); lines = new StreamReader(s).ReadToEnd().Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries); }
+        catch (IOException) { return alreadyRead; }
+        foreach (var line in lines.Skip(alreadyRead))
+        {
+            if (line.StartsWith("progress ") && int.TryParse(line.Substring(9), out var p)) progress.Report((p, "copying"));
+            else if (line.StartsWith("stage ")) progress.Report((-1, line.Substring(6)));
+            else if (line == "done") progress.Report((100, "done"));
+        }
+        return lines.Length;
+    }
+
+    private static string ErrorText(int code, string progressFile, string log)
+    {
+        try
+        {
+            if (File.Exists(progressFile))
+            {
+                var error = File.ReadAllLines(progressFile).LastOrDefault(l => l.StartsWith("error "));
+                if (error != null) return error.Substring(6);
+            }
+        }
+        catch (IOException) { }
+        return code switch
+        {
+            1 => L.T("Setup konnte nicht starten.", "Setup could not start."),
+            2 => L.T("Die Installation wurde abgebrochen.", "The installation was cancelled."),
+            3 or 4 => L.T("Bei der Installation ist ein Fehler aufgetreten. Es wurde nichts Unvollständiges zurückgelassen, soweit Windows das zulässt.", "An error occurred during installation. Nothing incomplete was left behind, as far as Windows allows."),
+            5 => L.T("Windows muss neu gestartet werden, bevor EmberDeck installiert werden kann.", "Windows must restart before EmberDeck can be installed."),
+            8 => L.T("Die Installation konnte nicht vorbereitet werden.", "The installation could not be prepared."),
+            _ => L.T($"Die Installation endete mit Code {code}.", $"The installation ended with code {code}."),
+        } + (File.Exists(log) ? L.T(" Einzelheiten stehen im Protokoll.", " Details are in the log.") : "");
+    }
+
+    /// <summary>Same entry EmberDeck writes itself: starts with Windows, only when the panel is connected.</summary>
+    public static void SetAutostart(string directory)
+    {
+        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        key?.SetValue("EmberDeck", "\"" + Path.Combine(directory, "EmberDeck.exe") + "\" --autostart");
+    }
+
+    /// <summary>Update mode of a new installation for EmberDeck's first start (read and removed there, AppInfo.TakeInstallerUpdateMode).</summary>
+    public static void SetUpdateMode(bool automatic)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(@"Software\EmberDeck");
+            key?.SetValue("UpdateMode", automatic ? "auto" : "manual");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+    }
+
+    /// <summary>Downloads Microsoft's WebView2 Evergreen bootstrapper and installs the runtime (only when missing and asked for).</summary>
+    public static async Task<bool> InstallWebView2Async(CancellationToken token)
+    {
+        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        var folder = Path.Combine(Path.GetTempPath(), "EmberDeckWebView2-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(folder);
+        var target = Path.Combine(folder, "MicrosoftEdgeWebview2Setup.exe");
+        using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(2) })
+        using (var response = await http.GetAsync("https://go.microsoft.com/fwlink/p/?LinkId=2124703", token).ConfigureAwait(true))
+        {
+            response.EnsureSuccessStatusCode();
+            using var file = File.Create(target);
+            await response.Content.CopyToAsync(file).ConfigureAwait(true);
+        }
+        // Only a file with a valid Authenticode signature from Microsoft is run, and it stays locked against changes
+        // from the check until it has finished.
+        using (new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (!SignedByMicrosoft(target)) throw new InvalidOperationException(L.T("Die heruntergeladene Datei ist nicht gültig von Microsoft signiert und wurde nicht ausgeführt.", "The downloaded file is not validly signed by Microsoft and was not run."));
+            using var process = Process.Start(new ProcessStartInfo(target, "/silent /install") { UseShellExecute = true });
+            if (process == null) return false;
+            await Task.Run(() => process.WaitForExit(), token).ConfigureAwait(true);
+        }
+        try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return WebView2Installed();
+    }
+
+    /// <summary>The signer's subject names Microsoft Corporation exactly (O= and CN=), not merely contains the text.</summary>
+    internal static bool MicrosoftSubject(string subject)
+    {
+        var parts = subject.Split(',').Select(p => p.Trim()).ToArray();
+        return parts.Contains("O=Microsoft Corporation", StringComparer.Ordinal) && parts.Contains("CN=Microsoft Corporation", StringComparer.Ordinal);
+    }
+
+    private static bool SignedByMicrosoft(string path) => SignedBy(path, MicrosoftSubject);
+
+    /// <summary>Valid Authenticode signature (revocation checked for the whole chain) by a signer whose subject passes
+    /// <paramref name="subjectOk"/>.</summary>
+    internal static bool SignedBy(string path, Func<string, bool> subjectOk)
+    {
+        var file = new WinTrustFileInfo { StructSize = (uint)Marshal.SizeOf<WinTrustFileInfo>(), FilePath = path };
+        var filePointer = Marshal.AllocHGlobal(Marshal.SizeOf<WinTrustFileInfo>());
+        try
+        {
+            Marshal.StructureToPtr(file, filePointer, false);
+            // WTD_REVOKE_WHOLECHAIN + WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT: a revoked Microsoft certificate is refused.
+            var data = new WinTrustData { StructSize = (uint)Marshal.SizeOf<WinTrustData>(), UiChoice = 2, RevocationChecks = 1, UnionChoice = 1, FileInfo = filePointer, StateAction = 0, ProvFlags = 0x80 };
+            var action = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE"); // WINTRUST_ACTION_GENERIC_VERIFY_V2
+            if (WinVerifyTrust(IntPtr.Zero, ref action, ref data) != 0) return false;
+        }
+        finally { Marshal.FreeHGlobal(filePointer); }
+        try { return subjectOk(System.Security.Cryptography.X509Certificates.X509Certificate.CreateFromSignedFile(path).Subject); }
+        catch (System.Security.Cryptography.CryptographicException) { return false; }
+    }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct WinTrustFileInfo { public uint StructSize; [MarshalAs(UnmanagedType.LPWStr)] public string FilePath; public IntPtr File; public IntPtr KnownSubject; }
+    [StructLayout(LayoutKind.Sequential)] private struct WinTrustData { public uint StructSize; public IntPtr PolicyCallbackData, SipClientData; public uint UiChoice, RevocationChecks, UnionChoice; public IntPtr FileInfo; public uint StateAction; public IntPtr StateData; public IntPtr UrlReference; public uint ProvFlags, UiContext; public IntPtr SignatureSettings; }
+    [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] private static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref WinTrustData data);
+
+    /// <summary>Starts the installed EmberDeck without admin rights (Setup itself runs as the signed-in user).
+    /// <paramref name="language"/> ("de"/"en") preselects the language of EmberDeck's own first-run setup.</summary>
+    public static void StartApp(string directory, bool testBuild, string language = "de")
+    {
+        var exe = Path.Combine(directory, "EmberDeck.exe");
+        // A test build starts with its own data folder, so it never reads or writes the real profile.
+        var args = (testBuild ? $"--first-run \"--data-dir={Path.Combine(Path.GetTempPath(), "EmberDeckTestData")}\"" : "--first-run") + (language is "en" ? " --language=en" : " --language=de");
+        if (File.Exists(exe)) Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, WorkingDirectory = directory });
+    }
+}

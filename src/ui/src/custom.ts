@@ -1,0 +1,235 @@
+// Widget builder: blocks (text, value, ring, bar, graph, image, button, switch) bound to live data and actions.
+// Pure logic only (no React), so the profile validation and the tests can use it.
+import { hotkeyActions, isHotkeyAction, type HotkeyAction } from "./hotkeys";
+import { isPowerAction, type PowerAction } from "./power";
+import type { Notification, Snapshot } from "./types";
+import { labels, locale, msg, t } from "./i18n";
+
+export const blockTypes = ["text", "value", "ring", "bar", "graph", "image", "button", "toggle"] as const;
+export type BlockType = (typeof blockTypes)[number];
+export const blockLabels: Record<BlockType, string> = labels({ text: msg("Text"), value: msg("Wert"), ring: msg("Ring"), bar: msg("Balken"), graph: msg("Verlauf"), image: msg("Bild"), button: msg("Knopf"), toggle: msg("Schalter") });
+
+export type DataSource =
+  | { kind: "sensor"; id: string }
+  | { kind: "media"; field: "title" | "artist" | "album" | "progress" | "playing" }
+  | { kind: "ha"; entity: string }
+  | { kind: "network"; field: "down" | "up" | "ping" }
+  | { kind: "time"; field: "time" | "date" | "weekday" | "seconds" }
+  | { kind: "discord"; field: "channel" | "members" | "speaking" | "muted" }
+  | { kind: "audio"; field: "volume" | "micMuted" }
+  | { kind: "game"; field: "title" | "fps" | "low1" }
+  | { kind: "deck"; field: "unread" | "pending" | "dnd" }
+  | { kind: "formula"; expr: string; vars: Record<string, DataSource> };
+export type Action =
+  | { kind: "deck"; action: HotkeyAction }
+  | { kind: "shortcut"; id: string }
+  // confirm: set on actions from an imported file (profile, widget template); they ask before running.
+  | { kind: "ha"; entity: string; confirm?: boolean }
+  | { kind: "url"; url: string; confirm?: boolean }
+  | { kind: "power"; action: PowerAction };
+export interface Rule { op: ">" | "<" | "=" | "!="; value: string; color?: string; hide?: boolean }
+export interface Block {
+  id: string;
+  type: BlockType;
+  label?: string;
+  /** Text block: template; {wert} is replaced by the source value. */
+  text?: string;
+  source?: DataSource;
+  unit?: string;
+  decimals?: number;
+  min?: number;
+  max?: number;
+  size?: "s" | "m" | "l";
+  color?: string;
+  image?: string;
+  action?: Action;
+  longAction?: Action;
+  rules?: Rule[];
+}
+export interface CustomWidget { layout: "row" | "column" | "grid"; columns?: number; blocks: Block[] }
+export interface WidgetTemplate { id: string; name: string; custom: CustomWidget }
+/** Starting point of a new built widget: CPU ring with a warning colour, ping and a mute button. */
+export const sampleCustom = (): CustomWidget => ({ layout: "row", blocks: [
+  { id: crypto.randomUUID(), type: "ring", label: "CPU", source: { kind: "sensor", id: "windows/cpu/load" }, unit: "%", min: 0, max: 100, rules: [{ op: ">", value: "80", color: "#ff9b8f" }] },
+  { id: crypto.randomUUID(), type: "value", label: "Ping", source: { kind: "network", field: "ping" }, unit: "ms" },
+  { id: crypto.randomUUID(), type: "button", label: t("Mikro stumm"), action: { kind: "deck", action: "micMute" } },
+] });
+
+/* ---------- reading data ---------- */
+export type Reading = { value: number | null; text: string | null };
+export type Context = { snapshot: Snapshot; notifications: Notification[]; pending: number; dnd: boolean; now: Date };
+const num = (value: number | null | undefined): Reading => ({ value: value ?? null, text: value == null ? null : String(value) });
+const txt = (text: string | null | undefined): Reading => {
+  const n = text != null && text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : null;
+  return { value: n, text: text ?? null };
+};
+export function readSource(source: DataSource | undefined, ctx: Context, depth = 0): Reading {
+  if (!source) return { value: null, text: null };
+  const s = ctx.snapshot;
+  switch (source.kind) {
+    case "sensor": return num(s.sensors.find((x) => x.id === source.id)?.value);
+    case "media": {
+      const m = s.media;
+      if (!m?.available) return { value: null, text: null };
+      if (source.field === "progress") return num(m.duration ? Math.round((m.position ?? 0) / m.duration * 100) : null);
+      if (source.field === "playing") return { value: m.playing ? 1 : 0, text: m.playing ? t("läuft") : "pausiert" };
+      return txt(m[source.field] ?? null);
+    }
+    case "ha": { const e = s.haControls?.find((x) => x.id === source.entity); return e ? { ...txt(e.state), value: e.state === "on" ? 1 : e.state === "off" ? 0 : txt(e.state).value } : { value: null, text: null }; }
+    case "network": {
+      const n = s.network;
+      if (!n?.connected) return { value: null, text: null };
+      const mbit = (b: number | null | undefined) => b == null ? null : Math.round(b * 8 / 10_000) / 100;
+      return num(source.field === "ping" ? n.pingInternet : mbit(source.field === "down" ? n.downBytes : n.upBytes));
+    }
+    case "time": {
+      const d = ctx.now;
+      if (source.field === "seconds") return num(d.getSeconds());
+      const text = source.field === "time" ? d.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })
+        : source.field === "date" ? d.toLocaleDateString(locale(), { day: "numeric", month: "long" }) : d.toLocaleDateString(locale(), { weekday: "long" });
+      return { value: null, text };
+    }
+    case "discord": {
+      const v = s.discord?.voice;
+      if (source.field === "channel") return txt(v?.name ?? null);
+      if (source.field === "members") return num(v ? v.voice_states?.length ?? 0 : null);
+      if (source.field === "muted") return { value: s.discord?.audio?.mute ? 1 : 0, text: s.discord?.audio?.mute ? "stumm" : "an" };
+      const names = (s.discordSpeaking ?? []).map((id) => v?.voice_states?.find((m) => m.user.id === id)).filter(Boolean).map((m) => m!.nick || m!.user.global_name || m!.user.username);
+      return { value: names.length, text: names.join(", ") || "niemand" };
+    }
+    case "audio": {
+      const out = s.audio?.devices.find((d) => d.active && d.flow === "Render"), mic = s.audio?.devices.find((d) => d.active && d.flow === "Capture");
+      return source.field === "volume" ? num(out ? Math.round(out.volume * 100) : null) : { value: mic ? (mic.mute ? 1 : 0) : null, text: mic ? (mic.mute ? "stumm" : "an") : null };
+    }
+    case "game": return source.field === "title" ? txt(s.game?.title ?? null) : num(source.field === "fps" ? s.fps?.value : s.fps?.low1 ?? null);
+    case "deck": return source.field === "unread" ? num(ctx.notifications.filter((n) => !n.read).length) : source.field === "pending" ? num(ctx.pending) : { value: ctx.dnd ? 1 : 0, text: ctx.dnd ? t("an") : t("aus") };
+    case "formula": {
+      if (depth > 2) return { value: null, text: null };
+      const vars: Record<string, number | null> = {};
+      for (const [name, src] of Object.entries(source.vars)) vars[name] = readSource(src, ctx, depth + 1).value;
+      return num(evaluate(source.expr, vars));
+    }
+  }
+}
+
+/* ---------- formulas: + - * / ( ), numbers and variable names; no code is executed ---------- */
+export function evaluate(expr: string, vars: Record<string, number | null>): number | null {
+  const tokens = expr.match(/\d+(?:[.,]\d+)?|[A-Za-z_]\w*|[-+*/()]/g);
+  if (!tokens || tokens.join("").length !== expr.replace(/\s+/g, "").length) return null;
+  let i = 0;
+  const peek = () => tokens[i];
+  const factor = (): number | null => {
+    const t = tokens[i++];
+    if (t === undefined) return null;
+    if (t === "-") { const v = factor(); return v == null ? null : -v; }
+    if (t === "(") { const v = sum(); if (tokens[i++] !== ")") return null; return v; }
+    if (/^\d/.test(t)) return Number(t.replace(",", "."));
+    if (/^[A-Za-z_]/.test(t)) return Object.hasOwn(vars, t) ? vars[t] : null;
+    return null;
+  };
+  const product = (): number | null => {
+    let v = factor();
+    while (peek() === "*" || peek() === "/") {
+      const op = tokens[i++], r = factor();
+      if (v == null || r == null) return null;
+      v = op === "*" ? v * r : r === 0 ? null : v / r;
+    }
+    return v;
+  };
+  const sum = (): number | null => {
+    let v = product();
+    while (peek() === "+" || peek() === "-") {
+      const op = tokens[i++], r = product();
+      if (v == null || r == null) return null;
+      v = op === "+" ? v + r : v - r;
+    }
+    return v;
+  };
+  const result = sum();
+  return i === tokens.length && result != null && Number.isFinite(result) ? result : null;
+}
+
+/* ---------- rules: colour or hide a block depending on its value ---------- */
+export function applyRules(rules: Rule[] | undefined, reading: Reading): { color?: string; hide: boolean } {
+  let color: string | undefined, hide = false;
+  for (const rule of rules ?? []) {
+    const target = Number(rule.value.replace(",", "."));
+    const numeric = reading.value != null && Number.isFinite(target);
+    const hit = rule.op === "=" ? (numeric ? reading.value === target : reading.text === rule.value)
+      : rule.op === "!=" ? (numeric ? reading.value !== target : reading.text !== rule.value)
+      : numeric && (rule.op === ">" ? reading.value! > target : reading.value! < target);
+    if (hit) { if (rule.color) color = rule.color; if (rule.hide) hide = true; }
+  }
+  return { color, hide };
+}
+export function formatReading(block: Pick<Block, "decimals" | "unit">, r: Reading) {
+  if (r.value != null) return r.value.toLocaleString(locale(), { minimumFractionDigits: block.decimals ?? 0, maximumFractionDigits: block.decimals ?? 0 });
+  return r.text ?? "—";
+}
+
+/* ---------- validation ---------- */
+const str = (v: unknown, max: number) => typeof v === "string" && v.length <= max;
+const color = (v: unknown) => v === undefined || (typeof v === "string" && /^#[\da-f]{6}$/i.test(v));
+function validSource(s: unknown, depth = 0): boolean {
+  const x = s as Record<string, unknown>;
+  if (!x || typeof x !== "object") return false;
+  const field = (...allowed: string[]) => allowed.includes(x.field as string);
+  switch (x.kind) {
+    case "sensor": return str(x.id, 300);
+    case "media": return field("title", "artist", "album", "progress", "playing");
+    case "ha": return str(x.entity, 200);
+    case "network": return field("down", "up", "ping");
+    case "time": return field("time", "date", "weekday", "seconds");
+    case "discord": return field("channel", "members", "speaking", "muted");
+    case "audio": return field("volume", "micMuted");
+    case "game": return field("title", "fps", "low1");
+    case "deck": return field("unread", "pending", "dnd");
+    case "formula": return depth < 2 && str(x.expr, 200) && !!x.vars && typeof x.vars === "object" && Object.keys(x.vars as object).length <= 6
+      && Object.entries(x.vars as object).every(([k, v]) => /^[A-Za-z_]\w{0,19}$/.test(k) && validSource(v, depth + 1));
+    default: return false;
+  }
+}
+export function validAction(a: unknown): boolean {
+  const x = a as Record<string, unknown>;
+  if (!x || typeof x !== "object") return false;
+  switch (x.kind) {
+    case "deck": return typeof x.action === "string" && isHotkeyAction(x.action);
+    case "shortcut": return str(x.id, 100);
+    case "ha": return str(x.entity, 200) && (x.confirm === undefined || typeof x.confirm === "boolean");
+    case "url": return typeof x.url === "string" && x.url.length <= 2000 && /^https?:\/\//i.test(x.url) && (x.confirm === undefined || typeof x.confirm === "boolean");
+    case "power": return isPowerAction(x.action);
+    default: return false;
+  }
+}
+function validBlock(b: unknown): boolean {
+  const x = b as Block;
+  return !!x && typeof x === "object" && str(x.id, 64) && blockTypes.includes(x.type)
+    && (x.label === undefined || str(x.label, 60)) && (x.text === undefined || str(x.text, 200)) && (x.unit === undefined || str(x.unit, 12))
+    && (x.decimals === undefined || (Number.isInteger(x.decimals) && x.decimals >= 0 && x.decimals <= 3))
+    && (x.min === undefined || Number.isFinite(x.min)) && (x.max === undefined || Number.isFinite(x.max))
+    && (x.size === undefined || ["s", "m", "l"].includes(x.size)) && color(x.color)
+    && (x.image === undefined || (x.image.length <= 400_000 && /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(x.image)))
+    && (x.source === undefined || validSource(x.source)) && (x.action === undefined || validAction(x.action)) && (x.longAction === undefined || validAction(x.longAction))
+    && (x.rules === undefined || (Array.isArray(x.rules) && x.rules.length <= 6 && x.rules.every((r) => r && [">", "<", "=", "!="].includes(r.op) && str(r.value, 60) && color(r.color) && (r.hide === undefined || typeof r.hide === "boolean"))));
+}
+export function validCustom(c: unknown): c is CustomWidget {
+  const x = c as CustomWidget;
+  return !!x && typeof x === "object" && ["row", "column", "grid"].includes(x.layout) && (x.columns === undefined || (Number.isInteger(x.columns) && x.columns >= 1 && x.columns <= 6))
+    && Array.isArray(x.blocks) && x.blocks.length >= 1 && x.blocks.length <= 12 && x.blocks.every(validBlock);
+}
+/** Actions from an imported file that switch something in Home Assistant or open a web page ask before each run
+ * (the file and its button labels may come from someone else). Choosing the action again in the builder drops it. */
+export function markImportedAction(a: Action | undefined): void {
+  if (a && (a.kind === "ha" || a.kind === "url")) a.confirm = true;
+}
+export function markImportedCustom(c: CustomWidget): CustomWidget {
+  for (const b of c.blocks) { markImportedAction(b.action); markImportedAction(b.longAction); }
+  return c;
+}
+export const validTemplate = (t: unknown): t is WidgetTemplate => {
+  const x = t as WidgetTemplate;
+  return !!x && typeof x === "object" && str(x.id, 64) && typeof x.name === "string" && x.name.length > 0 && x.name.length <= 60 && validCustom(x.custom);
+};
+export const actionLabel = (a: Action | undefined, shortcuts: { id: string; label: string }[]) => !a ? t("Keine")
+  : a.kind === "deck" ? hotkeyActions[a.action] : a.kind === "shortcut" ? t("Shortcut: {label}", { label: shortcuts.find((s) => s.id === a.id)?.label ?? t("fehlt") })
+  : a.kind === "ha" ? `Home Assistant: ${a.entity}` : a.kind === "url" ? t("Webseite: {url}", { url: a.url }) : `PC: ${a.action}`;

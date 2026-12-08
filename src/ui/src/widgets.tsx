@@ -1,0 +1,1263 @@
+import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { Dialog } from "./dialogs";
+import {
+  Activity,
+  AudioLines,
+  Bell,
+  Bot,
+  CalendarDays,
+  ChevronRight,
+  Clock3,
+  CloudSun,
+  ExternalLink,
+  Gamepad2,
+  Headphones,
+  HeadphoneOff,
+  LoaderCircle,
+  Gauge,
+  Lightbulb,
+  Wifi,
+  Timer,
+  AppWindow,
+  Monitor,
+  Mic,
+  MicOff,
+  BellOff,
+  LayoutGrid,
+  Minus,
+  Plus,
+  Music2,
+  Pause,
+  PhoneOff,
+  Play,
+  Radio,
+  Repeat2,
+  RotateCcw,
+  Shuffle,
+  Star,
+  SkipBack,
+  SkipForward,
+  Sun,
+  Volume2,
+  VolumeX,
+  type LucideIcon,
+  Power,
+  Blocks,
+} from "lucide-react";
+import { PowerWidget } from "./PowerWidget";
+import { CustomWidgetView } from "./CustomWidget";
+import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
+import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
+
+import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
+import { forecastStart } from './weather';
+import { fitVoiceGrid, type VoiceLayout } from "./voice";
+export const stepLabel = (step: string | undefined) =>
+  step
+    ? ((
+        {
+          commandExecution: t("Führt Befehl aus"),
+          fileChange: t("Bearbeitet Dateien"),
+          mcpToolCall: t("Verwendet Werkzeug"),
+          reasoning: t("Denkt nach"),
+          agentMessage: t("Antwortet"),
+          userMessage: t("Aufgabe übernommen"),
+        } as Record<string, string>
+      )[step] ?? step)
+    : "";
+import type {
+  AgentSession,
+  DiscordVoiceMember,
+  RateWindow,
+  Sensor,
+  Weather,
+  Widget,
+  WidgetKind,
+} from "./types";
+import { locale, t } from "./i18n";
+
+const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
+  game: Gamepad2,
+  clock: Clock3,
+  weather: CloudSun,
+  sensors: Activity,
+  media: Music2,
+  mixer: AudioLines,
+  controls: Sun,
+  agents: Bot,
+  shortcuts: Gamepad2,
+  oled: OledIcon,
+  discord: DiscordLogo,
+  notifications: Bell,
+  limits: Gauge,
+  audiodevices: Headphones,
+  homecontrols: Lightbulb,
+  network: Wifi,
+  timer: Timer,
+  calendar: CalendarDays,
+  windows: AppWindow,
+  volume: Volume2,
+  micmute: Mic,
+  dnd: BellOff,
+  power: Power,
+  custom: Blocks,
+};
+export function WidgetIcon({ kind }: { kind: WidgetKind }) {
+  const Icon = icons[kind];
+  return <Icon size={17} strokeWidth={1.7} />;
+}
+export function Empty({
+  icon: Icon = Radio,
+  title,
+  detail,
+  action,
+}: {
+  icon?: LucideIcon;
+  title: string;
+  detail?: string;
+  action?: () => void;
+}) {
+  return (
+    <div className="empty-state">
+      <Icon size={30} strokeWidth={1.4} />
+      <strong>{title}</strong>
+      {detail && <span>{detail}</span>}
+      {action && (
+        <button className="text-button" onClick={action}>
+          {t("Einrichten")}{" "}<ChevronRight size={14} />
+        </button>
+      )}
+    </div>
+  );
+}
+export function Slider({
+  label,
+  value,
+  onCommit,
+  disabled = false,
+  stepButtons = false,
+  volume = false,
+}: {
+  label: string;
+  value: number;
+  onCommit: (value: number) => void;
+  disabled?: boolean;
+  stepButtons?: boolean;
+  volume?: boolean;
+}) {
+  const [draft, setDraft] = useState(value);
+  const dragging = useRef(false);
+  const changed = useRef(false);
+  useEffect(() => {
+    if (!dragging.current) setDraft(value);
+  }, [value]);
+  const commit = () => {
+    dragging.current = false;
+    if (changed.current) {
+      changed.current = false;
+      onCommit(draft);
+    }
+  };
+  const step = (amount: number) => {const next=Math.max(0,Math.min(1,Math.round((draft+amount)*100)/100));setDraft(next);onCommit(next);};
+  return (
+    <div className={`slider-control ${stepButtons?"with-steps":""} ${volume ? "volume-bar" : ""}`}>
+    {stepButtons&&<button className="slider-step" disabled={disabled||draft<=0} aria-label={`${label} verringern`} onClick={()=>step(-.01)}><Minus size={24}/></button>}
+    <input
+      className="touch-slider"
+      type="range"
+      aria-label={label}
+      min="0"
+      max="100"
+      step="1"
+      value={Math.round(draft * 100)}
+      style={{ "--slider-fill": `${Math.round(draft * 100)}%` } as CSSProperties}
+      disabled={disabled}
+      onPointerDown={() => {
+        dragging.current = true;
+      }}
+      onChange={(event) => {
+        changed.current = true;
+        setDraft(Number(event.target.value) / 100);
+      }}
+      onPointerUp={commit}
+      onPointerCancel={() => {
+        dragging.current = false;
+        changed.current = false;
+        setDraft(value);
+      }}
+      onKeyUp={commit}
+      onBlur={commit}
+    />
+    {stepButtons&&<button className="slider-step" disabled={disabled||draft>=1} aria-label={t("{label} erhöhen", { label: label })} onClick={()=>step(.01)}><Plus size={24}/></button>}
+    {volume && <output aria-hidden="true">{Math.round(draft*100)}%</output>}
+    </div>
+  );
+}
+export type LibraryGame = { id: string; title: string; source: string; lastPlayed?: number | null };
+const playedAgo = (seconds: number) => {
+  const days = Math.floor((Date.now() / 1000 - seconds) / 86_400);
+  return days <= 0 ? t("Heute gespielt") : days === 1 ? t("Gestern gespielt") : days < 30 ? t("Vor {days} Tagen", { days: days }) : new Date(seconds * 1000).toLocaleDateString(locale(), { month: "short", year: "numeric" });
+};
+// Covers are loaded lazily per game and kept for the session (the backend caches them on disk).
+const coverCache = new Map<string, string | null>();
+export function GameCover({ game }: { game: LibraryGame }) {
+  const { run } = useDeck();
+  const [src, setSrc] = useState(coverCache.get(game.id));
+  useEffect(() => {
+    if (coverCache.has(game.id)) return;
+    let live = true;
+    void run<string | null>("games.cover", { id: game.id }).then((value) => {
+      coverCache.set(game.id, value ?? null);
+      if (live) setSrc(value ?? null);
+    });
+    return () => { live = false; };
+  }, [game.id, run]);
+  const icon = src?.startsWith("data:image/png");
+  return <span className={`game-cover ${icon ? "is-icon" : ""} ${src === undefined ? "loading" : ""}`}>
+    {src ? <img src={src} alt="" draggable={false} /> : <span className="game-initials">{game.title.split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase()}</span>}
+  </span>;
+}
+export function GameLibrary() {
+  const { run, toast } = useDeck();
+  const [games, setGames] = useState<LibraryGame[] | null>(null);
+  const [starting, setStarting] = useState("");
+  useEffect(() => {
+    let live = true;
+    const load = () => void run<LibraryGame[]>("games.library").then((list) => { if (live) setGames(Array.isArray(list) ? list : []); });
+    load();
+    const timer = setInterval(load, 120_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [run]);
+  const launch = async (game: LibraryGame) => {
+    setStarting(game.id);
+    if (await run("games.launch", { id: game.id })) toast(t("{title} wird gestartet …", { title: game.title }));
+    window.setTimeout(() => setStarting((current) => (current === game.id ? "" : current)), 5000);
+  };
+  if (games === null) return <Empty icon={LoaderCircle} title={t("Spiele werden gesucht …")} />;
+  if (!games.length) return <Empty icon={Gamepad2} title={t("Keine Spiele gefunden")} detail={t("Steam- und Epic-Bibliotheken werden automatisch gelesen.")} />;
+  return <div className="game-library">
+    <div className="game-library-head"><span>{t("Deine Spiele")}</span><small>{games.length}</small></div>
+    <div className="game-grid">
+      {games.map((game) => <button key={game.id} className={`game-tile ${starting === game.id ? "starting" : ""}`} onClick={() => void launch(game)} aria-label={`${game.title} starten`}>
+        <GameCover game={game} />
+        <span className="game-tile-title">{game.title}</span>
+        <small>{starting === game.id ? t("Startet …") : game.lastPlayed ? playedAgo(game.lastPlayed) : game.source}</small>
+      </button>)}
+    </div>
+  </div>;
+}
+function GameWidget() {
+  const { snapshot } = useDeck();
+  const game = snapshot.game;
+  if (!game) return <GameLibrary />;
+  return <div className="game-card">
+    {game?.artwork && <img className="game-art" src={game.artwork} alt={game.title}/>}
+    <div className="game-caption"><span><Gamepad2 size={19}/>{game ? t("Du spielst") : "Gaming"}</span>
+      <h2>{game?.title || t("Bereit für dein Spiel")}</h2><p>{game ? game.source : t("Spiele aus Steam und Epic werden automatisch erkannt.")}</p></div>
+  </div>;
+}
+export function ClockWidget({ widget }: { widget: Widget }) {
+  const seconds = widget.config.showSeconds ?? false;
+  const hour12 = useDeck().profile.settings.clock24 === false;
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="clock-content">
+      <div className="clock-digits">
+        {now.toLocaleTimeString(hour12 ? "en-US" : locale(), {
+          hour: hour12 ? "numeric" : "2-digit",
+          minute: "2-digit",
+          hour12,
+          ...(seconds ? { second: "2-digit" } : {}),
+        })}
+      </div>
+      {(widget.config.showDate ?? true) && <p>
+        <CalendarDays size={25} strokeWidth={1.7} />
+        {now.toLocaleDateString(locale(), {
+          weekday: "long",
+          day: "numeric",
+          month: "long",
+        })}
+      </p>}
+
+    </div>
+  );
+}
+export function weatherLabel(code: number) {
+  if (code === 0) return t("Klar");
+  if (code <= 3) return t("Bewölkt");
+  if (code <= 48) return t("Nebel");
+  if (code <= 67) return t("Regen");
+  if (code <= 77) return t("Schnee");
+  if (code <= 82) return t("Regenschauer");
+  if (code <= 86) return t("Schneeschauer");
+  return t("Gewitter");
+}
+export function WeatherWidget() {
+  const { profile, run } = useDeck();
+  const [weather, setWeather] = useState<Weather>();
+  const [error, setError] = useState(false);
+  const config = profile.settings.weather;
+  useEffect(() => {
+    if (!config.enabled) {
+      setWeather(undefined);
+      return;
+    }
+    let live = true;
+    const load = async () => {
+      const result = await run<Weather>("weather.read", config);
+      if (live) {
+        setWeather(result);
+        setError(!result);
+      }
+    };
+    void load();
+    const timer = setInterval(() => void load(), 900_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [config.enabled, config.latitude, config.longitude, config.unit, run]);
+  if (!config.enabled)
+    return (
+      <Empty
+        icon={CloudSun}
+        title={t("Dein Wetter, dein Standort")}
+        detail={t("Standort in den Einstellungen wählen.")}
+      />
+    );
+  if (!weather)
+    return (
+      <Empty
+        icon={error ? CloudSun : LoaderCircle}
+        title={error ? t("Wetter nicht erreichbar") : t("Wetter wird geladen …")}
+        detail="Open-Meteo"
+      />
+    );
+  const data = weather.data;
+  const start = forecastStart(data.hourly.time,data.current.time);
+  return (
+    <div className="weather-content">
+      <div className="weather-now">
+        <CloudSun size={44} strokeWidth={1.2} />
+        <div>
+          <strong>{Math.round(data.current.temperature_2m)}°</strong>
+          <span>
+            {t(config.name)} · {weatherLabel(data.current.weather_code)}
+          </span>
+        </div>
+      </div>
+      <div className="forecast">
+        {data.hourly.time.slice(start, start + 4).map((time, i) => (
+          <div key={time}>
+            <span>{time.slice(11, 16)}</span>
+            <strong>
+              {Math.round(data.hourly.temperature_2m[start + i])}°
+            </strong>
+          </div>
+        ))}
+      </div>
+      <div className="daily-forecast">
+        {data.daily.time.slice(0, 3).map((time, i) => (
+          <span key={time}>
+            {new Date(time + "T12:00:00").toLocaleDateString(locale(), {
+              weekday: "short",
+            })}{" "}
+            {Math.round(data.daily.temperature_2m_min[i])}° /{" "}
+            {Math.round(data.daily.temperature_2m_max[i])}°
+          </span>
+        ))}
+      </div>
+      <small className="attribution">{t("Open-Meteo · CC BY 4.0")}</small>
+    </div>
+  );
+}
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return <div className="sparkline-placeholder" />;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = Math.max(1, max - min);
+  const points = values
+    .map(
+      (value, i) =>
+        `${(i / (values.length - 1)) * 100},${27 - ((value - min) / range) * 24}`,
+    )
+    .join(" ");
+  return (
+    <svg
+      className="sparkline"
+      viewBox="0 0 100 30"
+      preserveAspectRatio="none"
+      aria-label={t("Sensorverlauf")}
+    >
+      <polygon points={`0,30 ${points} 100,30`} fill="currentColor" opacity="0.16" />
+      <polyline
+        points={points}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}
+function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
+  const { snapshot } = useDeck();
+  const [sensors, setSensors] = useState<Sensor[]>([]);
+  const last = useRef(0);
+  const samples = useRef<Record<string, number[]>>({});
+  useEffect(() => {
+    if (Date.now() - last.current < (widget.config.pollSeconds ?? 2) * 1000)
+      return;
+    last.current = Date.now();
+    const preferred = widget.config.sensorIds;
+    const defaults = defaultSensorIds(snapshot.sensors);
+    const selected = (preferred?.length ? preferred : defaults).map(
+      (id) =>
+        snapshot.sensors.find((s) => s.id === id) ?? {
+          id,
+          name: id === "unavailable/gpu/load" ? "GPU" : id,
+          group: "",
+          kind: "",
+          unit: "",
+          value: null,
+        },
+    );
+    setSensors(selected);
+    for (const sensor of selected)
+      if (sensor.value !== null) {
+        samples.current[sensor.id] = [
+          ...(samples.current[sensor.id] ?? []),
+          sensor.value,
+        ].slice(-60);
+
+      }
+  }, [snapshot.sensors, widget.config]);
+  if (!sensors.length)
+    return (
+      <Empty
+        icon={Activity}
+        title={t("Sensoren werden erkannt …")}
+        detail={t("Keine simulierten Messwerte.")}
+      />
+    );
+  return (
+    <div
+      className={`sensor-list ${widget.config.display === "graph" ? "graphs" : ""} ${!widget.config.sensorIds?.length ? "default-sensors" : ""}`}
+    >
+      {sensors.map((sensor) => {
+        const category = sensor.id === "windows/cpu/load" ? "CPU" : sensor.id === "windows/ram/load" ? "RAM" : sensor.id.startsWith("/gpu-") || sensor.id === "unavailable/gpu/load" ? "GPU" : null;
+        const Icon = category === "CPU" ? CpuIcon : category === "RAM" ? RamIcon : category === "GPU" ? GpuIcon : Activity;
+        const temperature = category === "CPU" ? processorTemperature(snapshot.sensors) : category === "GPU" ? graphicsTemperature(snapshot.sensors,sensor.group) : undefined;
+        const ramUsed = snapshot.sensors.find(s => s.id === "windows/ram/used")?.value;
+        const ramTotal = snapshot.sensors.find(s => s.id === "windows/ram/total")?.value;
+        return (
+        <div className="sensor-row" key={sensor.id}>
+          {category && <Icon className="sensor-symbol" size={36} strokeWidth={1.5} aria-hidden="true" />}
+          <div className="sensor-caption">
+            <span title={`${sensor.group} · ${t(sensor.name)}`}>
+              {category ?? t(sensor.name)}
+            </span>
+            <strong
+              className={
+                sensor.value === null ? "unavailable" :
+                sensor.value !== null &&
+                widget.config.warning !== undefined &&
+                sensor.value >= widget.config.warning
+                  ? "warning"
+                  : ""
+              }
+            >
+              {sensor.value === null
+                ? "—"
+                : sensor.value.toLocaleString(locale(), {
+                    maximumFractionDigits: sensor.unit === "%" ? 0 : 1,
+                  })}
+              <small>
+                {sensor.value === null ? t("Nicht verfügbar") : sensor.unit}
+              </small>
+            </strong>
+          </div>
+          {category === "CPU" && temperature?.value == null && <button className="sensor-issue" onClick={onOpen}>{t("Temperatur fehlt · Details")}</button>}
+          {temperature?.value != null && <span className="sensor-detail">{temperature.value.toLocaleString(locale(), {maximumFractionDigits: 0})} °C{/hot.?spot/i.test(temperature.name)?" · Hotspot":""}</span>}
+          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail">{ramUsed.toFixed(1)} / {ramTotal.toFixed(1)} {" "}{t("GB")}</span>}
+          {widget.config.display === "graph" ? (
+            <Sparkline values={samples.current[sensor.id] ?? []} />
+          ) : widget.config.display !== "numbers" && sensor.unit === "%" ? (
+            <div className="meter">
+              <span
+                style={{
+                  width: `${Math.max(0, Math.min(100, sensor.value ?? 0))}%`,
+                }}
+              />
+            </div>
+          ) : null}
+        </div>
+      ); })}
+      <small className="sensor-source">
+        {t("Live · Windows / LibreHardwareMonitor")}</small>
+    </div>
+  );
+}
+/** Live position: extrapolates from the last reported position while playing (players report rarely). */
+export function useMediaPosition(media: { playing?: boolean; position?: number; positionAt?: number; duration?: number } | undefined) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!media?.playing) return;
+    const timer = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(timer);
+  }, [media?.playing]);
+  const base = media?.position ?? 0;
+  if (!media?.playing || !media.positionAt) return base;
+  return Math.min(media.duration || Infinity, base + Math.max(0, now - media.positionAt) / 1000);
+}
+/** Paused media keeps its controls this long before an idle media card turns to the weather. */
+const MEDIA_IDLE_MS = 120_000;
+export function MediaWidget({ expanded = false, widget }: { expanded?: boolean; widget?: Widget } = {}) {
+  const { snapshot, run, profile } = useDeck();
+  const raw = snapshot.media;
+  // Optimistic play/pause: show the new state immediately; the player's confirmation replaces it.
+  const [pending, setPending] = useState<{ playing: boolean; until: number } | null>(null);
+  useEffect(() => { setPending(null); }, [raw?.playing, raw?.title]);
+  const media = raw && pending && Date.now() < pending.until ? { ...raw, playing: pending.playing } : raw;
+  const position = useMediaPosition(raw);
+  // Two-sided card: while nothing plays it shows the weather (if a location is set), while audio plays the
+  // controls. Paused media stays for two minutes; the corner button flips by hand until playback changes.
+  const playing = !!media?.available && !!media.playing;
+  const [lastPlayed, setLastPlayed] = useState(0);
+  const [, setTick] = useState(0);
+  const [side, setSide] = useState<"auto" | "media" | "weather">("auto");
+  useEffect(() => { if (playing) setLastPlayed(Date.now()); setSide("auto"); }, [playing, media?.title]);
+  const recentlyPlayed = Date.now() - lastPlayed < MEDIA_IDLE_MS;
+  useEffect(() => {
+    if (playing || !recentlyPlayed) return;
+    const timer = window.setTimeout(() => setTick((n) => n + 1), MEDIA_IDLE_MS - (Date.now() - lastPlayed) + 50);
+    return () => window.clearTimeout(timer);
+  }, [playing, recentlyPlayed, lastPlayed]);
+  const weatherSide = !!widget && (widget.config.idleWeather ?? true) && profile.settings.weather.enabled;
+  const autoWeather = !playing && !(media?.available && recentlyPlayed);
+  if (weatherSide && (side === "weather" || (side === "auto" && autoWeather)))
+    return <div className="media-weather">
+      <WeatherWidget />
+      {media?.available && <button className="icon-button media-flip" aria-label={t("Mediensteuerung zeigen")} onClick={() => setSide("media")}><Music2 size={20} /></button>}
+    </div>;
+  if (!media?.available) return <div className="media-rest"><div className="media-rest-art"><Music2 size={54}/></div>
+    <strong>{t("Keine Wiedergabe")}</strong>{snapshot.mediaError ? <span>{t(snapshot.mediaError)}</span>
+      : widget && !profile.settings.weather.enabled && <span>{t("Mit einem Wetterstandort zeigt diese Karte das Wetter, solange nichts läuft.")}</span>}</div>;
+  const control = (action: string) => {
+    if (action === "toggle") setPending({ playing: !media.playing, until: Date.now() + 3000 });
+    void run("media.control", {action});
+  };
+  return <div className={expanded ? "media-player media-player-large" : "media-player media-player-small"}>
+    <div className="media-record">
+      <div className="media-art">{media.cover ? <img src={media.cover} alt={t("Albumcover")}/> : <Music2 size={52}/>}</div>
+      <div className="media-title"><strong title={media.title}>{media.title || t("Unbekannter Titel")}</strong>
+        <span>{media.artist || media.source}</span>{expanded && <small>{media.album}</small>}</div>
+    </div>
+    {expanded && <div className="media-timeline"><Slider label={t("Wiedergabeposition")}
+      value={media.duration ? position/media.duration : 0} disabled={!media.controls?.seek}
+      onCommit={value => void run("media.control",{action:"seek",position:value*(media.duration ?? 0)})}/>
+      <div><span>{formatTime(position)}</span><span>{formatTime(media.duration ?? 0)}</span></div></div>}
+    <div className="media-buttons">
+      {expanded && <button className="icon-button" disabled={!media.controls?.shuffle} aria-label={t("Shuffle umschalten")}
+        aria-pressed={media.shuffle ?? false} onClick={() => control("shuffle")}><Shuffle size={21}/></button>}
+      <button className="icon-button" disabled={!media.controls?.previous} aria-label={t("Vorheriger Titel")} onClick={() => control("previous")}><SkipBack size={24}/></button>
+      <button className="play-button" disabled={!media.controls?.play} aria-label={media.playing ? t("Pause") : t("Wiedergabe")} onClick={() => control("toggle")}>
+        {media.playing ? <Pause size={27}/> : <Play size={27}/>}</button>
+      <button className="icon-button" disabled={!media.controls?.next} aria-label={t("Nächster Titel")} onClick={() => control("next")}><SkipForward size={24}/></button>
+      {expanded && <button className="icon-button" disabled={!media.controls?.repeat} aria-label={t("Wiederholung umschalten")}
+        aria-pressed={!!media.repeat && media.repeat !== "None"} onClick={() => control("repeat")}><Repeat2 size={21}/></button>}
+    </div>
+  </div>;
+}
+export const formatTime = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+/** Output or input devices as large buttons; tapping one makes it the Windows default (all roles). */
+export function AudioDevices({ flow, label }: { flow: "Render" | "Capture"; label?: string }) {
+  const { snapshot, run } = useDeck();
+  const [pending, setPending] = useState("");
+  const devices = snapshot.audio?.devices.filter((d) => d.flow === flow) ?? [];
+  if (!devices.length) return <p className="muted">{flow === "Render" ? t("Kein Ausgabegerät gefunden.") : t("Kein Mikrofon gefunden.")}</p>;
+  return <div className="audio-devices" role="radiogroup" aria-label={label ?? (flow === "Render" ? t("Ausgabegerät") : t("Mikrofon"))}>
+    {devices.map((device) => {
+      const active = device.active || pending === device.id;
+      return <button key={device.id} role="radio" aria-checked={active} className={active ? "active" : ""} disabled={!!pending}
+        onClick={async () => { if (device.active) return; setPending(device.id); try { await run("audio.default", { deviceId: device.id }); } finally { setPending(""); } }}>
+        {flow === "Render" ? (/(head|kopf|ear)/i.test(device.name) ? <Headphones size={22} /> : <Volume2 size={22} />) : <Mic size={22} />}
+        <span>{device.name.replace(/\s*\([^)]*\)\s*$/, "") || device.name}<small>{device.name.match(/\(([^)]*)\)\s*$/)?.[1] ?? (active ? t("Aktiv") : "")}</small></span>
+        {active && <span className="status-dot" aria-hidden="true" />}
+      </button>;
+    })}
+  </div>;
+}
+/** Vertical touch fader: drag anywhere on the track; arrow keys, Page Up/Down and Home/End work too.
+ *  While dragging, the volume is sent at most every 140 ms so the change is audible right away. */
+function Fader({ label, value, onCommit, disabled = false }: { label: string; value: number; onCommit: (value: number) => void; disabled?: boolean }) {
+  const [draft, setDraft] = useState(value);
+  const latest = useRef(draft);
+  latest.current = draft;
+  const dragging = useRef(false);
+  const sent = useRef(0);
+  const track = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!dragging.current) setDraft(value); }, [value]);
+  const clamp = (v: number) => Math.min(1, Math.max(0, Math.round(v * 100) / 100));
+  const at = (y: number) => { const r = track.current!.getBoundingClientRect(); return clamp((r.bottom - y) / r.height); };
+  const send = (v: number, force = false) => { const now = performance.now(); if (force || now - sent.current > 140) { sent.current = now; onCommit(v); } };
+  const set = (v: number) => { const next = clamp(v); setDraft(next); onCommit(next); };
+  const pct = Math.round(draft * 100);
+  return (
+    <div className={`fader${disabled ? " disabled" : ""}`}>
+      <output aria-hidden="true">{pct}<small>%</small></output>
+      <div className="fader-hit" role="slider" tabIndex={disabled ? -1 : 0} aria-label={label} aria-orientation="vertical"
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} %`} aria-disabled={disabled || undefined}
+        onPointerDown={(e) => { if (disabled || e.button > 0) return; e.currentTarget.setPointerCapture(e.pointerId); dragging.current = true; const v = at(e.clientY); setDraft(v); send(v, true); }}
+        onPointerMove={(e) => { if (!dragging.current) return; const v = at(e.clientY); setDraft(v); send(v); }}
+        onPointerUp={() => { if (!dragging.current) return; dragging.current = false; send(latest.current, true); }}
+        onPointerCancel={() => { dragging.current = false; setDraft(value); }}
+        onKeyDown={(e) => {
+          if (disabled) return;
+          const step = ({ ArrowUp: .01, ArrowRight: .01, ArrowDown: -.01, ArrowLeft: -.01, PageUp: .1, PageDown: -.1 } as Record<string, number>)[e.key];
+          if (step !== undefined) { e.preventDefault(); set(draft + step); }
+          else if (e.key === "Home") { e.preventDefault(); set(0); }
+          else if (e.key === "End") { e.preventDefault(); set(1); }
+        }}>
+        <div className="fader-track" ref={track}>
+          <div className="fader-fill" style={{ height: `${pct}%` }} />
+          <div className="fader-knob" style={{ bottom: `clamp(10px, ${pct}%, calc(100% - 10px))` }} />
+        </div>
+      </div>
+    </div>
+  );
+}
+type MixChannel = { key: string; name: string; detail?: string; label: string; volume: number; mute: boolean; deviceId: string; sessionIds?: string[]; kind: "output" | "app" | "input" };
+const deviceShort = (name: string) => name.match(/\(([^)]*)\)\s*$/)?.[1] ?? name;
+function MixStrip({ channel }: { channel: MixChannel }) {
+  const { run } = useDeck();
+  // An app with several audio sessions (Discord has two) is one channel; changes go to every session.
+  const set = (change: { volume?: number; mute?: boolean }) => {
+    if (!channel.sessionIds) void run("audio.set", { deviceId: channel.deviceId, ...change });
+    else for (const sessionId of channel.sessionIds) void run("audio.set", { deviceId: channel.deviceId, sessionId, ...change });
+  };
+  const Icon = channel.kind === "input" ? (channel.mute ? MicOff : Mic) : channel.mute ? VolumeX : Volume2;
+  return (
+    <div className={`mix-strip kind-${channel.kind}${channel.mute ? " muted" : ""}`}>
+      <Fader label={channel.label} value={channel.volume} onCommit={(volume) => set({ volume })} />
+      <button className="icon-button mix-mute" aria-pressed={channel.mute}
+        aria-label={channel.mute ? t("{name}: Stummschaltung aufheben", { name: t(channel.name) }) : t("{name} stummschalten", { name: t(channel.name) })}
+        onClick={() => set({ mute: !channel.mute })}><Icon size={22} /></button>
+      <span className="mix-name"><span className={`mix-title${channel.detail ? "" : " long"}`}>{t(channel.name)}</span>{channel.detail && <small>{channel.detail}</small>}</span>
+    </div>
+  );
+}
+/** One channel per app name: Windows lists some apps (Discord, browsers) with several sessions. */
+function appChannels(sessions: { id: string; name: string; volume: number; mute: boolean }[], deviceId: string): MixChannel[] {
+  const groups = new Map<string, typeof sessions>();
+  for (const session of sessions) {
+    const key = session.name.trim().toLowerCase();
+    groups.set(key, [...(groups.get(key) ?? []), session]);
+  }
+  return [...groups.values()].map((group) => ({
+    key: group.map((s) => s.id).join("|"), name: t(group[0].name), label: t("{name} Lautstärke", { name: t(group[0].name) }),
+    volume: Math.max(...group.map((s) => s.volume)), mute: group.every((s) => s.mute),
+    deviceId, sessionIds: group.map((s) => s.id), kind: "app" as const,
+  }));
+}
+/** Mixer as a desk: one vertical fader per channel (output, apps, microphone), scrolling sideways when needed. */
+export function MixerWidget({
+  discordOnly = false,
+  devices = false,
+}: {
+  discordOnly?: boolean;
+  /** Device switcher (only in the Mixer pop-up; the widget stays focused on volumes). */
+  devices?: boolean;
+}) {
+  const { snapshot, run } = useDeck();
+  const output = snapshot.audio?.devices.find((d) => d.active && d.flow === "Render");
+  const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
+  const sessions = snapshot.audio?.sessions.filter((s) => !discordOnly || s.name.toLowerCase().includes("discord")) ?? [];
+  if (!output)
+    return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={snapshot.audioError || t("Kein aktives Ausgabegerät.")} />;
+  const channels: MixChannel[] = [
+    ...(discordOnly ? [] : [{ key: output.id, name: t("Ausgabe"), detail: deviceShort(output.name), label: t("Master-Lautstärke"), volume: output.volume, mute: output.mute, deviceId: output.id, kind: "output" as const }]),
+    ...appChannels(sessions, output.id),
+    ...(discordOnly || !mic ? [] : [{ key: mic.id, name: t("Mikrofon"), detail: deviceShort(mic.name), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id, kind: "input" as const }]),
+  ];
+  return (
+    <div className="mixer-board">
+      <div className="mix-strips" role="group" aria-label={t("Lautstärken")}>
+        {channels.map((channel) => <MixStrip key={channel.key} channel={channel} />)}
+      </div>
+      {discordOnly && !sessions.length && <p className="muted">{t("Discord hat keine aktive Audiositzung.")}</p>}
+      {devices && !discordOnly && <section className="mixer-devices">
+        <h4>{t("Ausgabegerät")}</h4><AudioDevices flow="Render" />
+        <h4>{t("Mikrofon")}</h4><AudioDevices flow="Capture" />
+        <button className="text-button mixer-settings" onClick={() => void run("system.open", { name: "audio" })}>
+          {t("Windows-Soundeinstellungen")}{" "}<ExternalLink size={15} />
+        </button>
+      </section>}
+    </div>
+  );
+}
+/** Large touch tile: the single switch widgets and the PC controls use the same look. */
+export function DeckTile({ icon: Icon, title, state, pressed, disabled = false, onClick, solo = false, label, level, className = "" }: {
+  icon: ComponentType<{ size?: number; strokeWidth?: number }>; title: string; state: string; pressed?: boolean; disabled?: boolean;
+  onClick: () => void; solo?: boolean; label?: string; level?: number; className?: string;
+}) {
+  return (
+    <button className={`deck-tile${solo ? " solo" : ""}${pressed ? " on" : ""} ${className}`} aria-pressed={pressed} aria-label={label} disabled={disabled} onClick={onClick}>
+      <span className="deck-tile-inner">
+        <span className="deck-tile-icon"><Icon strokeWidth={1.8} /></span>
+        <span className="deck-tile-text"><strong>{title}</strong><small>{state}</small></span>
+      </span>
+      {level !== undefined && <span className="deck-tile-level" aria-hidden="true"><span style={{ width: `${Math.round(level * 100)}%` }} /></span>}
+    </button>
+  );
+}
+export function VolumeTile({ onOpen, solo = false }: { onOpen?: () => void; solo?: boolean }) {
+  const { snapshot } = useDeck();
+  const output = snapshot.audio?.devices.find((d) => d.active && d.flow === "Render");
+  const state = !output ? t("Kein Gerät") : output.mute ? t("Stumm") : `${Math.round(output.volume * 100)} %`;
+  return <DeckTile icon={output?.mute ? VolumeX : Volume2} title={t("Lautstärke")} state={state} solo={solo} disabled={!onOpen}
+    label={t("Lautstärke {state}, Mixer öffnen", { state: state })} level={output && !output.mute ? output.volume : 0} onClick={() => onOpen?.()} />;
+}
+export function MicTile({ solo = false }: { solo?: boolean }) {
+  const { snapshot, run } = useDeck();
+  const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
+  // Optimistic like the Discord buttons: flip at once, the pushed audio state confirms or corrects it.
+  const [optimistic, setOptimistic] = useState<boolean | null>(null);
+  useEffect(() => { setOptimistic(null); }, [mic?.mute, mic?.id]);
+  const muted = optimistic ?? mic?.mute ?? false;
+  return <DeckTile icon={muted ? MicOff : Mic} title={t("Mikro stumm")} state={mic ? (muted ? t("Ein") : t("Aus")) : t("Kein Mikrofon")} solo={solo}
+    pressed={muted} disabled={!mic} onClick={() => {
+      if (!mic) return;
+      setOptimistic(!muted);
+      void run("audio.set", { deviceId: mic.id, mute: !muted }).then((result) => { if (result === undefined) setOptimistic(null); });
+    }} />;
+}
+export function DndTile({ solo = false }: { solo?: boolean }) {
+  const { profile, update } = useDeck();
+  const on = profile.settings.dnd;
+  return <DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
+    onClick={() => update((p) => { p.settings.dnd = !p.settings.dnd; })} />;
+}
+/** PC controls: the four tiles in one card (one row on wide cards, 2 × 2 otherwise). */
+function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
+  return (
+    <div className="tile-grid">
+      <VolumeTile onOpen={onOpen} />
+      <OledWidget widget={widget} compact />
+      <MicTile />
+      <DndTile />
+    </div>
+  );
+}
+export function RateLimit({
+  window,
+  label,
+}: {
+  window: RateWindow | undefined;
+  label: string;
+}) {
+  if (!window)
+    return (
+      <div className="limit-block unavailable">
+        <span className="limit-name">{label}</span>
+        <strong className="limit-value">—</strong>
+        <small>{t("Noch keine Daten")}</small>
+      </div>
+    );
+  const name =
+    window.windowDurationMins === 10080
+      ? t("Woche")
+      : window.windowDurationMins
+        ? t("{v} Stunden", { v: window.windowDurationMins / 60 })
+        : label;
+  const used = Math.max(0, Math.min(100, window.usedPercent));
+  const level = used >= 90 ? "critical" : used >= 70 ? "high" : "";
+  const reset = window.resetsAt ? new Date(window.resetsAt * 1000) : null;
+  const sameDay = reset && reset.toDateString() === new Date().toDateString();
+  return (
+    <div className={`limit-block ${level}`} role="group" aria-label={t("{name}: {percent} Prozent genutzt", { name, percent: Math.round(used) })}>
+      <span className="limit-name">{name}</span>
+      <strong className="limit-value">{Math.round(used)}<small>%</small></strong>
+      <div className="meter"><span style={{ width: `${used}%` }} /></div>
+      {reset && (
+        <small>
+          {t("Reset")}{" "}{sameDay ? "um " : ""}
+          {reset.toLocaleString(locale(), sameDay ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+        </small>
+      )}
+    </div>
+  );
+}
+export function AgentBadge({ session }: { session?: AgentSession }) {
+  const labels: Record<string, string> = {
+    idle: t("Bereit"),
+    running: t("Arbeitet"),
+    waiting: t("Wartet auf dich"),
+    starting: t("Startet"),
+    completed: t("Abgeschlossen"),
+    interrupted: t("Abgebrochen"),
+    ended: t("Beendet"),
+    saved: t("Gespeicherter Verlauf"),
+    error: t("Fehler"),
+    disconnected: t("Verbindung verloren"),
+    failed: t("Fehlgeschlagen"),
+    inProgress: t("Arbeitet"),
+  };
+  return (
+    <span className={`agent-badge ${session?.status ?? "idle"}`}>
+      <span className="status-dot" />
+      {session ? (labels[session.status] ?? session.status) : t("Bereit")}
+    </span>
+  );
+}
+export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
+  const { snapshot, requests } = useDeck();
+  const provider = widget.config.agent ?? "codex";
+  const state = snapshot[provider];
+  const session = state.sessions.find(s => s.id === widget.config.pinnedSession)
+    ?? state.sessions.find(s => (s.owned || provider === "claude") && ["running","waiting","starting"].includes(s.status))
+    ?? state.sessions.find(s => s.owned || provider === "claude");
+  const pending = requests.filter(r => !r.stale && r.agent === (provider === "codex" ? "Codex" : "Claude Code"));
+  const path = session?.cwd.split(/[\\/]/).filter(Boolean).at(-1);
+  return <div className="development-card">
+    <div className="development-status"><AgentBadge session={session}/><span>{path || state.status}</span></div>
+    <div className="development-task">
+      <small>{session ? t("Aktuelle Sitzung") : t("Arbeitsbereich")}</small>
+      <h3>{session?.title || t("Bereit für deine nächste Aufgabe")}</h3>
+      {session?.step && <p className="development-step">{stepLabel(session.step)}</p>}
+      <div className="development-output">{session?.output?.slice(-1800) || (session ? t("Die nächste Antwort erscheint hier.") : t("Aufgabe im KI-Center öffnen oder eine vorhandene Sitzung fortsetzen."))}</div>
+    </div>
+    <div className="development-limits"><RateLimit window={state.limits?.rateLimits?.primary} label={provider === "claude" ? t("5 Stunden") : t("Kurzzeit")}/>
+      <RateLimit window={state.limits?.rateLimits?.secondary} label={t("Woche")}/></div>
+    <button className={pending.length ? "primary-button" : "secondary-button"} onClick={onOpen}>
+      {pending.length ? pending.length + " offene Anfrage" + (pending.length === 1 ? "" : "n") : t("Sitzungen öffnen")}<ChevronRight size={20}/>
+    </button>
+  </div>;
+}
+export function ShortcutsWidget({ expanded = false, onOpen, group }: { expanded?: boolean; onOpen?: () => void; group?: string }) {
+  const { profile, run } = useDeck();
+  // The widget shows as many shortcuts as fit (tiles of at least 104 x 60 px); "Alle" only
+  // appears when some do not fit.
+  const box = useRef<HTMLDivElement>(null);
+  const [capacity, setCapacity] = useState(4);
+  useEffect(() => {
+    if (expanded || !box.current) return;
+    const element = box.current;
+    const measure = () => {
+      // Columns as actually rendered (other rules, e.g. in edit mode, may change the template).
+      const { height } = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      const cols = Math.max(1, style.gridTemplateColumns.split(" ").filter(Boolean).length);
+      const gap = parseFloat(style.rowGap) || 8;
+      const rows = Math.max(1, Math.floor((height + gap) / (60 + gap)));
+      setCapacity(cols * rows);
+    };
+    const observer = new ResizeObserver(measure); observer.observe(element); measure();
+    return () => observer.disconnect();
+  }, [expanded]);
+  const all = group && !expanded ? profile.shortcuts.filter((s) => (s.group ?? "") === group) : profile.shortcuts;
+  // The widget has no visible header, so when not everything fits, the last tile becomes "Alle".
+  const overflow = !expanded && all.length > capacity;
+  const visible = expanded ? all : overflow ? all.slice(0, Math.max(0, capacity - 1)) : all;
+  return (
+    <div ref={box} className={expanded ? "shortcut-grid all-shortcuts" : "shortcut-grid quick-shortcuts fill"}>
+      {visible.map((shortcut) => (
+        <button
+          key={shortcut.id}
+          className="shortcut-button"
+          title={shortcut.label}
+          onClick={() =>
+            void run(
+              shortcut.type === "system" ? "system.open" : "shortcut.run",
+              shortcut.type === "system" ? { name: shortcut.target } : shortcut,
+            )
+          }
+        >
+          {shortcut.icon ? (
+            <img src={shortcut.icon} alt="" />
+          ) : shortcut.type === "system" ? (
+            <Monitor size={23} />
+          ) : shortcut.type === "url" ? (
+            <ExternalLink size={23} />
+          ) : (
+            <Gamepad2 size={23} />
+          )}
+          <span>{shortcut.label}</span>
+        </button>
+      ))}
+      {overflow && <button className="shortcut-all" onClick={onOpen}><LayoutGrid size={18}/>{t("Alle")}{" "}{all.length}</button>}
+      {profile.shortcuts.length === 0 && (
+        <Empty
+          icon={Gamepad2}
+          title={t("Platz für deine Favoriten")}
+          detail={t("Shortcuts in den Einstellungen hinzufügen.")}
+        />
+      )}
+    </div>
+  );
+}
+export function OledWidget({ widget, compact = false }: { widget: Widget; compact?: boolean }) {
+  const { snapshot, run } = useDeck();
+  const eligible = snapshot.monitors.filter(m => m.deviceName !== snapshot.dashboardDeviceName);
+  const target = widget.config.monitorId ? eligible.find(m => m.id === widget.config.monitorId)
+    : snapshot.dashboardDeviceName && eligible.length === 1 ? eligible[0] : undefined;
+  const active = snapshot.oledActive;
+  const detail = target?.deviceName.replace(/^.*DISPLAY/i, "Display ")
+    ?? (snapshot.monitors.length < 2 ? t("2. Monitor fehlt") : t("Ziel wählen"));
+  const button = (
+    <DeckTile className="oled-toggle" icon={OledIcon} title={active ? t("Wiederherstellen") : t("OLED-Schutz")} state={detail} pressed={active}
+      solo={!compact} disabled={!active && !target}
+      onClick={() => void run("oled.toggle", { id: target?.id, key: widget.config.hotkey ?? 79, exitOnInput: widget.config.exitOnInput ?? false })} />
+  );
+  return compact ? button : <div className="oled-content">{button}
+    <small className="oled-hint">{t("Notfalltaste · Strg + Alt + Umschalt +")}{" "}{String.fromCharCode(widget.config.hotkey ?? 79)}</small>
+  </div>;
+}
+export type RecentChannel = { id: string; name: string; guildId: string; guildName: string };
+const recentKey = "emberdeck-discord-recent";
+// Per-device convenience only; the deck works without it.
+export function readRecent(): RecentChannel[] {
+  try { const value = JSON.parse(localStorage.getItem(recentKey) ?? "[]"); return Array.isArray(value) ? value.slice(0, 4) : []; }
+  catch { return []; }
+}
+export function rememberRecent(channel: RecentChannel) {
+  try { localStorage.setItem(recentKey, JSON.stringify([channel, ...readRecent().filter(c => c.id !== channel.id)].slice(0, 4))); }
+  catch { /* storage unavailable */ }
+}
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "?";
+export function GuildBadge({ name, icon, large = false }: { name: string; icon?: string | null; large?: boolean }) {
+  return <span className={`server-initials ${large ? "" : "small"}`}>{icon ? <img src={icon} alt="" draggable={false}/> : initials(name)}</span>;
+}
+/** Long press (about half a second) as a second action; the tap that ends it does not count as a click. */
+function useLongPress(onLong: () => void, ms = 550) {
+  const timer = useRef(0);
+  const fired = useRef(false);
+  const cancel = () => window.clearTimeout(timer.current);
+  return {
+    onPointerDown: () => { fired.current = false; cancel(); timer.current = window.setTimeout(() => { fired.current = true; onLong(); }, ms); },
+    onPointerUp: cancel, onPointerLeave: cancel, onPointerCancel: cancel,
+    onClickCapture: (event: ReactMouseEvent) => { if (fired.current) { event.preventDefault(); event.stopPropagation(); fired.current = false; } },
+    onContextMenu: (event: ReactMouseEvent) => event.preventDefault(),
+  };
+}
+/** A voice channel: tap joins, long press (or the star) adds/removes it as a favourite. */
+function ChannelRow({ name, subtitle, icon, active, favorite, busy, onJoin, onFavorite }: {
+  name: string; subtitle: string; icon: ReactNode; active: boolean; favorite: boolean; busy: boolean; onJoin: () => void; onFavorite: () => void;
+}) {
+  const press = useLongPress(onFavorite);
+  return <div className={`channel-row ${active ? "active" : ""}`}>
+    <button className="channel-join" disabled={busy || active} aria-current={active || undefined} {...press} onClick={onJoin}>
+      {icon}<span><strong>{name}</strong><small>{subtitle}</small></span></button>
+    <button className="channel-fav" aria-pressed={favorite} aria-label={favorite ? t("{name} aus Favoriten entfernen", { name: name }) : t("{name} als Favorit merken", { name })} onClick={onFavorite}>
+      <Star size={20} fill={favorite ? "currentColor" : "none"}/></button>
+  </div>;
+}
+const memberName = (m: DiscordVoiceMember) => m.nick || m.user.global_name || m.user.username;
+/** Everyone in the voice channel as avatars; a green ring marks who is speaking right now (Discord events). */
+export function VoiceGrid({ members, speaking, self, fit = false }: { members: DiscordVoiceMember[]; speaking: string[]; self?: string; fit?: boolean }) {
+  // Stable order (you first, then by name) so tiles do not jump while people talk.
+  const sorted = [...members].sort((a, b) => a.user.id === self ? -1 : b.user.id === self ? 1 : memberName(a).localeCompare(memberName(b), "de"));
+  // In a card the avatars are sized so everybody fits into the room box (it has a fixed height there).
+  const list = useRef<HTMLUListElement>(null);
+  const [layout, setLayout] = useState<VoiceLayout | null>(null);
+  useEffect(() => {
+    const room = list.current?.parentElement;
+    if (!fit || !room) { setLayout(null); return; }
+    const measure = () => {
+      const cs = getComputedStyle(room);
+      const width = room.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const height = room.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const next = fitVoiceGrid(width, height, members.length, parseFloat(cs.getPropertyValue("--font-scale")) || 1);
+      setLayout(previous => previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(room);
+    return () => observer.disconnect();
+  }, [fit, members.length]);
+  const style = layout ? { "--avatar": `${layout.avatar}px`, gridTemplateColumns: `repeat(${layout.cols}, ${layout.tile}px)` } as CSSProperties : undefined;
+  return <ul ref={list} className={`voice-grid${layout ? " fitted" : ""}${layout && !layout.names ? " no-names" : ""}${layout?.fits ? " fits" : ""}`} style={style} aria-label={t("Im Sprachkanal")}>
+    {sorted.map(m => {
+      const name = memberName(m), talking = speaking.includes(m.user.id);
+      const deaf = !!(m.voice_state?.deaf || m.voice_state?.self_deaf);
+      const muted = deaf || !!(m.mute || m.voice_state?.mute || m.voice_state?.self_mute || m.voice_state?.suppress);
+      return <li key={m.user.id} className={`voice-member${talking ? " speaking" : ""}${muted ? " muted" : ""}`}
+        aria-label={`${name}${m.user.id === self ? t(" (du)") : ""}${talking ? t(", spricht") : ""}${deaf ? t(", Ton aus") : muted ? t(", stumm") : ""}`}>
+        <span className="voice-avatar">
+          {m.user.avatarData ? <img src={m.user.avatarData} alt="" draggable={false}/> : <span>{initials(name)}</span>}
+          {muted && <span className="voice-badge" aria-hidden="true">{deaf ? <HeadphoneOff size={13}/> : <MicOff size={13}/>}</span>}
+        </span>
+        <span className="voice-name" aria-hidden="true">{name}</span>
+      </li>;
+    })}
+  </ul>;
+}
+export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean; onOpen?: () => void } = {}) {
+  const { snapshot, run, profile, update, toast } = useDeck();
+  const discord = snapshot.discord;
+  const [busy, setBusy] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const [servers, setServers] = useState<{id:string;name:string;icon?:string|null}[] | null>(null);
+  const favorites = profile.settings.discordFavorites ?? [];
+  const isFavorite = (id: string) => favorites.some(f => f.id === id);
+  const toggleFavorite = (channel: RecentChannel) => {
+    toast(isFavorite(channel.id) ? t("{name} aus den Favoriten entfernt.", { name: channel.name }) : t("{name} als Favorit gemerkt.", { name: channel.name }));
+    update(p => {
+      const list = p.settings.discordFavorites ?? [];
+      p.settings.discordFavorites = list.some(f => f.id === channel.id) ? list.filter(f => f.id !== channel.id) : [...list, channel].slice(0, 12);
+    });
+  };
+  const serverIcon = (guildId: string) => servers?.find(s => s.id === guildId)?.icon;
+  const [server, setServer] = useState("");
+  const [channels, setChannels] = useState<{id:string;name:string;type:number}[] | null>(null);
+  const [recent, setRecent] = useState<RecentChannel[]>(readRecent);
+  const currentGuild = discord?.voice?.guild_id ?? "";
+  useEffect(() => {
+    if (!expanded || !discord?.ready) return;
+    let live = true, attempts = 0, timer = 0;
+    // Logos are fetched by the host in the background; refresh quietly until they are complete.
+    const load = () => void run<{guilds:{id:string;name:string;icon?:string|null}[]; iconsPending?: boolean}>("discord.action",{action:"servers"}).then(data => {
+      if (!live) return;
+      const guilds = data?.guilds ?? [];
+      setServers(guilds);
+      setServer(previous => previous || (guilds.some(g => g.id === currentGuild) ? currentGuild : recent.find(r => guilds.some(g => g.id === r.guildId))?.guildId ?? ""));
+      if (data?.iconsPending && attempts++ < 12) timer = window.setTimeout(load, 3000);
+    });
+    load();
+    return () => {live = false; window.clearTimeout(timer);};
+    // Load the server list once per opened panel; the current guild only preselects.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[expanded,discord?.ready,run]);
+  useEffect(() => {
+    if (!server) return;
+    let live = true; setChannels(null);
+    void run<{channels:{id:string;name:string;type:number}[]}>("discord.action",{action:"channels",id:server}).then(data => {
+      if (live) setChannels((data?.channels ?? []).filter(c => c.type === 2 || c.type === 13));
+    });
+    return () => {live = false;};
+  },[server,run]);
+  // Optimistic mute/deafen: flip immediately, the pushed Discord state confirms or corrects it.
+  const [optimistic, setOptimistic] = useState<{ mute?: boolean; deaf?: boolean } | null>(null);
+  useEffect(() => { setOptimistic(null); }, [discord?.audio?.mute, discord?.audio?.deaf]);
+  const audio = discord?.audio && { ...discord.audio, ...optimistic };
+  async function action(name: string, id?: string) {
+    if (busy) return false;
+    if (name === "mute" && audio) setOptimistic((o) => ({ ...o, mute: !audio.mute }));
+    if (name === "deafen" && audio) setOptimistic((o) => ({ ...o, deaf: !audio.deaf }));
+    setBusy(name !== "mute" && name !== "deafen");
+    try {
+      const ok = (await run("discord.action",{action:name,id})) !== undefined;
+      if (!ok) setOptimistic(null);
+      return ok;
+    }
+    finally {setBusy(false);}
+  }
+  async function join(channel: RecentChannel) {
+    if (await action("join", channel.id)) { rememberRecent(channel); setRecent(readRecent()); }
+  }
+  const guildName = servers?.find(s => s.id === server)?.name ?? "";
+  // Voice channels of the selected server: under the buttons and in the server pop-up.
+  const channelList = channels === null ? <p className="muted"><LoaderCircle className="spin" size={15}/> {" "}{t("Kanäle werden geladen …")}</p>
+    : !channels.length ? <p className="muted">{t("Keine Sprachkanäle sichtbar.")}</p>
+    : <div className="discord-channel-list">{channels.map(channel => {
+      const active = channel.id === discord?.voice?.id;
+      const entry = { id: channel.id, name: channel.name, guildId: server, guildName };
+      return <ChannelRow key={channel.id} name={channel.name} subtitle={active ? t("Verbunden") : discord?.voice?.id ? t("Wechseln") : t("Beitreten")}
+        icon={channel.type === 13 ? <Radio size={20}/> : <Volume2 size={20}/>} active={active} favorite={isFavorite(channel.id)} busy={busy}
+        onJoin={() => { void join(entry); setSheet(false); }} onFavorite={() => toggleFavorite(entry)} />;
+    })}</div>;
+  const quick = recent.filter(r => r.id !== discord?.voice?.id && !isFavorite(r.id)).slice(0, expanded ? 4 : 2);
+  // Widget: favourites first, then recent channels to fill up.
+  const shortcuts = [...favorites, ...recent.filter(r => !isFavorite(r.id))].filter(c => c.id !== discord?.voice?.id).slice(0, 3);
+  const members = discord?.voice?.voice_states ?? [];
+  const inCall = !!discord?.ready && !!discord.voice?.id;
+  const speaking = snapshot.discordSpeaking ?? [];
+  const talking = members.filter(m => speaking.includes(m.user.id)).map(memberName);
+  return <div className={`${expanded ? "discord-panel expanded" : "discord-panel compact"}${inCall ? " in-call" : ""}`}>
+    {inCall ? <div className="discord-profile discord-call-head"><div className="discord-avatar"><Headphones size={26}/></div>
+        <div><strong>{discord.voice!.name}</strong>
+          <span className={talking.length ? "talking" : ""}>{talking.length ? t("Spricht: {names}", { names: talking.join(", ") }) : t("{length} im Sprachkanal", { length: members.length })}</span></div></div>
+      : <div className="discord-profile"><div className={`discord-avatar ${discord?.user?.avatarData ? "has-picture" : ""}`}>
+          {/* Own profile picture (animated GIFs move); the Discord logo until it is loaded or when there is none. */}
+          {discord?.user?.avatarData ? <img src={discord.user.avatarData} alt="" draggable={false} /> : <DiscordLogo size={28}/>}</div>
+        <div><strong>{discord?.user?.global_name || discord?.user?.username || "Discord"}</strong>
+          <span>{discord?.ready ? t("Desktop verbunden") : t("Desktop-Verbindung")}</span></div></div>}
+    {!discord?.ready ? <div className="discord-connect"><p>{discord?.message || t("Die lokale Verbindung wird geprüft.")}</p>
+      <button className="primary-button" onClick={() => void run("system.open",{name:"discord"})}><Headphones size={19}/>{t("Discord öffnen")}</button></div>
+      : <>
+        {inCall ? <div className="discord-room"><VoiceGrid members={members} speaking={speaking} self={discord.user?.id} fit={!expanded}/></div>
+        : <div className="discord-room"><small>{t("Sprachkanal")}</small><strong>{t("Kein Gespräch aktiv")}</strong>
+          {!expanded ? <div className="discord-quick">
+              {shortcuts.map(channel => <button key={channel.id} disabled={busy} className={isFavorite(channel.id) ? "favorite" : ""} onClick={() => void join(channel)} aria-label={t("{name} auf {guildName} beitreten", { name: channel.name, guildName: channel.guildName })}>
+                {isFavorite(channel.id) ? <Star size={15} fill="currentColor"/> : <Headphones size={16}/>}<span>{channel.name}</span></button>)}
+              <button className="discord-pick" onClick={onOpen}><LayoutGrid size={16}/><span>{t("Kanal wählen")}</span></button>
+            </div> : null}
+        </div>}
+        <div className="discord-switches">
+          <button disabled={busy || !audio} aria-pressed={audio?.mute ?? false} onClick={() => void action("mute")}>
+            {audio?.mute ? <MicOff/> : <Mic/>}<span>{t("Mikro stumm")}</span></button>
+          <button disabled={busy || !audio} aria-pressed={audio?.deaf ?? false} onClick={() => void action("deafen")}>
+            <Headphones/><span>{t("Ton aus")}</span></button>
+          {discord.voice?.id && <button disabled={busy} onClick={() => void action("leave")}><PhoneOff/><span>{t("Gespräch verlassen")}</span></button>}
+        </div>
+        {expanded && <div className="discord-browser">
+          {server && <section><h4>{t("Sprachkanäle")}{guildName && " · " + guildName}</h4>{channelList}</section>}
+          {favorites.length > 0 && <section><h4>{t("Favoriten")}</h4><div className="discord-channel-list">
+            {favorites.map(channel => <ChannelRow key={channel.id} name={channel.name} subtitle={channel.id === discord.voice?.id ? t("Verbunden") : channel.guildName}
+              icon={<GuildBadge name={channel.guildName} icon={serverIcon(channel.guildId)}/>} active={channel.id === discord.voice?.id} favorite busy={busy}
+              onJoin={() => void join(channel)} onFavorite={() => toggleFavorite(channel)} />)}
+          </div></section>}
+          {quick.length > 0 && <section><h4>{t("Zuletzt genutzt")}</h4><div className="discord-channel-list">
+            {quick.map(channel => <ChannelRow key={channel.id} name={channel.name} subtitle={channel.guildName} icon={<Headphones size={20}/>}
+              active={false} favorite={false} busy={busy} onJoin={() => void join(channel)} onFavorite={() => toggleFavorite(channel)} />)}
+          </div></section>}
+          <section><h4>{t("Server")}</h4>
+            {servers === null ? <p className="muted"><LoaderCircle className="spin" size={15}/> {" "}{t("Server werden geladen …")}</p>
+              : !servers.length ? <p className="muted">{t("Discord meldet keine Server.")}</p>
+              : <div className="discord-servers" role="listbox" aria-label={t("Discord-Server")}>
+                {servers.map(s => <button key={s.id} role="option" aria-selected={s.id === server} onClick={() => { setServer(s.id); setSheet(true); }} title={s.name}>
+                  <GuildBadge name={s.name} icon={s.icon} large/><span className="server-name">{s.name}</span>
+                  {s.id === currentGuild && <span className="status-dot" aria-label={t("Aktuelles Gespräch")}/>}</button>)}
+              </div>}
+            <p className="muted discord-hint">{t("Lange auf einen Sprachkanal drücken merkt ihn als Favorit.")}</p>
+          </section>
+        </div>}
+        {expanded && sheet && server && <Dialog title={guildName || t("Sprachkanäle")} subtitle={t("Sprachkanal wählen · lange drücken für Favorit")} onClose={() => setSheet(false)}>
+          {channelList}
+        </Dialog>}
+      </>}
+  </div>;
+}
+/** Compact usage limits for both agents: 5 hours and week, with reset time. */
+const RING = 2 * Math.PI * 42;
+/** One limit window as a ring: used percent in the middle, window name and reset time next to or below it. */
+export function LimitGauge({ window, label, short }: { window: RateWindow | undefined; label: string; short: string }) {
+  const used = window ? Math.max(0, Math.min(100, window.usedPercent)) : null;
+  const level = used === null ? "empty" : used >= 90 ? "critical" : used >= 70 ? "high" : "";
+  const reset = window?.resetsAt ? new Date(window.resetsAt * 1000) : null;
+  const today = reset && reset.toDateString() === new Date().toDateString();
+  const when = reset ? `${today ? "" : reset.toLocaleDateString(locale(), { weekday: "short" }).replace(".", "") + " "}${reset.toLocaleTimeString(locale(), { hour: "2-digit", minute: "2-digit" })}` : null;
+  return <div className={`limit-gauge ${level}`} role="group"
+    aria-label={`${label}: ${used === null ? t("keine Daten") : t("{percent} % genutzt", { percent: Math.round(used) })}${when ? t(", Reset {when}", { when }) : ""}`}>
+    <div className="limit-ring" aria-hidden="true">
+      <svg viewBox="0 0 100 100">
+        <circle className="track" cx="50" cy="50" r="42" fill="none" strokeWidth="10" />
+        {used !== null && used > 0 && <circle className="value" cx="50" cy="50" r="42" fill="none" strokeWidth="10" strokeDasharray={`${RING * used / 100} ${RING}`} />}
+      </svg>
+      <strong>{used === null ? "—" : Math.round(used)}{used !== null && <small>%</small>}</strong>
+    </div>
+    <div className="limit-text" aria-hidden="true">
+      <span><span className="limit-label">{label}</span><span className="limit-label-short">{short}</span></span>
+      <small>{when ? <><RotateCcw size={12} strokeWidth={2.2} />{when}</> : t("Keine Daten")}</small>
+    </div>
+  </div>;
+}
+export function LimitsWidget({ widget }: { widget: Widget }) {
+  const { snapshot } = useDeck();
+  const agents = ([["codex", "Codex"], ["claude", "Claude"]] as const).filter(([key]) => !widget.config.limitsAgent || widget.config.limitsAgent === key);
+  // Flat cards: one row per agent (name | ring 5 h | ring week). Taller cards: agents side by side
+  // (or stacked when narrow) with the text under larger rings. Sizes follow the card (container queries).
+  return <div className={`limits-widget ${agents.length === 1 ? "single" : ""}`}>
+    {agents.map(([key, name]) => {
+      const limits = snapshot[key].limits?.rateLimits;
+      return <section key={key} className="limits-agent" aria-label={`${name} Nutzungslimits`}>
+        <h4>{name}</h4>
+        <div className="limits-gauges">
+          <LimitGauge window={limits?.primary} label={t("5 Std.")} short="5 h" />
+          <LimitGauge window={limits?.secondary} label={t("Woche")} short="Wo." />
+        </div>
+      </section>;
+    })}
+  </div>;
+}
+export function NotificationsWidget({ onOpen }: { onOpen?: () => void }) {
+  const { notifications, requests } = useDeck();
+  const waiting = requests.filter(request => !request.stale);
+  if (waiting.length) return (
+    <button className="waiting-requests" onClick={onOpen}>
+      <Bell/><span>{waiting.length === 1 ? t("Eine offene Anfrage") : waiting.length + " offene Anfragen"}</span><ChevronRight/>
+    </button>
+  );
+  const items = notifications.slice(0, 3);
+  if (!items.length)
+    return (
+      <Empty
+        icon={Bell}
+        title={t("Alles entspannt")}
+        detail={t("Neue Meldungen erscheinen hier.")}
+      />
+    );
+  return (
+    <div className="notification-preview">
+      {items.map((item) => (
+        <div key={item.id}>
+          <span
+            className={`status-dot ${item.priority === "high" ? "amber" : ""}`}
+          />
+          <div>
+            <strong>{t(item.title)}</strong>
+            <span>{t(item.message)}</span>
+            <small>{item.source}</small>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
+  switch (widget.kind) {
+    case "game":
+      return <GameWidget />;
+    case "clock":
+      return <ClockWidget widget={widget} />;
+    case "weather":
+      return <WeatherWidget />;
+    case "sensors":
+      return <SensorWidget widget={widget} onOpen={onOpen} />;
+    case "media":
+      return <MediaWidget expanded={widget.h >= 5} widget={widget} />;
+    case "mixer":
+      return <MixerWidget />;
+    case "controls":
+      return <ControlsWidget widget={widget} onOpen={onOpen} />;
+    case "volume":
+      return <VolumeTile solo onOpen={onOpen} />;
+    case "micmute":
+      return <MicTile solo />;
+    case "dnd":
+      return <DndTile solo />;
+    case "power":
+      return <PowerWidget widget={widget} />;
+    case "custom":
+      return widget.config.custom ? <CustomWidgetView custom={widget.config.custom} /> : <Empty title={t("Noch leer")} detail={t("Im Bearbeiten-Modus über das Zahnrad zusammenstellen.")} />;
+    case "agents":
+      return <AgentWidget widget={widget} onOpen={onOpen} />;
+    case "shortcuts":
+      return <ShortcutsWidget onOpen={onOpen} group={widget.config.shortcutGroup} />;
+    case "oled":
+      return <OledWidget widget={widget} />;
+    case "discord":
+      return <DiscordWidget onOpen={onOpen} />;
+    case "limits":
+      return <LimitsWidget widget={widget} />;
+    case "audiodevices":
+      return <AudioDevicesWidget widget={widget} />;
+    case "homecontrols":
+      return <HomeControlsWidget widget={widget} />;
+    case "network":
+      return <NetworkWidget />;
+    case "timer":
+      return <TimerWidget widget={widget} />;
+    case "calendar":
+      return <CalendarWidget />;
+    case "windows":
+      return <WindowsWidget />;
+    case "notifications":
+      return <NotificationsWidget onOpen={onOpen} />;
+  }
+}

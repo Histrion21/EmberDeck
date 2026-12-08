@@ -1,0 +1,570 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
+using EmberDeck.Agents;
+using EmberDeck.Services;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Win32;
+
+namespace EmberDeck;
+
+public partial class MainWindow : Window
+{
+    private readonly ProfileStore _profiles = new();
+    private readonly AudioSpectrum _spectrum = new();
+    private readonly NotificationCenter _notifications = new();
+    private readonly RequestBroker _requests = new();
+    private readonly HardwareService _hardware = new();
+    private readonly GameService _games = new();
+    private readonly DiscordConnection _discordConnection = new();
+    private readonly TouchCursorGuard _cursorGuard = new();
+    private readonly FpsService _fps;
+    private readonly MusicService _music = new();
+    private readonly BackgroundService _backgrounds = new();
+    private readonly ProfileSlots _slots = new();
+    private readonly HotkeyService _hotkeys;
+    private bool _discordProbe;
+    private readonly AudioService _audio = new();
+    private readonly MediaService _media = new();
+    private readonly WeatherService _weather = new();
+    private readonly OledService _oled = new();
+    private readonly DiscordService _discord = new();
+    private readonly NetworkService _network = new();
+    private readonly WindowService _windows = new();
+    private readonly UpdateService _updates = new();
+    private readonly HomeAssistantService _ha;
+    private readonly CodexAdapter _codex;
+    private readonly ClaudeAdapter _claude;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly string[] _args;
+    private bool _polling, _closed;
+    private bool _agentProbe;
+    private DateTimeOffset _lastAgentProbe;
+    private JsonNode _snapshot = new JsonObject();
+    private JsonNode? _profile;
+    public MainWindow(string[] args)
+    {
+        InitializeComponent(); _args = args; _fps = new FpsService(FpsServiceOnly(args)); _profile = _profiles.Read(); Loc.Apply(_profile); _hotkeys = new(() => new WindowInteropHelper(this).Handle);
+        _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
+        _requests.Changed += () => Dispatcher.BeginInvoke(() => Emit("requests", _requests.Read()));
+        _notifications.Changed += () => Dispatcher.BeginInvoke(() => Emit("notifications", _notifications.Read()));
+        _media.Changed += () => Dispatcher.BeginInvoke(() => _ = PushMediaAsync());
+        // Visualizer bands (~20/s) go straight to the dashboard as a small event, not into the snapshot.
+        _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => Emit("spectrum", bands));
+        // Discord events: speaking is pushed as a tiny patch; member or channel changes re-read the voice state.
+        _discordConnection.SpeakingChanged += () => Dispatcher.BeginInvoke(() =>
+        {
+            if (_closed) return;
+            var speaking = _discordConnection.Speaking();
+            _snapshot["discordSpeaking"] = speaking.DeepClone();
+            Emit("patch", new JsonObject { ["discordSpeaking"] = speaking });
+        });
+        _discordConnection.VoiceChanged += () => Dispatcher.BeginInvoke(() => _ = PushDiscordAsync());
+        _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { var controls = _ha.ControlsSnapshot(); _snapshot["haControls"] = controls.DeepClone(); Emit("patch", new JsonObject { ["haControls"] = controls }); });
+        _updates.Changed += () => Dispatcher.BeginInvoke(() => { var update = _updates.Snapshot(); _snapshot["update"] = update.DeepClone(); Emit("patch", new JsonObject { ["update"] = update }); });
+        Loaded += async (_, _) => await InitializeAsync();
+        // Installers and Windows Update close apps through the Restart Manager (WM_QUERYENDSESSION /
+        // WM_ENDSESSION with ENDSESSION_CLOSEAPP). WPF does not exit on that by itself.
+        SourceInitialized += (_, _) =>
+        {
+            var handle = new WindowInteropHelper(this).Handle;
+            HwndSource.FromHwnd(handle)?.AddHook(SessionHook);
+            // Edge swipes on the touch panel belong to the dashboard, not to the Windows taskbar or notification centre.
+            if (!EdgeGestures.DisableWhenFullscreen(handle)) Log.Error("edge-gestures", new InvalidOperationException("Windows hat das Abschalten der Randgesten abgelehnt."));
+        };
+        _timer.Tick += async (_, _) => await PollAsync();
+        SystemEvents.DisplaySettingsChanged += DisplayChanged;
+        SystemEvents.PowerModeChanged += PowerChanged;
+        Closed += (_, _) =>
+        {
+            _closed = true; _timer.Stop(); _spectrum.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
+            _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose();
+            if (!_polling) _hardware.Dispose(); Browser.Dispose();
+        };
+    }
+    // Debug builds only: "--fps-service" measures through the EmberDeck system service even when EmberDeck itself may
+    // record frames, so the service path can be tested on a PC whose account is in "Performance Log Users".
+#if DEBUG
+    private static bool FpsServiceOnly(string[] args) => args.Contains("--fps-service");
+#else
+    private static bool FpsServiceOnly(string[] args) => false;
+#endif
+    private async Task InitializeAsync()
+    {
+        try
+        {
+#if DEBUG
+            // UI tests (scripts/Test-UI.ps1) drive a Debug build over the DevTools protocol on 127.0.0.1. Release builds
+            // ignore the switch: an open debugging port would let any local program control the interface.
+            var debugArg = _args.FirstOrDefault(x => x.StartsWith("--inspect-ui=", StringComparison.Ordinal));
+#else
+            string? debugArg = null;
+#endif
+            var options = new CoreWebView2EnvironmentOptions();
+            if (debugArg != null && int.TryParse(debugArg.Split('=')[1], out var port) && port is >= 1024 and <= 65535) options.AdditionalBrowserArguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + port;
+            var environment = await CoreWebView2Environment.CreateAsync(null, AppPaths.FilePath("webview"), options);
+            await Browser.EnsureCoreWebView2Async(environment);
+            var core = Browser.CoreWebView2;
+            core.Settings.AreDefaultContextMenusEnabled = false; core.Settings.AreDevToolsEnabled = debugArg != null;
+            core.Settings.IsStatusBarEnabled = false; core.Settings.IsZoomControlEnabled = false;
+            core.SetVirtualHostNameToFolderMapping("emberdeck.local", Path.Combine(AppContext.BaseDirectory, "wwwroot"), CoreWebView2HostResourceAccessKind.DenyCors);
+            core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://emberdeck.local/", StringComparison.Ordinal)) e.Cancel = true; };
+            // Frames: only Wallpaper Engine web wallpapers (sandboxed iframe), nothing from outside.
+            core.FrameNavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + BackgroundService.WallpaperHost + "/", StringComparison.Ordinal)) e.Cancel = true; };
+            _backgrounds.Attach(core);
+            core.NewWindowRequested += (_, e) => e.Handled = true;
+            core.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
+            core.DownloadStarting += (_, e) => e.Cancel = true;
+            core.WebMessageReceived += OnMessage;
+            ApplyUiScale();
+            core.Navigate("https://emberdeck.local/index.html");
+            RestoreDisplay(); _timer.Start(); await PollAsync();
+            _ = ConnectAgentsAsync();
+            var haPath = AppPaths.FilePath("home-assistant.json");
+            if (File.Exists(haPath)) _ha.Configure(JsonNode.Parse(File.ReadAllText(haPath))!, null);
+        }
+        catch (Exception ex) { Log.Error("startup", ex); MessageBox.Show(ex.Message, Loc.T("EmberDeck konnte nicht starten", "EmberDeck could not start")); }
+    }
+    private IntPtr SessionHook(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int QueryEndSession = 0x0011, EndSession = 0x0016;
+        if (message == QueryEndSession) { handled = true; return new IntPtr(1); }
+        if (message == HotkeyService.WmHotkey && _hotkeys.Action(wParam) is { } action) { handled = true; Emit("hotkey", new { action }); return IntPtr.Zero; }
+        if (message == EndSession && wParam != IntPtr.Zero)
+        {
+            handled = true;
+            Dispatcher.BeginInvoke(() => { Close(); Application.Current.Shutdown(); });
+        }
+        return IntPtr.Zero;
+    }
+    private async Task ConnectAgentsAsync()
+    {
+        if (_agentProbe || _closed) return; _agentProbe = true; _lastAgentProbe = DateTimeOffset.UtcNow;
+        try
+        {
+            try { await _codex.ProbeAsync(); } catch (Exception ex) { Log.Error("codex-connect", ex); }
+            try { await _claude.RefreshAsync(); } catch (Exception ex) { Log.Error("claude-status", ex); }
+            _ = _claude.ProbeLimitsAsync();
+        }
+        finally { _agentProbe = false; }
+    }
+    private async Task PollAsync()
+    {
+        if (_polling || _closed) return; _polling = true;
+        try
+        {
+            // Explorer re-creates its taskbars after a restart or display change: keep the panel free.
+            ApplyTaskbar();
+            var sensors = await Task.Run(_hardware.Read);
+            _notifications.CheckSensors(sensors, _profile);
+            var state = new JsonObject { ["time"] = DateTimeOffset.UtcNow, ["sensors"] = JsonOptions.Node(sensors), ["sensorError"] = _hardware.Error, ["cpuTemperatureIssue"] = _hardware.CpuTemperatureIssue, ["oledActive"] = _oled.Active, ["dashboardDeviceName"] = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle).DeviceName, ["monitors"] = JsonOptions.Node(MonitorService.Read()), ["haStatus"] = _ha.Status, ["haCheck"] = JsonOptions.Node(_ha.LastCheck), ["haControls"] = _ha.ControlsSnapshot(), ["codex"] = _codex.Snapshot(), ["claude"] = _claude.Snapshot(), ["update"] = _updates.Snapshot() };
+            try { state["audio"] = _audio.Read(); } catch (Exception ex) { state["audioError"] = "Windows-Audio ist nicht verfügbar."; Log.Error("audio", ex); }
+            try { state["media"] = await _media.ReadAsync(); } catch (Exception ex) { state["mediaError"] = "Windows-Mediensteuerung ist nicht verfügbar."; Log.Error("media", ex); } if (state["media"] is JsonNode playingNow) _music.Remember(playingNow); state["mediaLast"] = _music.Last;
+            // Off the UI thread: frames may come from the EmberDeck service over a local pipe.
+            var (running, fps) = await Task.Run(() => { var game = _games.Running(_fps.Presenting); return (game, game == null ? null : _fps.Measure(game.Pids)); });
+            if (running != null) state["game"] = JsonOptions.Node(running.Info);
+            state["fps"] = JsonOptions.Node(new { value = fps?.Fps, low1 = fps?.Low1, low01 = fps?.Low01, frameTime = fps?.FrameTime, frames = fps?.Frames.Select(f => Math.Round(f, 1)), status = _fps.Status, needsPermission = _fps.NeedsPermission, source = _fps.Source });
+            state["discord"] = _discordConnection.Snapshot();
+            state["discordSpeaking"] = _discordConnection.Speaking();
+            try { state["network"] = JsonOptions.Node(_network.Read()); } catch (Exception ex) when (ex is System.Net.NetworkInformation.NetworkInformationException or InvalidOperationException) { Log.Error("network", ex); }
+            if (!_discordProbe) _ = ProbeDiscordAsync();
+            state["activity"] = JsonOptions.Node(await Task.Run(ActivityService.Read));
+            using var process = Process.GetCurrentProcess(); state["resources"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds });
+            _snapshot = state; EmitState(state);
+            if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) _ = ConnectAgentsAsync();
+            // Update check (setting "Automatisch nach Updates suchen", default on): shortly after start, then every 12 hours.
+            if (_updates.Due && UpdateService.Enabled(_profile)) _ = _updates.CheckAsync();
+        }
+        catch (Exception ex) { Log.Error("poll", ex); }
+        finally { _polling = false; if (_closed) _hardware.Dispose(); }
+    }
+    // The full state is ~200 KB and mostly unchanged (Discord avatars, Home Assistant entities, agent sessions).
+    // After the first full "snapshot" only changed top-level keys go out as "delta"; removed keys as null.
+    private readonly Dictionary<string, string> _sent = [];
+    private bool _fullSent;
+    private void EmitState(JsonObject state)
+    {
+        if (!_fullSent)
+        {
+            foreach (var (key, value) in state) _sent[key] = value?.ToJsonString() ?? "null";
+            _fullSent = true; Emit("snapshot", state); return;
+        }
+        var delta = new JsonObject();
+        foreach (var (key, value) in state)
+        {
+            var json = value?.ToJsonString() ?? "null";
+            if (_sent.TryGetValue(key, out var old) && old == json) continue;
+            _sent[key] = json; delta[key] = value?.DeepClone();
+        }
+        foreach (var key in _sent.Keys.Where(k => !state.ContainsKey(k)).ToList()) { _sent.Remove(key); delta[key] = null; }
+        Emit("delta", delta);
+    }
+    // Fast paths: media and Discord changes are pushed as a partial snapshot ("patch") right away
+    // instead of waiting for the next 2-second poll.
+    private bool _mediaPushing, _mediaPushAgain;
+    private async Task PushMediaAsync()
+    {
+        if (_closed) return;
+        if (_mediaPushing) { _mediaPushAgain = true; return; }
+        _mediaPushing = true;
+        try
+        {
+            do
+            {
+                _mediaPushAgain = false;
+                JsonNode media;
+                try { media = await _media.ReadAsync(); } catch (Exception ex) { Log.Error("media-push", ex); return; } _music.Remember(media);
+                _snapshot["media"] = media.DeepClone();
+                Emit("patch", new JsonObject { ["media"] = media, ["mediaLast"] = _music.Last });
+            } while (_mediaPushAgain);
+        }
+        finally { _mediaPushing = false; }
+    }
+    private async Task<object> ControlMediaAsync(JsonNode args)
+    {
+        var result = await _media.ControlAsync(args);
+        // Players apply the command asynchronously; read back shortly after, then once more.
+        _ = Task.Delay(150).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = PushMediaAsync()));
+        _ = Task.Delay(700).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = PushMediaAsync()));
+        return result;
+    }
+    private async Task<object?> DiscordActionAsync(JsonNode args)
+    {
+        var result = await _discordConnection.ActionAsync(args);
+        if (args["action"]?.GetValue<string>() is "mute" or "deafen" or "join" or "leave") await PushDiscordAsync();
+        return result;
+    }
+    private async Task<object> ResumeMusicAsync() { var result = await _music.ResumeAsync(_media); _ = PushMediaAsync(); return result; }
+    private bool _discordPushing, _discordPushAgain;
+    private async Task PushDiscordAsync()
+    {
+        if (_closed) return;
+        if (_discordPushing) { _discordPushAgain = true; return; }
+        _discordPushing = true;
+        try
+        {
+            do
+            {
+                _discordPushAgain = false;
+                var state = await _discordConnection.ReadAsync();
+                var speaking = _discordConnection.Speaking();
+                _snapshot["discord"] = state.DeepClone(); _snapshot["discordSpeaking"] = speaking.DeepClone();
+                Emit("patch", new JsonObject { ["discord"] = state, ["discordSpeaking"] = speaking });
+            } while (_discordPushAgain && !_closed);
+        }
+        catch (Exception ex) { Log.Error("discord-push", ex); }
+        finally { _discordPushing = false; }
+    }
+    private async Task ProbeDiscordAsync()
+    {
+        _discordProbe = true;
+        try { await _discordConnection.ReadAsync(); }
+        catch (Exception ex) { Log.Error("discord", ex); }
+        finally { _discordProbe = false; }
+    }
+    private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        string? id = null;
+        try
+        {
+            if (!e.Source.StartsWith("https://emberdeck.local/", StringComparison.Ordinal) || e.WebMessageAsJson.Length > 2_500_000) return;
+            var message = JsonNode.Parse(e.WebMessageAsJson)!; id = message["id"]?.GetValue<string>();
+            var args = message["args"] ?? new JsonObject();
+            object? result = message["method"]?.GetValue<string>() switch
+            {
+                "init" => new { profile = _profile, snapshot = _snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null },
+                "profile.preserve" => new { file = _profiles.Preserve() },
+                "diagnostics.export" => ExportDiagnostics(),
+                "settings.read" => ReadSettings(),
+                "project.pick" => PickProject(),
+                "icon.pick" => PickIcon(),
+                "file.pick" => PickFile(args),
+                "icon.fromFile" => IconFromFile(args),
+                "notification.sound" => PlaySound(),
+                "profile.save" => SaveProfile(args),
+                "profile.export" => ExportProfile(args),
+                "profile.import" => ImportProfile(),
+                "background.pick" => _backgrounds.Pick(this, args["kind"]?.GetValue<string>() ?? "image"),
+                "background.pickFolder" => _backgrounds.PickFolder(this),
+                "background.folder" => _backgrounds.Slides(),
+                "wallpaper.list" => await Task.Run(_backgrounds.Wallpapers),
+                "fonts.list" => Fonts(),
+                "theme.export" => ExportTheme(args),
+                "json.export" => ExportJson(args),
+                "json.import" => ImportJson(args),
+                "theme.import" => ImportTheme(),
+                "hotkeys.set" => _hotkeys.Set(args["bindings"]),
+                "power.action" => PowerService.Run(args["action"]!.GetValue<string>()),
+                "profiles.list" => _slots.List(),
+                "profiles.create" => _slots.Create(args["name"]?.GetValue<string>() ?? "", args["profile"]!.ToJsonString()),
+                "profiles.switch" => _slots.Switch(args["id"]!.GetValue<string>(), args["profile"]!.ToJsonString()),
+                "profiles.rename" => _slots.Rename(args["id"]!.GetValue<string>(), args["name"]?.GetValue<string>() ?? ""),
+                "profiles.delete" => _slots.Delete(args["id"]!.GetValue<string>()),
+                "backups.list" => _slots.Backups(),
+                "backups.read" => _slots.Backup(args["day"]!.GetValue<string>()),
+                "audio.set" => SetAudio(args),
+                "cursor.touch" => TouchEnded(),
+                "audio.default" => SetDefaultAudio(args),
+                "media.control" => await ControlMediaAsync(args),
+                "audio.spectrum" => SetSpectrum(args),
+                "weather.search" => await _weather.SearchAsync(args["name"]?.GetValue<string>() ?? "", Loc.English ? "en" : "de"),
+                "weather.read" => await _weather.ReadAsync(args),
+                "shortcut.run" => await RunShortcutAsync(args),
+                "codex.connect" => await ConnectCodexAsync(),
+                "codex.start" => await _codex.StartAsync(args),
+                "codex.interrupt" => await InterruptAsync(args),
+                "codex.archive" => await ArchiveCodexAsync(args),
+                "claude.launch" => _claude.Launch(args),
+                "claude.interrupt" => _claude.Interrupt(args["sessionId"]!.GetValue<string>()),
+                "claude.observe" => await _claude.ConfigureObservationAsync(args["enabled"]!.GetValue<bool>()),
+                "agents.refresh" => await RefreshAgentsAsync(),
+                "request.answer" => await AnswerAsync(args),
+                "requests.dismissStale" => DismissStale(),
+                "notifications.delete" => DeleteNotification(args),
+                "notifications.read" => MarkNotifications(),
+                "notification.add" => AddNotification(args),
+                "ha.configure" => ConfigureHa(args),
+                "ha.test" => await _ha.TestAsync(),
+                "ha.forget" => ForgetHa(),
+                "ha.toggle" => await _ha.ToggleAsync(args["entity"]!.GetValue<string>()),
+                "ha.events" => await _ha.EventsAsync(args["days"]?.GetValue<int>() ?? 7),
+                "display.apply" => ApplyDisplay(args),
+                "display.brightness" => await Task.Run(() => MonitorService.Brightness(args["id"]!.GetValue<string>(), args["value"]?.GetValue<uint>())).WaitAsync(TimeSpan.FromSeconds(5)),
+                "oled.toggle" => ToggleOled(args),
+                "autostart.set" => SetAutostart(args),
+                "system.open" => OpenSystem(args),
+                "system.keyboard" => OpenKeyboard(),
+                "discord.action" => await DiscordActionAsync(args),
+                "discord.configure" => await _discordConnection.ConfigureAsync(args),
+                "games.configure" => GameService.Configure(args),
+                "games.library" => await Task.Run(_games.Library),
+                "games.cover" => await _games.CoverAsync(args["id"]!.GetValue<string>()),
+                "games.hero" => await _games.HeroAsync(args["id"]!.GetValue<string>()),
+                "media.apps" => _music.Apps(),
+                "media.launch" => _music.Launch(args["id"]!.GetValue<string>()),
+                "media.resume" => await ResumeMusicAsync(),
+                "fps.permit" => PermitFps(),
+                "games.launch" => LaunchGame(args),
+                "discord.windows" => _discord.Windows(),
+                "windows.list" => _windows.List(),
+                "windows.focus" => FocusWindow(args),
+                "windows.move" => MoveWindowTo(args),
+                "discord.move" => MoveDiscord(args),
+                "discord.restore" => RestoreDiscord(),
+                "window.minimize" => Minimize(),
+                "window.toggle" => ToggleWindow(),
+                "window.drag" => DragWindow(),
+                "window.close" => CloseWindow(),
+                "update.check" => await _updates.CheckAsync(),
+                "update.install" => await _updates.InstallAsync(),
+                "update.page" => _updates.OpenPage(),
+                _ => throw new InvalidOperationException("Unbekannte EmberDeck-Aktion.")
+            };
+            Respond(id, result, null);
+        }
+        catch (Exception ex) { Log.Error("command", ex); Respond(id, null, ex.Message); }
+    }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _slots.DailyBackup(json); return true; }
+    /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>
+    private static string[] Fonts() => System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Where(n => n.Length is > 0 and <= 100 && n.IndexOfAny(['"', '\'', ';', '{', '}', '<', '>', '(', ')', '\\']) < 0).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
+    private object ExportTheme(JsonNode node)
+    {
+        var json = node.ToJsonString(JsonOptions.Pretty); if (json.Length > 200_000) throw new InvalidDataException("Theme ist zu groß.");
+        var name = string.Concat((node["name"]?.GetValue<string>() ?? "Theme").Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "EmberDeck-Theme|*.emberdeck-theme.json", FileName = (name.Length > 0 ? name : "Theme") + ".emberdeck-theme.json" };
+        if (dialog.ShowDialog(this) != true) return false;
+        File.WriteAllText(dialog.FileName, json); return true;
+    }
+    // Widget builder templates as files (*.emberdeck-widget.json).
+    private object ExportJson(JsonNode args)
+    {
+        if (args["kind"]?.GetValue<string>() != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
+        var json = args["data"]?.ToJsonString(JsonOptions.Pretty) ?? throw new InvalidDataException("Keine Daten.");
+        if (json.Length > 600_000) throw new InvalidDataException("Vorlage ist zu groß.");
+        var name = string.Concat((args["name"]?.GetValue<string>() ?? "Widget").Where(c => !Path.GetInvalidFileNameChars().Contains(c)));
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = "EmberDeck-Widget|*.emberdeck-widget.json", FileName = (name.Length > 0 ? name : "Widget") + ".emberdeck-widget.json" };
+        if (dialog.ShowDialog(this) != true) return false;
+        File.WriteAllText(dialog.FileName, json); return true;
+    }
+    private object? ImportJson(JsonNode args)
+    {
+        if (args["kind"]?.GetValue<string>() != "widget") throw new InvalidDataException("Unbekannter Dateityp.");
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Widget|*.json" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 600_000) throw new InvalidDataException("Vorlage überschreitet 600 KB.");
+        return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 16 });
+    }
+    private object? ImportTheme()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "EmberDeck-Theme|*.json" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 200_000) throw new InvalidDataException("Theme überschreitet 200 KB.");
+        return JsonNode.Parse(File.ReadAllText(dialog.FileName), documentOptions: new() { MaxDepth = 8 });
+    }
+    private void ApplyUiScale()
+    {
+        var scale = ProfileStore.UiScale(_profile);
+        if (Browser.CoreWebView2 != null && Math.Abs(Browser.ZoomFactor - scale) > 0.001) Browser.ZoomFactor = scale;
+        _cursorGuard.Enabled = ProfileStore.KeepCursor(_profile);
+    }
+    private object TouchEnded() { _cursorGuard.TouchEnded(); return true; }
+    // Only on the user's tap on the Gaming page: Windows asks (UAC) whether this account may join
+    // "Performance Log Users" (S-1-5-32-559), which allows the FPS measurement. Takes effect after signing in again.
+    private static object PermitFps()
+    {
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().Name.Replace("'", "''");
+        var command = $"Add-LocalGroupMember -SID 'S-1-5-32-559' -Member '{user}' -ErrorAction SilentlyContinue";
+        var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(command));
+        try { Process.Start(new ProcessStartInfo(AppPaths.PowerShell, $"-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {encoded}") { UseShellExecute = true, Verb = "runas" }); return true; }
+        catch (System.ComponentModel.Win32Exception) { return false; } // UAC declined
+    }
+    /// <summary>Saves the troubleshooting report (states and counts only, see DiagnosticReport) where the person picks.</summary>
+    private object ExportDiagnostics()
+    {
+        var report = DiagnosticReport.Build(_snapshot, _profile, DiagnosticReport.ReadLog(), AppInfo.Describe(false, redactPaths: true));
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.T("EmberDeck-Diagnose", "EmberDeck diagnostics") + "|*.json", FileName = $"EmberDeck-{Loc.T("Diagnose", "Diagnostics")}-{DateTime.Now:yyyy-MM-dd-HHmm}.json" };
+        if (dialog.ShowDialog(this) != true) return new { saved = (string?)null };
+        File.WriteAllText(dialog.FileName, report.ToJsonString(JsonOptions.Pretty));
+        return new { saved = Path.GetFileName(dialog.FileName) };
+    }
+    private object? ExportProfile(JsonNode node)
+    {
+        ProfileStore.Validate(node.ToJsonString());
+        var dialog = new Microsoft.Win32.SaveFileDialog { Filter = Loc.T("EmberDeck-Profil", "EmberDeck profile") + "|*.emberdeck.json", FileName = "EmberDeck.emberdeck.json" };
+        if (dialog.ShowDialog(this) != true) return false;
+        File.WriteAllText(dialog.FileName, node.ToJsonString(JsonOptions.Pretty)); return true;
+    }
+    private object? ImportProfile()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("EmberDeck-Profil", "EmberDeck profile") + "|*.json" };
+        if (dialog.ShowDialog(this) != true) return null;
+        if (new FileInfo(dialog.FileName).Length > 2_000_000) throw new InvalidDataException("Profil überschreitet 2 MB.");
+        return ProfileStore.Validate(File.ReadAllText(dialog.FileName));
+    }
+    private object LaunchGame(JsonNode args) { _games.Launch(args["id"]!.GetValue<string>()); return true; }
+    private object DeleteNotification(JsonNode args)
+    {
+        _notifications.Delete(args["id"]?.GetValue<string>());
+        return true;
+    }
+    // Audio changes are pushed right away (like media and Discord) instead of waiting for the next poll.
+    private object SetAudio(JsonNode args) { _audio.Set(args); PushAudio(); return true; }
+    private void PushAudio()
+    {
+        try { var audio = _audio.Read(); _snapshot["audio"] = audio.DeepClone(); Emit("patch", new JsonObject { ["audio"] = audio }); }
+        catch (Exception ex) { Log.Error("audio-push", ex); }
+    }
+    private object SetDefaultAudio(JsonNode args) { _audio.SetDefault(args["deviceId"]!.GetValue<string>()); PushAudio(); return true; }
+    private static async Task<object> RunShortcutAsync(JsonNode args) { await LauncherService.RunAsync(args); return true; }
+    private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
+    private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }
+    private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(args["sessionId"]!.GetValue<string>()); return true; }
+    private async Task<object> RefreshAgentsAsync() { await _codex.ProbeAsync(); await _claude.RefreshAsync(); await _claude.ProbeLimitsAsync(force: true); return true; }
+    private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(args["key"]!.GetValue<string>(), args["sessionId"]!.GetValue<string>(), args["connectionId"]!.GetValue<string>(), args); return true; }
+    private object DismissStale() { _requests.DismissStale(); return true; }
+    private object MarkNotifications() { _notifications.MarkRead(); return true; }
+    private object AddNotification(JsonNode args) { var timer = args["source"]?.GetValue<string>() == "Timer"; _notifications.Add(args["id"]!.GetValue<string>(), timer ? "Timer" : "Hardware", args["title"]!.GetValue<string>(), args["message"]!.GetValue<string>(), timer ? "normal" : "high"); return true; }
+    private object ConfigureHa(JsonNode args)
+    {
+        var config = args.DeepClone(); var token = config["token"]?.GetValue<string>(); config.AsObject().Remove("token");
+        // Keep keys the settings form does not edit (e.g. stateNotifications from the HA handoff).
+        var path = AppPaths.FilePath("home-assistant.json");
+        if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject saved)
+            foreach (var (key, value) in saved) if (!config.AsObject().ContainsKey(key)) config[key] = value?.DeepClone();
+        _ha.Configure(config, token); File.WriteAllText(path, config.ToJsonString()); return true;
+    }
+    /// <summary>Disconnects Home Assistant and deletes the saved token. Address and state rules stay for a later connect.</summary>
+    private object ForgetHa()
+    {
+        _ha.Configure(new JsonObject { ["enabled"] = false }, null);
+        Secrets.Delete();
+        var path = AppPaths.FilePath("home-assistant.json");
+        if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject saved) { saved["enabled"] = false; File.WriteAllText(path, saved.ToJsonString()); }
+        return true;
+    }
+    private object ApplyDisplay(JsonNode args) { _oled.Stop(); if (args["fullscreen"]?.GetValue<bool>() == true) { MonitorService.Place(this, MonitorService.Find(args["id"]!.GetValue<string>())); ResizeMode = ResizeMode.NoResize; } else { ResizeMode = ResizeMode.CanResizeWithGrip; WindowState = WindowState.Normal; Width = 1280; Height = 760; } return true; }
+    private bool _panelMissing;
+    /// <summary>
+    /// Puts the window back on the configured panel. If the panel is gone (unplugged, switched off), the
+    /// window is minimised instead of landing on the main monitor, and comes back once the panel is there.
+    /// </summary>
+    private void RestoreDisplay()
+    {
+        try
+        {
+            var settings = _profile?["settings"];
+            if (settings?["fullscreen"]?.GetValue<bool>() != true) { ApplyTaskbar(); return; }
+            var id = settings["displayId"]?.GetValue<string>() ?? "";
+            if (!MonitorService.Read().Any(m => m.Id == id))
+            {
+                if (!_panelMissing) { _panelMissing = true; WindowState = WindowState.Minimized; }
+                return;
+            }
+            if (_panelMissing) { _panelMissing = false; ShowActivated = false; WindowState = WindowState.Normal; }
+            ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
+            ApplyTaskbar();
+        }
+        catch (Exception ex) { Log.Error("display-restore", ex); }
+    }
+    /// <summary>No Windows taskbar on the panel (setting "Taskleiste auf dem Panel ausblenden", default on).</summary>
+    private void ApplyTaskbar()
+    {
+        var settings = _profile?["settings"];
+        var enabled = settings?["fullscreen"]?.GetValue<bool>() == true && settings["hideTaskbar"]?.GetValue<bool>() != false && !_panelMissing;
+        TaskbarService.Apply(new WindowInteropHelper(this).Handle, enabled);
+    }
+    private object ToggleOled(JsonNode args) { if (_oled.Active) _oled.Stop(); else _oled.Start(args["id"]!.GetValue<string>(), new WindowInteropHelper(this).Handle, args["key"]?.GetValue<uint>() ?? 0x4F, args["exitOnInput"]?.GetValue<bool>() ?? false); return _oled.Active; }
+    /// <summary>A test copy with its own --data-dir must never take over the Windows autostart entry of the real one.</summary>
+    private static bool AutostartAvailable => !AppPaths.Isolated;
+    private static object SetAutostart(JsonNode args)
+    {
+        if (!AutostartAvailable) throw new InvalidOperationException("Portable Kopien und Kopien mit eigenem Datenordner ändern den Windows-Autostart nicht (er gehört der installierten Version).");
+        LauncherService.Autostart(args["enabled"]!.GetValue<bool>()); return true;
+    }
+    private static object OpenSystem(JsonNode args) { LauncherService.OpenSystem(args["name"]!.GetValue<string>()); return true; }
+    private static object OpenKeyboard() { Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "osk.exe")) { UseShellExecute = true }); return true; }
+    private static object PlaySound() { System.Media.SystemSounds.Asterisk.Play(); return true; }
+    private static object ReadSettings()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+        var haPath = AppPaths.FilePath("home-assistant.json");
+        return new { autostartEnabled = key?.GetValue("EmberDeck") is string, autostartAvailable = AutostartAvailable, ha = File.Exists(haPath) ? JsonNode.Parse(File.ReadAllText(haPath)) : null, integrations = new { games = GameService.Status(), discord = DiscordConnection.Status() } };
+    }
+    private object? PickProject() { var dialog = new OpenFolderDialog { Title = Loc.T("Projektordner wählen", "Choose project folder") }; return dialog.ShowDialog(this) == true ? dialog.FolderName : null; }
+    private object? PickFile(JsonNode args)
+    {
+        var kind = args["kind"]?.GetValue<string>();
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = (kind == "script" ? Loc.T("Skripte", "Scripts") + "|*.ps1;*.bat;*.cmd;*.vbs;*.ahk" : Loc.T("Programme und Verknüpfungen", "Programs and shortcuts") + "|*.exe;*.lnk;*.url;*.bat;*.cmd") + "|" + Loc.T("Alle Dateien", "All files") + "|*.*", DereferenceLinks = false };
+        return dialog.ShowDialog(this) == true ? dialog.FileName : null;
+    }
+    private static object? IconFromFile(JsonNode args)
+    {
+        var path = args["path"]?.GetValue<string>() ?? "";
+        if (!Path.IsPathFullyQualified(path) || !File.Exists(path)) return null;
+        var png = GameService.ExeIcon(path);
+        return png is { Length: > 0 and < 500_000 } ? "data:image/png;base64," + Convert.ToBase64String(png) : null;
+    }
+    private object? PickIcon()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Loc.T("Rasterbilder", "Raster images") + "|*.png;*.jpg;*.jpeg;*.webp" };
+        if (dialog.ShowDialog(this) != true) return null;
+        var bytes = File.ReadAllBytes(dialog.FileName); if (bytes.Length > 500_000) throw new InvalidDataException("Icon überschreitet 500 KB.");
+        var mime = Path.GetExtension(dialog.FileName).ToLowerInvariant() switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".webp" => "image/webp", _ => throw new InvalidDataException("Unbekanntes Bildformat.") };
+        return "data:" + mime + ";base64," + Convert.ToBase64String(bytes);
+    }
+    private object MoveDiscord(JsonNode args) { _discord.Move(args["id"]!.GetValue<string>(), args["monitorId"]!.GetValue<string>()); return true; }
+    private object RestoreDiscord() { _discord.Restore(); return true; }
+    private object FocusWindow(JsonNode args) { _windows.Focus(args["id"]!.GetValue<string>()); return true; }
+    private object MoveWindowTo(JsonNode args) { _windows.MoveTo(args["id"]!.GetValue<string>(), args["monitorId"]!.GetValue<string>()); return true; }
+    private object SetSpectrum(JsonNode args) { _spectrum.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
+    private object Minimize() { WindowState = WindowState.Minimized; return true; }
+    /// <summary>Hotkey: hide EmberDeck (minimise) or bring it back without stealing focus from a game.</summary>
+    private object ToggleWindow() { if (WindowState == WindowState.Minimized) { ShowActivated = false; WindowState = WindowState.Normal; RestoreDisplay(); } else WindowState = WindowState.Minimized; return true; }
+    private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
+    private object CloseWindow() { Close(); return true; }
+    private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); Emit("monitors", MonitorService.Read()); });
+    private void PowerChanged(object sender, PowerModeChangedEventArgs e) { if (e.Mode == PowerModes.Resume) Dispatcher.BeginInvoke(() => { RestoreDisplay(); _ = ConnectAgentsAsync(); }); }
+    private void Emit(string name, object? data) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { @event = name, data }, JsonOptions.Default)); }
+    private void Respond(string? id, object? result, string? error) { if (!_closed && Browser.CoreWebView2 != null) Browser.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(new { id, result, error }, JsonOptions.Default)); }
+}

@@ -1,0 +1,17 @@
+# Basic editor settings, in line with .gitattributes (LF in the repository).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+
+[*.{ts,tsx,js,mjs,json,jsonc,yml,yaml,css,html,toml}]
+indent_size = 2
+
+[*.md]
+# Two trailing spaces can be a line break in Markdown.
+trim_trailing_whitespace = false
