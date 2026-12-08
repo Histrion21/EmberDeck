@@ -1,5 +1,5 @@
 ﻿# Reproducible release build. Version comes from src/EmberDeck/EmberDeck.csproj (single source).
-#   -Installer   also builds the Inno engine, the branded setup (EmberDeck-Setup-<v>.exe), the portable ZIP and checksums
+#   -Installer   also builds the Inno engine, the branded setup (EmberDeck-Setup-<v>.exe) and checksums
 #   -TestBuild   installer variant with its own AppId/name for install/update/uninstall tests beside a real installation
 #   -Sign        signs executables with signtool; needs EMBERDECK_SIGN_THUMBPRINT (certificate in the user store)
 #                and optionally EMBERDECK_SIGN_TIMESTAMP (RFC 3161 URL). See docs/RELEASE.md.
@@ -90,7 +90,8 @@ try {
         dotnet build src/EmberDeck.Setup/EmberDeck.Setup.csproj -c Release --nologo -v:q "-p:Version=$version" "-p:PayloadDir=$payload" -o "artifacts/setup-build$suffix"
         if ($LASTEXITCODE) { throw 'Setup front end build failed' }
 
-        # 3. Release folder: setup, engine (silent/IT installs), portable ZIP, checksums.
+        # 3. Release folder: setup, engine (silent/IT installs and the in-app updater), checksums. No portable ZIP: the
+        #    setup installs just for the user without administrator rights, and only installed copies update themselves.
         $release = Join-Path $projectRoot "artifacts/release/$version$suffix"
         if (Test-Path $release) { Remove-Item -Recurse -Force $release }
         New-Item -ItemType Directory -Force $release | Out-Null
@@ -98,14 +99,6 @@ try {
         Copy-Item -LiteralPath (Join-Path $projectRoot "artifacts/setup-build$suffix/EmberDeck-Setup.exe") -Destination $setup
         Sign-File $setup
         Copy-Item -LiteralPath $engine -Destination (Join-Path $release "EmberDeck-Setup-$version$suffix-silent.exe")
-        if (-not $TestBuild) {
-            $portable = Join-Path $projectRoot 'artifacts/portable/EmberDeck'
-            if (Test-Path $portable) { Remove-Item -Recurse -Force $portable }
-            New-Item -ItemType Directory -Force $portable | Out-Null
-            Copy-Item -Path 'artifacts/publish/*' -Destination $portable -Recurse
-            Set-Content -LiteralPath (Join-Path $portable 'EmberDeck.portable') -Value 'Daten liegen im Ordner data neben EmberDeck.exe. Ohne CPU-Temperatursensor (der braucht die Installation für alle Benutzer).' -Encoding utf8
-            Compress-Archive -Path $portable -DestinationPath (Join-Path $release "EmberDeck-$version-portable-win-x64.zip") -CompressionLevel Optimal
-        }
         Copy-Item -LiteralPath 'CHANGELOG.md' -Destination $release
         # SBOM (CycloneDX) of the program folder. Scanned as "." with a fixed source name, so no local path ends up in it.
         $syft = Join-Path $projectRoot '.tools/security/syft.exe'

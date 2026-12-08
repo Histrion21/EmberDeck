@@ -29,8 +29,7 @@ tools, Git or a GitHub account.
 
    The result must match the line for that file in `SHA256SUMS.txt` from the same release.
 
-Other files in a release: a portable ZIP (no installation, see [below](#portable-version)), a silent installer for
-automated setups and for the in-app updater, the signature of the checksum list (`SHA256SUMS.txt.sig`), a software
+Other files in a release: a silent installer for the in-app updater and automated setups, the signature of the checksum list (`SHA256SUMS.txt.sig`), a software
 bill of materials (`*.cdx.json`) and the changelog.
 
 ## 2. Install
@@ -116,13 +115,6 @@ the next version. **Off** stops the automatic check.
 
 You can always update by hand, too: download and run the new setup. It finds your installation and updates it in
 place. After an update, EmberDeck shows **What's new** once.
-
-The portable version does not update itself; it shows the notice with a link to the release.
-
-## Portable version
-
-Unzip `EmberDeck-<version>-portable-win-x64.zip` anywhere and start `EmberDeck.exe`. All data stays in the `data`
-folder next to it. The WebView2 Runtime must already be installed, and the CPU temperature is not available.
 
 ## Uninstalling
 

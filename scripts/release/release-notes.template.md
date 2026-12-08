@@ -9,8 +9,7 @@
 | File | What it is |
 | --- | --- |
 | **`EmberDeck-Setup-{{VERSION}}.exe`** | **The installer – start here.** Installs for all users (recommended) or just for you. |
-| `EmberDeck-{{VERSION}}-portable-win-x64.zip` | Portable version: unzip and start `EmberDeck.exe`. Needs the WebView2 Runtime; no CPU temperature. |
-| `EmberDeck-Setup-{{VERSION}}-silent.exe` | Installer engine for automated installs (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`). |
+| `EmberDeck-Setup-{{VERSION}}-silent.exe` | The same installation without the setup window: used by EmberDeck's automatic updates and for scripted installs (`/VERYSILENT`, `/CURRENTUSER`, `/ALLUSERS`). You do not need to download it. |
 | `EmberDeck-{{VERSION}}-sbom.cdx.json`, `EmberDeck-{{VERSION}}-cpu-sensor-sbom.cdx.json` | Software bills of materials (CycloneDX). |
 | `SHA256SUMS.txt` | SHA-256 checksums of all files. |
 | `SHA256SUMS.txt.sig` | Signature of the checksum list; EmberDeck's built-in updater only installs a release whose list it verifies. |

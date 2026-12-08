@@ -31,7 +31,7 @@ Stand 0.15.0. Grundlage für Audit, Härtung und Release-Gate (`scripts/security
 | KI-Agenten mit Datei-/Befehlszugriff (Codex, Claude) | lokale CLIs, Freigaben über EmberDeck | hoch |
 | Profil (Layouts, Shortcuts, Orte) | `profile.json`, Sicherungen | mittel (Privatsphäre) |
 | Systemrechte des CPU-Dienstes und der Installation | Dienst, Installer | hoch |
-| Integrität ausgelieferter Dateien | Setup, Portable-ZIP | hoch |
+| Integrität ausgelieferter Dateien | Setup, stille Engine (auch für Updates) | hoch |
 
 ## Angreifer und Eingänge
 

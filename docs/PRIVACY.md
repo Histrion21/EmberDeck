@@ -16,7 +16,7 @@ legal privacy policy.
 
 ## What is stored on your PC
 
-Default folder: `%LOCALAPPDATA%\EmberDeck` (portable copy: `data\` next to `EmberDeck.exe`).
+Default folder: `%LOCALAPPDATA%\EmberDeck` (test copies: their own folder via `--data-dir`).
 
 | File or folder | Contents | Protection |
 | --- | --- | --- |
@@ -70,7 +70,7 @@ Only with your consent does EmberDeck write outside its folder:
 
 EmberDeck asks GitHub for its latest stable release shortly after it starts and then about every 12 hours. The request
 goes to `api.github.com` and contains no profile data, no usage data and no identifier; GitHub sees your IP address and
-the EmberDeck version. Portable copies and copies with their own data folder only check when you tap **Check now**.
+the EmberDeck version. Test copies with their own data folder only check when you tap **Check now**.
 Set **Updates** to **Off** under **Settings → Help & info → Updates** (or in the setup); then EmberDeck contacts GitHub
 only when you ask it to.
 

@@ -37,8 +37,8 @@ Windows, so do not switch it off just for EmberDeck. A signed build may follow l
 
 ## EmberDeck does not start
 
-- **WebView2 is missing:** run the setup again; it offers to install the Microsoft Edge WebView2 Runtime. The portable
-  version needs it installed already ([download from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)).
+- **WebView2 is missing:** run the setup again; it offers to install the Microsoft Edge WebView2 Runtime (or
+  [download it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)).
 - **Nothing happens at sign-in:** autostart only opens EmberDeck when the chosen panel is connected, and waits up to
   30 seconds for Windows to find it. Connect the panel and start EmberDeck from the Start menu.
 - **It is already running:** EmberDeck runs once per data folder. Look for its window on the panel, or use your
@@ -129,7 +129,7 @@ That is intended: while the panel is a secondary screen, EmberDeck hides the Win
 | Update check failed | Check the internet connection. Firewalls must allow `api.github.com`, `github.com` and `objects.githubusercontent.com`. |
 | The update signature is invalid / the installer checksum does not match | Nothing was installed. Download the new setup from the [releases](../../../releases/latest) yourself, check it against `SHA256SUMS.txt` and report the problem through a [private security report](../SECURITY.md). |
 | Update cancelled: the Windows confirmation was declined | An installation for all users needs administrator rights once. Tap **Update now** again and confirm. |
-| This copy does not update itself | Portable copies and copies with their own data folder are updated by hand from the release page. |
+| This copy does not update itself | Test copies with their own data folder (`--data-dir`) are updated by hand from the release page. |
 
 - Close EmberDeck if the setup cannot close it, then run the setup again.
 - The installation type cannot be switched during an update (for all users ↔ just for me). Uninstall first (keep the

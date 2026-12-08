@@ -138,7 +138,6 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
 > *Intelligente App-Steuerung* aktiv, lassen sich unsignierte Programme gar nicht installieren. Bitte SmartScreen oder
 > den Virenschutz nicht abschalten. Details: [Windows-Sicherheitswarnungen](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
 
-Jedes Release enthält zusätzlich eine portable ZIP-Datei und ein stilles Setup für automatische Installationen.
 Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release, prüft Signatur und Prüfsumme, zählt
 60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter **Einstellungen → Hilfe & Info**
 lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit Bildern: [Erste Schritte](docs/getting-started.md).

@@ -21,7 +21,7 @@ The first version published on GitHub.
   into the app and the installer matches its checksum; the installer closes EmberDeck, updates it in place and starts
   it again. **Manual** only shows **Update available**, **Off** stops the automatic check; the installer and
   **Settings → Help & info → Updates** offer the choice. An installation for all users asks Windows for permission.
-  Portable copies show the notice only. Releases now include `SHA256SUMS.txt.sig`.
+  Releases now include `SHA256SUMS.txt.sig`.
 - Public documentation in English with a German README: getting started, user guide, integrations, troubleshooting,
   FAQ, screenshot gallery and development guide.
 - Screenshots and short clips of the real application with invented demonstration data, reproducible with
@@ -33,7 +33,9 @@ The first version published on GitHub.
 ### Changed
 
 - A test copy started with `--data-dir` (tests, showcase pictures, trying things out) no longer sends the small
-  Claude Code request that refreshes the usage display. Portable copies are not affected.
+  Claude Code request that refreshes the usage display.
+- Releases no longer include a portable ZIP: the setup's **Just for me** installs without administrator rights, and
+  only installed copies update themselves.
 - Third-party notices are now in English, with the Inno Setup licence terms stated correctly; the installation now
   also contains the MIT licence text of the bundled TraceEvent, diagnostics client and Mono.Posix packages.
 - The privacy overview lists every automatic connection, including the network widget's latency check (a ping to

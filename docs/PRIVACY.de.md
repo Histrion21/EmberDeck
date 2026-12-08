@@ -16,7 +16,7 @@ Datenschutzerklärung.
 
 ## Was lokal gespeichert wird
 
-Standardordner `%LOCALAPPDATA%\EmberDeck` (portable Kopie: `data\` neben `EmberDeck.exe`; Testkopien: `--data-dir`).
+Standardordner `%LOCALAPPDATA%\EmberDeck` (Testkopien: eigener Ordner über `--data-dir`).
 
 | Datei / Ordner | Inhalt | Schutz |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 
 EmberDeck fragt kurz nach dem Start und danach etwa alle 12 Stunden bei GitHub nach dem neuesten stabilen Release. Die
 Anfrage geht an `api.github.com` und enthält keine Profildaten, keine Nutzungsdaten und keine Kennung; GitHub sieht deine
-IP-Adresse und die EmberDeck-Version. Portable Kopien und Kopien mit eigenem Datenordner prüfen nur auf „Jetzt suchen“.
+IP-Adresse und die EmberDeck-Version. Testkopien mit eigenem Datenordner prüfen nur auf „Jetzt suchen“.
 Jetzt„Jetzt aktualisieren“ wählst. EmberDeck installiert es nur, wenn die
 Prüfsummenliste eine gültige Signatur des in der App hinterlegten EmberDeck-Release-Schlüssels trägt und der Installer
 zu seiner Prüfsumme passt.

@@ -47,16 +47,15 @@ several profiles, for example one per person. Tokens and keys are never part of 
 **How do I update?**
 You do not have to: EmberDeck installs new versions by itself after a 60-second countdown (with **Later**), only with a
 valid signature, and keeps your dashboards and settings. If you prefer to decide yourself, choose **Manual** under
-**Settings → Help & info → Updates**. You can also run the setup of the new version by hand. The portable version is
-updated by hand.
+**Settings → Help & info → Updates**. You can also run the setup of the new version by hand.
 
 **Does it work on ARM, Linux or macOS?**
 No. EmberDeck is a Windows application for 64-bit x64 PCs and uses Windows interfaces for audio, media, sensors and
 windows.
 
-**Can I run EmberDeck without installing it?**
-Yes, with the portable ZIP from the release. Data stays next to `EmberDeck.exe`. The CPU temperature is not available
-in the portable version.
+**Can I use EmberDeck without administrator rights?**
+Yes: choose **Just for me** under **Options** in the setup. EmberDeck then installs to your user folder; only the
+CPU temperature is not available, and FPS need a one-time unlock. There is no portable version.
 
 **How can I help?**
 Report bugs and ideas as issues, help with testing on different panels, or contribute code: see

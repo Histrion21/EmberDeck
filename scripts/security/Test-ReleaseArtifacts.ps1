@@ -48,7 +48,7 @@ try {
     foreach ($p in $privacy) { $problems.Add("Persönliche Kennung in Release-Datei: $($p.file.Substring($pub.Length + 1)) ($($p.rule), $($p.masked))") }
     if ($Release -and (Test-Path $Release)) {
         # Release folder: exactly the published deliverables, nothing else.
-        $releaseAllowed = '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?(-silent)?\.exe$', '^EmberDeck-\d+\.\d+\.\d+-portable-win-x64\.zip$', '^EmberDeck-\d+\.\d+\.\d+(-test)?(-cpu-sensor)?-sbom\.cdx\.json$', '^CHANGELOG\.md$', '^SHA256SUMS\.txt$', '^SHA256SUMS\.txt\.sig$'
+        $releaseAllowed = '^EmberDeck-Setup-\d+\.\d+\.\d+(-test)?(-silent)?\.exe$', '^EmberDeck-\d+\.\d+\.\d+(-test)?(-cpu-sensor)?-sbom\.cdx\.json$', '^CHANGELOG\.md$', '^SHA256SUMS\.txt$', '^SHA256SUMS\.txt\.sig$'
         foreach ($f in Get-ChildItem $Release -Recurse -File) { if (-not ($releaseAllowed | Where-Object { $f.Name -match $_ }) -or $f.DirectoryName -ne (Resolve-Path $Release).Path) { $problems.Add("Nicht erlaubte Datei im Release-Ordner: $($f.Name)") } }
         $setups = Get-ChildItem $Release -Filter '*.exe'
         $privacy = & (Join-Path $PSScriptRoot 'Test-Privacy.ps1') -Paths ($setups.FullName) -Binary

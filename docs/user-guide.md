@@ -212,7 +212,7 @@ completely.
 - **View on GitHub** opens the release page with the full notes.
 - **Manual**: when an update is available, a small card on the dashboard offers **Update now**, **Details** and
   **Later**. **Later** hides it until the next version.
-- Portable copies and copies with their own data folder do not update themselves; they show the notice and the link.
+- Test copies with their own data folder (`--data-dir`) do not update themselves; they show the notice and the link.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 

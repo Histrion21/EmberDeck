@@ -29,7 +29,6 @@ body:
       options:
         - For all users (Für alle Benutzer)
         - Just for me (Nur für mich)
-        - Portable ZIP
         - Built from source
     validations:
       required: true

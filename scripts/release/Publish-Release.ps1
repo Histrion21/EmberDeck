@@ -35,7 +35,7 @@ if ($MakePublic) {
     if ($LASTEXITCODE) { throw "No release $tag found on GitHub ($($json -join ' '))." }
     $state = $json | ConvertFrom-Json
     if (-not $state.draft) { Write-Host "$tag is already published."; exit 0 }
-    if ($state.files -lt 5) { throw "Draft $tag has only $($state.files) files; expected installer, silent installer, ZIP, SBOMs, checksums." }
+    if ($state.files -lt 5) { throw "Draft $tag has only $($state.files) files; expected installer, silent installer, SBOMs, checksums and signature." }
     $publishArgs = @('release', 'edit', $tag, '--draft=false')
     if (-not $PreRelease) { $publishArgs += '--latest' }
     $out = Invoke-Native { & $gh @publishArgs }

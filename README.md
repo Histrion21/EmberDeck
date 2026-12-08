@@ -138,8 +138,7 @@ Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse
 > with `SHA256SUMS.txt` from the release. With Windows 11 *Smart App Control* switched on, unsigned programs cannot be
 > installed at all. Please do not turn off SmartScreen or your antivirus. Details: [Windows security warnings](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
 
-A portable ZIP and a silent installer for automated setups are attached to every release. Later versions install
-themselves: EmberDeck downloads the new release, checks its signature and checksum, counts down 60 seconds (with
+Later versions install themselves: EmberDeck downloads the new release, checks its signature and checksum, counts down 60 seconds (with
 **Later**) and installs it. In the installer or under **Settings → Help & info** you can switch to **Manual** or **Off**.
 Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 

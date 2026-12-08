@@ -144,7 +144,7 @@ powershell -File scripts/release/Prepare-Release.ps1 -Version 0.18.0
 ```
 
 It updates the version, checks the changelog and the in-app "what's new", runs the tests and the release security
-gate, builds the installer, portable ZIP, SBOM, checksums and the update signature, and writes the release notes to
+gate, builds the installer, SBOM, checksums and the update signature, and writes the release notes to
 `artifacts/release-notes/v<version>.md`. Nothing is pushed. Publishing is a separate, explicit step
 (`scripts/release/Publish-Release.ps1`) that creates a **draft** GitHub release; the version tag only appears when the
 draft is published. Details: [docs/RELEASE.md](RELEASE.md).
