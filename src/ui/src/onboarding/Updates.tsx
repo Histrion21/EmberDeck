@@ -35,7 +35,7 @@ export function updateStatusText(u?: UpdateState): string {
     case "available": return t("Version {latest} ist verfügbar (installiert: {current}).", { latest: u.latest ?? "", current: u.current });
     case "downloading": return t("Update wird geladen … {progress} %", { progress: u.progress ?? 0 });
     case "verifying": return t("Signatur und Prüfsumme werden geprüft …");
-    case "installing": return t("Der Installer übernimmt. EmberDeck startet danach neu.");
+    case "installing": return t("Das Update wird installiert. EmberDeck schließt sich kurz und startet neu.");
     case "error": return u.error ? t(u.error) : t("Update-Prüfung fehlgeschlagen.");
     default: return t("Noch nicht geprüft.");
   }
@@ -74,6 +74,22 @@ export function AutoUpdateCard({ latest, onLater, onInstall }: { latest: string;
       <button className="secondary-button" onClick={onLater}>{t("Später")}</button>
       <button className="primary-button" onClick={() => { if (!started.current) { started.current = true; onInstall(); } }}>{t("Jetzt aktualisieren")}</button>
     </div>
+  </div>;
+}
+
+/** Full-screen "installing" screen on the panel while an update is downloaded, checked and installed: the engine runs
+ *  invisibly (no setup window on the main screen), closes EmberDeck and starts it again. */
+export function UpdateScreen() {
+  const { snapshot } = useDeck();
+  const u = snapshot.update;
+  if (!updateBusy(u)) return null;
+  const step = u!.status === "downloading" ? 1 : u!.status === "verifying" ? 2 : 3;
+  return <div className="update-screen" role="alertdialog" aria-live="polite" aria-label={t("Update wird installiert")}>
+    <div className="update-screen-mark" aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} className={i === 5 ? "key" : ""} />)}</div>
+    <h2>{t("Update auf {latest}", { latest: u!.latest ?? "" })}</h2>
+    <p>{updateStatusText(u)}</p>
+    <div className="update-screen-bar"><i style={{ width: `${u!.status === "downloading" ? Math.round((u!.progress ?? 0) * 0.6) : step === 2 ? 70 : 90}%` }} /></div>
+    <small>{step === 3 ? t("Windows fragt bei einer Installation für alle Benutzer einmal um Erlaubnis. EmberDeck startet danach von selbst neu.") : t("Einstellungen und Dashboards bleiben erhalten.")}</small>
   </div>;
 }
 

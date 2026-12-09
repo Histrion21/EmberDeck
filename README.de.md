@@ -44,8 +44,9 @@ am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine 
 - **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und
   Layouts, geprüft bei 800 × 480, 1024 × 600 und 1280 × 720, mit eigener Anordnung für Hochformat-Bildschirme. Alles geht genauso mit Maus und Tastatur; beim Antippen
   eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
-- **Folgt dem, was du tust.** Ansichten wechseln von selbst: Gaming, wenn ein Spiel läuft, Medien bei Musik,
-  Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist. Jede Regel lässt sich ändern oder abschalten.
+- **Folgt dem, was du tust, wenn du willst.** Mit den automatischen Ansichten wechselt EmberDeck von selbst: Gaming,
+  wenn ein Spiel läuft, Medien bei Musik, Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist.
+  Standardmäßig aus; jede Regel lässt sich ändern.
 - **Ganz nach deinem Geschmack.** Fertige Vorlage wählen, dann Widgets verschieben, vergrößern und ergänzen, eigene
   Widgets ohne Code bauen und aus neun Themes in Hell und Dunkel wählen.
 - **Lokal und ehrlich.** Kein Konto, kein Cloud-Dienst, keine Telemetrie. Fehlende Werte werden als nicht verfügbar
@@ -87,9 +88,9 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 | **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet installierte Steam- und Epic-Games-Titel. |
 | **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern. |
-| **Individualisierung** | Zehn Dashboard-Vorlagen, neun Themes in Hell und Dunkel, Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
-| **Komfort** | Oberfläche auf Deutsch oder Englisch, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour, globale Tastenkürzel, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
-| **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur; Einstellungen und Dashboards bleiben. |
+| **Individualisierung** | Zehn Dashboard-Vorlagen, neun Themes in Hell und Dunkel, ein Theme-Editor für eigene Farben (Karten, Fenster, Partikel, Farbton), merkbare Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
+| **Komfort** | Oberfläche auf Deutsch oder Englisch, fehlertolerante Suche in Einstellungen und Widget-Bibliothek, Anleitungsseiten für die optionalen Integrationen, geführte Ersteinrichtung mit Live-Vorschau, interaktive Tour, globale Tastenkürzel, Autostart nur bei angeschlossenem Panel, OLED-Schutz für einen anderen Monitor, Mitteilungszentrale mit Nicht stören. |
+| **Updates** | Installiert neue Releases von GitHub nach einem kurzen Countdown selbst (oder meldet sie nur, wenn du willst), nur mit gültiger Release-Signatur, mit Update-Bildschirm auf dem Panel statt Setup-Fenster; Einstellungen und Dashboards bleiben. |
 
 ### Freiwillige Integrationen
 

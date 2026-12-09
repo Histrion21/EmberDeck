@@ -8,6 +8,7 @@ import {
   Gamepad2,
   LayoutDashboard,
   Activity,
+  Zap,
   Minimize2,
   Moon,
   Music2,
@@ -31,7 +32,7 @@ import {paletteVars, resolveDecor} from "./themePacks";
 import {readableAccent} from "./color";
 import {Mascots, Particles, useTouchFeedback} from "./ThemeArt";
 import {BrandMark, Splash, rememberSplashChoices, shouldShowSplash} from "./Splash";
-import {MediaIsland} from "./NowPlaying";
+import {MediaAppIcon, MediaIsland} from "./NowPlaying";
 import {particlePreviewEvent} from "./ThemeSettings";
 import {Setup} from "./onboarding/Setup";
 import {Tour, type TourRun} from "./onboarding/Tour";
@@ -39,7 +40,7 @@ import {HelpPanel} from "./onboarding/HelpPanel";
 import {chapterById, chaptersFor, firstTour, type TourAction} from "./onboarding/tourChapters";
 import {needsSetup, showWhatsNew} from "./onboarding/state";
 import {releaseFor} from "./onboarding/whatsNew";
-import {AutoUpdateCard, updateAvailable, updateBusy, updateModeOf, updateStatusText} from "./onboarding/Updates";
+import {AutoUpdateCard, UpdateScreen, updateAvailable, updateModeOf} from "./onboarding/Updates";
 import {LoadErrorDialog} from "./onboarding/Recovery";
 import "./onboarding/setup.css";
 import {GlassSurface} from "./GlassSurface";
@@ -52,12 +53,14 @@ import {
   NotificationCenterDialog,
   RequestDialog,
 } from "./AgentDialogs";
-import { dockLabels, modeLabels, modes, type Mode } from "./types";
+import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
+import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
 import { autoTextScale, uid } from "./profile";
 import { NotificationBanner } from "./NotificationBanner"; import { DiscordLogo } from "./DeckIcons";
 import { locale, t, takeReopen } from "./i18n";
 import { openSettingsEvent } from "./IntegrationGuide";
+import { GuidePage, openGuideEvent, type GuidePageTopic } from "./GuidePage";
 
 const modeIcons = {
   standard: LayoutDashboard,
@@ -137,6 +140,8 @@ export default function App() {
   // Text grows with the window's pixel size (see autoTextScale); the user's font size multiplies on top.
   const [textScale, setTextScale] = useState(() => autoTextScale(window.innerWidth, window.innerHeight));
   const orientation = useOrientation(profile.settings.orientation);
+  // PC actions in the menu bar (optional entries) ask first like the tiles do.
+  const { start: startPower, dialog: powerDialog } = usePowerTiles();
   useEffect(() => {
     const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
     window.addEventListener("resize", update);
@@ -310,6 +315,13 @@ export default function App() {
     return () => window.removeEventListener(openSettingsEvent, open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Guide pages for the optional integrations (Discord, Home Assistant, SteamGridDB), opened from anywhere.
+  const [guide, setGuide] = useState<GuidePageTopic | null>(null);
+  useEffect(() => {
+    const open = (e: Event) => { const topic = (e as CustomEvent<unknown>).detail; if (topic === "discord" || topic === "ha" || topic === "steamgriddb") setGuide(topic); };
+    window.addEventListener(openGuideEvent, open);
+    return () => window.removeEventListener(openGuideEvent, open);
+  }, []);
   const tourAction = useCallback((action: TourAction) => {
     if (action === "start") { setPanel(null); if (mode !== "standard") selectMode("standard"); }
     if (action === "edit") { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }
@@ -416,14 +428,19 @@ export default function App() {
   // Classic motifs mix the accent into the style's base colours (Ember dark: the original values).
   const wallBase = palette?.wall ?? ["#b1b8c5", "#293345", "#17202e", "#0b111c"];
   const paletteKey = JSON.stringify(paletteVars(decor.pack, scheme));
+  const colors = profile.settings.colors;
+  const own = colors?.enabled ? colors : undefined;
   useLayoutEffect(() => {
     // Before paint and on the root element, so every layer (dialogs, banners, the boot screen) follows the theme.
     const root = document.documentElement;
     for (const name of [...root.style].filter((n) => n.startsWith("--tc-"))) root.style.removeProperty(name);
     for (const [name, value] of Object.entries(JSON.parse(paletteKey) as Record<string, string>)) root.style.setProperty(name, value);
+    // Theme editor: an own tint and colour strength for the whole interface replace the theme's.
+    if (colors?.enabled && colors.hue !== undefined) root.style.setProperty("--tc-nh", String(colors.hue));
+    if (colors?.enabled && colors.chroma !== undefined) root.style.setProperty("--tc-nc", String(colors.chroma));
     root.style.colorScheme = scheme;
     root.dataset.scheme = scheme;
-  }, [paletteKey, scheme]);
+  }, [paletteKey, scheme, colors?.enabled, colors?.hue, colors?.chroma]);
   const fxLayer = useRef<HTMLDivElement>(null);
   useTouchFeedback(fxLayer, profile.settings.reducedMotion ? "off" : decor.feedback, decor.pack.glyph);
   const font = (name?: string) => name ? `"${name}", "Segoe UI Variable", "Segoe UI", sans-serif` : undefined;
@@ -440,12 +457,16 @@ export default function App() {
     "--wall-blur": `${wall.backgroundBlur ?? 0}px`,
     // Blurred pictures get soft, see-through edges; a slight zoom keeps them outside the screen.
     "--wall-zoom": (wall.backgroundBlur ?? 0) > 0 ? 1.08 : 1,
-    "--font-scale": Math.round(profile.settings.fontScale * textScale * 1000) / 1000,
+    // 1.06: all text a touch larger than before 0.19.1 (feedback from small panels); the user's size multiplies on top.
+    "--font-scale": Math.round(profile.settings.fontScale * textScale * 1.06 * 1000) / 1000,
     "--card-radius": `${look.radius}px`,
     "--card-gap": `${look.gap}px`,
     "--glass-opacity": look.transparency,
     "--font-family": font(look.fontFamily),
     "--clock-font": font(look.clockFont),
+    ...(own?.card ? { "--user-card": own.card } : {}),
+    ...(own?.window ? { "--user-window": own.window } : {}),
+    ...(own?.particles ? { "--user-particles": own.particles } : {}),
   } as CSSProperties;
   const mediaCover = profile.settings.dynamicBackground && mode === "media" ? snapshot.media?.cover ?? snapshot.mediaLast?.cover ?? null : null;
   const splashLayer = splash && <Splash ready={ready} enabled={!ready || profile.settings.splash !== false} onDone={() => setSplash(false)} />;
@@ -463,6 +484,9 @@ export default function App() {
       className={`app ${editing ? "is-editing" : ""} ${profile.settings.reducedTransparency ? "reduce-transparency" : ""} ${profile.settings.reducedMotion ? "reduce-motion" : ""} ${backgroundPreview?.hideUi ? "previewing-background" : ""} ${wallpaperPaused ? "fx-paused" : ""}`}
       style={theme}
       data-cards={look.cardStyle ?? "glass"}
+      data-card-color={own?.card ? "" : undefined}
+      data-window-color={own?.window ? "" : undefined}
+      data-particle-color={own?.particles ? "" : undefined}
       data-style={decor.pack.id}
       data-scheme={scheme}
       data-decor={decor.cardDecor ? "on" : "off"}
@@ -586,10 +610,12 @@ export default function App() {
               <button className="touch-action primary-action" aria-label={t("Fertig")} onClick={()=>setEditing(false)}><Check size={23}/><span>{t("Fertig")}</span></button>
             </> : profile.settings.dockItems.map(item => {
               const icons = { views: LayoutDashboard, audio: Volume2, agents: Bot, notifications: Bell,
-                settings: Settings2, media: Music2, discord: DiscordLogo, hardware: Activity, shortcuts: Gamepad2 };
+                settings: Settings2, media: Music2, discord: DiscordLogo, hardware: Activity, shortcuts: Gamepad2,
+                lock: powerActions.lock.icon, sleep: powerActions.sleep.icon, restart: powerActions.restart.icon, shutdown: powerActions.shutdown.icon };
               const Icon = icons[item];
-              return <button key={item} className="touch-action" aria-label={dockLabels[item]}
-                aria-expanded={panel === item} onClick={() => setPanel(item)}>
+              const power = (dockPowerItems as readonly string[]).includes(item);
+              return <button key={item} className={`touch-action${power ? ` dock-power power-${item}` : ""}`} aria-label={dockLabels[item]}
+                aria-expanded={power ? undefined : panel === item} onClick={() => power ? startPower(item as typeof dockPowerItems[number]) : setPanel(item as Panel)}>
                 <Icon size={23}/><span>{dockLabels[item]}</span>
                 {item === "agents" && pending > 0 && <span className="badge">{pending}</span>}
                 {item === "notifications" && notifications.some(n => !n.read) && <span className="unread-dot"/>}
@@ -607,10 +633,10 @@ export default function App() {
         {decor.mascot && <Mascots style={decor.pack.id} />}
       </div>
       <div ref={fxLayer} className="fx-layer" data-style={decor.pack.id} aria-hidden="true" />
-      {panel==="views"&&<Dialog title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={()=>setPanel(null)}><div className="view-choices">{modes.map(value=>{const Icon=modeIcons[value];return <button key={value} className={mode===value?"selected":""} onClick={()=>{selectMode(value);setPanel(null);}}><Icon size={30}/><span>{value==="standard"?t("Start"):modeLabels[value]}</span></button>;})}</div></Dialog>}
-      {panel === "shortcuts" && <Dialog title={t("Alle Shortcuts")} onClose={() => setPanel(null)}><ShortcutsWidget expanded /></Dialog>}
-      {panel==="hardware"&&<Dialog title={t("Sensorstatus")} onClose={()=>setPanel(null)}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>}
-      {panel==="media"&&<Dialog title={t("Mediensteuerung")} onClose={()=>setPanel(null)}><MediaWidget expanded/></Dialog>}
+      {panel==="views"&&<Dialog icon={<LayoutDashboard size={24}/>} title={t("Ansicht wählen")} subtitle={t("Deine Auswahl gilt bis sich deine Aktivität ändert.")} onClose={()=>setPanel(null)}><div className="view-choices">{modes.map(value=>{const Icon=modeIcons[value];return <button key={value} className={mode===value?"selected":""} onClick={()=>{selectMode(value);setPanel(null);}}><Icon size={30}/><span>{value==="standard"?t("Start"):modeLabels[value]}</span></button>;})}</div></Dialog>}
+      {panel === "shortcuts" && <Dialog icon={<Zap size={24}/>} title={t("Alle Shortcuts")} onClose={() => setPanel(null)}><ShortcutsWidget expanded /></Dialog>}
+      {panel==="hardware"&&<Dialog icon={<Activity size={24}/>} title={t("Sensorstatus")} onClose={()=>setPanel(null)}><h3>{t("CPU-Temperatur")}</h3>{snapshot.time&&<p className="muted">{t("Letzter Sensorabruf:")}{" "}{new Date(snapshot.time).toLocaleTimeString(locale())}</p>}<p className="info-box">{snapshot.cpuTemperatureIssue?t(snapshot.cpuTemperatureIssue):t("Erkannte Werte werden regelmäßig aktualisiert. Nicht verfügbare Sensoren liefern keinen Ersatzwert.")}</p><div className="hardware-detail-list">{snapshot.sensors.filter(s=>s.kind==="Temperature"&&/\/(intelcpu|amdcpu)\//.test(s.id)).map(s=><div key={s.id}><span>{t(s.name)}</span><strong>{s.value==null?t("Nicht verfügbar"):`${s.value.toLocaleString(locale(),{maximumFractionDigits:0})} °C`}</strong></div>)}</div></Dialog>}
+      {panel==="media"&&<Dialog icon={<MediaAppIcon/>} title={t("Mediensteuerung")} onClose={()=>setPanel(null)}><MediaWidget expanded/></Dialog>}
       {panel === "settings" && (
         <SettingsDialog key={settingsTab} mode={mode} initialTab={settingsTab} onClose={() => { setPanel(null); setSettingsTab(""); }}
           help={<HelpPanel onOpenTab={(tab) => setSettingsTab(tab)} onStartTour={startTour}
@@ -713,9 +739,13 @@ export default function App() {
       </div>}
       {autoUpdate && <AutoUpdateCard latest={snapshot.update!.latest!} onInstall={installUpdate}
         onLater={() => { setUpdateLater(Date.now() + 6 * 3600_000); toast(t("Das Update wartet. EmberDeck fragt in 6 Stunden wieder.")); }} />}
-      {updateBusy(snapshot.update) && <div className="hint-card" role="status" aria-label={t("Update")}>
-        <h2>{t("Update")}</h2>
-        <p>{updateStatusText(snapshot.update)}</p>
+      <UpdateScreen />
+      {powerDialog}
+      {guide && <GuidePage topic={guide} onClose={() => setGuide(null)} />}
+      {/* While OLED protection blacks out another monitor, the way back is always here, whatever widgets exist. */}
+      {snapshot.oledActive && !editing && <div className="oled-banner" role="status">
+        <span>{t("OLED-Schutz aktiv: Der andere Bildschirm ist schwarz.")}</span>
+        <button className="secondary-button" onClick={() => void run("oled.toggle", {})}>{t("OLED-Schutz beenden")}</button>
       </div>}
       {updateNotice && <div className="hint-card" role="dialog" aria-label={t("Update verfügbar")}>
         <h2>{t("Update verfügbar")}</h2>

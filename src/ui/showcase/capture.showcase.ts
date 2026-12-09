@@ -347,7 +347,18 @@ test("customise", async () => {
   await page.locator('[data-tour="settings-tab-help"]').first().click();
   await page.waitForTimeout(1200);
   await shot("settings-help");
+  // Search across the settings (typo on purpose: the search is forgiving).
+  await page.locator(".settings-search input").fill(lang === "en" ? "brightnes" : "helligkiet");
+  await page.waitForTimeout(600);
+  await shot("settings-search");
+  await page.locator(".settings-search input").fill("");
   await closeDialogs();
+  // The guide page for an optional integration (Discord), opened as from the widget.
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent("emberdeck:open-guide", { detail: "discord" })));
+  await page.waitForTimeout(900);
+  await shot("guide-discord");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
   await openSettings();
   await page.getByRole("button", { name: t("Layout anpassen"), exact: true }).click();
   await page.waitForTimeout(1200);

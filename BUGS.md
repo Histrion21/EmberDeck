@@ -10,7 +10,9 @@
 | Medium | Media transport actions not tried with every player | Media control uses Windows media sessions; players that do not report their controls cannot be controlled |
 | Medium | Home Assistant not tried against a real installation in the published tests | The connection code is there and tested with fixtures; no smart home events are claimed as verified |
 | Medium | MCP form/URL elicitation not fully supported | Only a visible decline or cancel; never accepted automatically |
-| Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental |
+| Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental. Discord officially reserves its local interface for approved applications and may suspend an own application (the Developer Portal shows why) |
+| Low | Discord stream notification (someone starts "Go Live") not built | Checked: whether Discord reports stream starts over the local interface needs a live test; watching cannot be started from outside Discord, a stream window could only be moved and sized once opened, and only all of Discord can be muted |
+| Low | Theme editor colours, the mixer app choice and the in-app update screen tried in the browser preview and the showcase | The update screen and the non-elevated restart after an update need a real update from 0.20.0 to a later version to be seen end to end |
 | Medium | On Home pages the music island sits at the top centre, over widgets (for example the "Claude Code" title in the AI & development template, values in the system monitor) | On fixed views it was moved in 0.17; idea: only show it when no widget is at the top centre, or as part of the menu bar |
 | Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800, not yet on a physical portrait panel | The automatic arrangement uses half or full width; fixed views (Gaming, Media …) keep their own responsive layout |
 | Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
@@ -21,6 +23,16 @@
 | Low | Switching the installation type (all users ↔ just me) | The setup keeps the existing type; switching needs an uninstall first |
 
 ## Fixed
+
+- Unreleased: After an automatic update EmberDeck came back with administrator rights and the Discord connection was
+  refused until a manual restart; the updater no longer starts the installer elevated.
+- Unreleased: OLED protection could leave a screen black with no visible way back (for example after removing the
+  widget); the black screen explains how to end it and the deck always offers **End OLED protection**.
+- Unreleased: Dragging a widget into a place without room only reported "Invalid widget position or size"; the layout
+  springs back and the widget is marked red with a reason.
+- Unreleased: The mixer widget showed a half strip at its edge and listed background tools; it shows whole strips and
+  only the apps people adjust (adjustable on the widget).
+- Unreleased: Small Discord widgets had no way to the setup; accent dots were oval; album covers took up to 15 s.
 
 - Unreleased: Home pages get their own portrait grid (6 × 12) instead of being scaled; selectable in the setup.
 - Unreleased: The setup can be cancelled while installing (a new installation until all files are copied, with roll

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { Dialog } from "./dialogs";
 import {
   Activity,
@@ -43,12 +43,17 @@ import {
   type LucideIcon,
   Power,
   Blocks,
+  BookOpen,
+  Check,
+  EyeOff,
+  X,
 } from "lucide-react";
-import { PowerWidget } from "./PowerWidget";
+import { appKey, mixerAppNames, mixerApps } from "./mixer";
+import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
 import { CustomWidgetView } from "./CustomWidget";
 import { useDeck } from "./DeckContext"; import { CpuIcon, DiscordLogo, GpuIcon, OledIcon, RamIcon } from "./DeckIcons";
 import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, TimerWidget, WindowsWidget } from "./extraWidgets";
-import { openSettingsTab } from "./IntegrationGuide";
+import { openGuidePage as openGuide } from "./GuidePage";
 
 import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
 import { forecastStart } from './weather';
@@ -67,6 +72,7 @@ export const stepLabel = (step: string | undefined) =>
       )[step] ?? step)
     : "";
 import type {
+  ControlTile,
   AgentSession,
   DiscordVoiceMember,
   RateWindow,
@@ -124,8 +130,8 @@ export function Empty({
       <strong>{title}</strong>
       {detail && <span>{detail}</span>}
       {action && (
-        <button className="text-button" onClick={action}>
-          {t("Einrichten")}{" "}<ChevronRight size={14} />
+        <button className="primary-button setup-cta" onClick={action}>
+          <BookOpen size={18} />{t("Anleitung und Einrichtung")}
         </button>
       )}
     </div>
@@ -484,7 +490,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           </div>
           {category === "CPU" && temperature?.value == null && <button className="sensor-issue" onClick={onOpen}>{t("Temperatur fehlt · Details")}</button>}
           {temperature?.value != null && <span className="sensor-detail">{temperature.value.toLocaleString(locale(), {maximumFractionDigits: 0})} °C{/hot.?spot/i.test(temperature.name)?" · Hotspot":""}</span>}
-          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail">{ramUsed.toFixed(1)} / {ramTotal.toFixed(1)} {" "}{t("GB")}</span>}
+          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail">{ramUsed.toFixed(1)} / {Math.round(ramTotal)} {" "}{t("GB")}</span>}
           {widget.config.display === "graph" ? (
             <Sparkline values={samples.current[sensor.id] ?? []} />
           ) : widget.config.display !== "numbers" && sensor.unit === "%" ? (
@@ -608,11 +614,29 @@ function Fader({ label, value, onCommit, disabled = false }: { label: string; va
   const at = (y: number) => { const r = track.current!.getBoundingClientRect(); return clamp((r.bottom - y) / r.height); };
   const send = (v: number, force = false) => { const now = performance.now(); if (force || now - sent.current > 140) { sent.current = now; onCommit(v); } };
   const set = (v: number) => { const next = clamp(v); setDraft(next); onCommit(next); };
+  // Mouse wheel: 2 % per notch. A native listener, because React's wheel handler is passive and the page must not
+  // scroll or swipe while the volume changes.
+  const hit = useRef<HTMLDivElement>(null);
+  const wheelState = useRef({ draft, disabled, onCommit });
+  wheelState.current = { draft, disabled, onCommit };
+  useEffect(() => {
+    const el = hit.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      const state = wheelState.current;
+      if (state.disabled || e.deltaY === 0) return;
+      e.preventDefault();
+      const next = clamp(state.draft + (e.deltaY < 0 ? .02 : -.02));
+      setDraft(next); state.onCommit(next);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
   const pct = Math.round(draft * 100);
   return (
     <div className={`fader${disabled ? " disabled" : ""}`}>
       <output aria-hidden="true">{pct}<small>%</small></output>
-      <div className="fader-hit" role="slider" tabIndex={disabled ? -1 : 0} aria-label={label} aria-orientation="vertical"
+      <div className="fader-hit" ref={hit} role="slider" tabIndex={disabled ? -1 : 0} aria-label={label} aria-orientation="vertical"
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct} %`} aria-disabled={disabled || undefined}
         onPointerDown={(e) => { if (disabled || e.button > 0) return; e.currentTarget.setPointerCapture(e.pointerId); dragging.current = true; const v = at(e.clientY); setDraft(v); send(v, true); }}
         onPointerMove={(e) => { if (!dragging.current) return; const v = at(e.clientY); setDraft(v); send(v); }}
@@ -666,31 +690,68 @@ function appChannels(sessions: { id: string; name: string; volume: number; mute:
     deviceId, sessionIds: group.map((s) => s.id), kind: "app" as const,
   }));
 }
-/** Mixer as a desk: one vertical fader per channel (output, apps, microphone), scrolling sideways when needed. */
+/** Mixer as a desk: one vertical fader per channel (output, apps, microphone). In the pop-up it scrolls sideways; as
+ *  a widget it shows only the strips that fit completely, the rest behind "+N" (opens the pop-up), and only the apps
+ *  people adjust (mixer.ts), chosen with the gear on the widget. */
 export function MixerWidget({
   discordOnly = false,
   devices = false,
+  widget,
+  onOpen,
 }: {
   discordOnly?: boolean;
   /** Device switcher (only in the Mixer pop-up; the widget stays focused on volumes). */
   devices?: boolean;
+  /** Set for the dashboard widget: its app choice and fitting the card. */
+  widget?: Widget;
+  onOpen?: () => void;
 }) {
   const { snapshot, run } = useDeck();
+  const [choosing, setChoosing] = useState(false);
+  const strips = useRef<HTMLDivElement>(null);
+  const [capacity, setCapacity] = useState(99);
+  // The gear in the card's title bar (Grid.tsx) opens the app choice of this widget.
+  useEffect(() => {
+    if (!widget) return;
+    const open = (e: Event) => { if ((e as CustomEvent<string>).detail === widget.id) setChoosing((v) => !v); };
+    window.addEventListener("emberdeck:widget-options", open);
+    return () => window.removeEventListener("emberdeck:widget-options", open);
+  }, [widget]);
+  useLayoutEffect(() => {
+    const el = strips.current;
+    if (!widget || !el) return;
+    const measure = () => {
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 8;
+      // A strip needs about 80 px; never fewer than two.
+      setCapacity(Math.max(2, Math.floor((el.clientWidth + gap) / (80 + gap))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure); observer.observe(el);
+    return () => observer.disconnect();
+  }, [widget]);
   const output = snapshot.audio?.devices.find((d) => d.active && d.flow === "Render");
   const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
-  const sessions = snapshot.audio?.sessions.filter((s) => !discordOnly || s.name.toLowerCase().includes("discord")) ?? [];
+  const all = snapshot.audio?.sessions.filter((s) => !discordOnly || s.name.toLowerCase().includes("discord")) ?? [];
+  const filter = widget ? { mode: widget.config.mixerMode, pinned: widget.config.mixerPinned, hidden: widget.config.mixerHidden } : { mode: "all" as const };
+  const sessions = discordOnly ? all : mixerApps(all, filter, snapshot.game?.process).shown;
   if (!output)
     return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={snapshot.audioError || t("Kein aktives Ausgabegerät.")} />;
   const channels: MixChannel[] = [
     ...(discordOnly ? [] : [{ key: output.id, name: t("Ausgabe"), detail: deviceShort(output.name), label: t("Master-Lautstärke"), volume: output.volume, mute: output.mute, deviceId: output.id, kind: "output" as const }]),
     ...appChannels(sessions, output.id),
-    ...(discordOnly || !mic ? [] : [{ key: mic.id, name: t("Mikrofon"), detail: deviceShort(mic.name), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id, kind: "input" as const }]),
+    ...(discordOnly || !mic ? [] : [{ key: mic.id, name: t("Mikro"), detail: deviceShort(mic.name), label: t("Mikrofon-Lautstärke"), volume: mic.volume, mute: mic.mute, deviceId: mic.id, kind: "input" as const }]),
   ];
+  // As a widget: whole strips only. The microphone stays last; "+N" replaces the strips that do not fit.
+  const overflow = widget && channels.length > capacity ? channels.length - (capacity - 1) : 0;
+  const visible = overflow ? [...channels.slice(0, capacity - 2), channels[channels.length - 1]] : channels;
   return (
-    <div className="mixer-board">
-      <div className="mix-strips" role="group" aria-label={t("Lautstärken")}>
-        {channels.map((channel) => <MixStrip key={channel.key} channel={channel} />)}
+    <div className={`mixer-board${widget ? " fit" : ""}`}>
+      <div className="mix-strips" role="group" aria-label={t("Lautstärken")} ref={strips}>
+        {visible.map((channel) => <MixStrip key={channel.key} channel={channel} />)}
+        {widget && overflow > 0 && <button className="mix-more" onClick={() => onOpen?.()} aria-label={t("{count} weitere im Mixer öffnen", { count: overflow })}>
+          <Plus size={20} /><strong>{overflow}</strong><small>{t("Mixer")}</small></button>}
       </div>
+      {widget && choosing && <MixerChooser widget={widget} onClose={() => setChoosing(false)} />}
       {discordOnly && !sessions.length && <p className="muted">{t("Discord hat keine aktive Audiositzung.")}</p>}
       {devices && !discordOnly && <section className="mixer-devices">
         <h4>{t("Ausgabegerät")}</h4><AudioDevices flow="Render" />
@@ -701,6 +762,36 @@ export function MixerWidget({
       </section>}
     </div>
   );
+}
+/** On-widget chooser: which apps the mixer widget shows (no trip into the settings). */
+function MixerChooser({ widget, onClose }: { widget: Widget; onClose: () => void }) {
+  const { snapshot, update } = useDeck();
+  const names = mixerAppNames(snapshot.audio?.sessions ?? []);
+  const shown = new Set(mixerApps(snapshot.audio?.sessions ?? [], { mode: widget.config.mixerMode, pinned: widget.config.mixerPinned, hidden: widget.config.mixerHidden }, snapshot.game?.process).shown.map((s) => appKey(s.name)));
+  const edit = (change: (c: Widget["config"]) => void) => update((p) => {
+    for (const pages of Object.values(p.layouts)) for (const page of pages) for (const w of page.widgets) if (w.id === widget.id) change(w.config);
+  });
+  const toggle = (name: string) => edit((c) => {
+    const key = appKey(name), on = shown.has(key);
+    c.mixerPinned = (c.mixerPinned ?? []).filter((n) => appKey(n) !== key);
+    c.mixerHidden = (c.mixerHidden ?? []).filter((n) => appKey(n) !== key);
+    if (on) c.mixerHidden.push(name); else c.mixerPinned.push(name);
+    if (!c.mixerPinned.length) delete c.mixerPinned;
+    if (!c.mixerHidden.length) delete c.mixerHidden;
+  });
+  return <div className="mixer-chooser" role="dialog" aria-label={t("Apps im Mixer")}>
+    <header><strong>{t("Apps im Mixer")}</strong><button className="icon-button small" aria-label={t("Schließen")} onClick={onClose}><X size={17} /></button></header>
+    <div className="mixer-chooser-mode" role="radiogroup" aria-label={t("Auswahl")}>
+      {(["smart", "all"] as const).map((mode) => <button key={mode} role="radio" aria-checked={(widget.config.mixerMode ?? "smart") === mode}
+        className={(widget.config.mixerMode ?? "smart") === mode ? "active" : ""} onClick={() => edit((c) => { if (mode === "smart") delete c.mixerMode; else c.mixerMode = mode; })}>
+        {mode === "smart" ? t("Nur Wichtiges") : t("Alle Apps")}</button>)}
+    </div>
+    <p className="muted">{t("„Nur Wichtiges“ zeigt Spiel, Sprachchat, Musik, Browser und was gerade spielt. Antippen blendet eine App ein oder aus.")}</p>
+    <div className="mixer-chooser-apps">
+      {names.length ? names.map((name) => <button key={name} aria-pressed={shown.has(appKey(name))} className={shown.has(appKey(name)) ? "on" : ""} onClick={() => toggle(name)}>
+        {shown.has(appKey(name)) ? <Check size={15} /> : <EyeOff size={15} />}{t(name)}</button>) : <p className="muted">{t("Gerade hat keine App eine Audiositzung.")}</p>}
+    </div>
+  </div>;
 }
 /** Large touch tile: the single switch widgets and the PC controls use the same look. */
 export function DeckTile({ icon: Icon, title, state, pressed, disabled = false, onClick, solo = false, label, level, className = "" }: {
@@ -744,16 +835,21 @@ export function DndTile({ solo = false }: { solo?: boolean }) {
   return <DeckTile icon={on ? BellOff : Bell} title={t("Nicht stören")} state={on ? t("Ein") : t("Aus")} solo={solo} pressed={on}
     onClick={() => update((p) => { p.settings.dnd = !p.settings.dnd; })} />;
 }
-/** PC controls: the four tiles in one card (one row on wide cards, 2 × 2 otherwise). */
+/** PC controls: the chosen tiles in one card, arranged to fill it (settings icon → "Kacheln"). */
+export const defaultControlTiles: ControlTile[] = ["volume", "oled", "mic", "dnd"];
 function ControlsWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void }) {
-  return (
-    <div className="tile-grid">
-      <VolumeTile onOpen={onOpen} />
-      <OledWidget widget={widget} compact />
-      <MicTile />
-      <DndTile />
-    </div>
-  );
+  const tiles = widget.config.controlTiles ?? defaultControlTiles;
+  const { tile, dialog } = usePowerTiles();
+  const render = (id: ControlTile) => {
+    switch (id) {
+      case "volume": return <VolumeTile key={id} onOpen={onOpen} />;
+      case "oled": return <OledWidget key={id} widget={widget} compact />;
+      case "mic": return <MicTile key={id} />;
+      case "dnd": return <DndTile key={id} />;
+      default: return tile(id);
+    }
+  };
+  return <><TileGrid count={tiles.length}>{tiles.map(render)}</TileGrid>{dialog}</>;
 }
 export function RateLimit({
   window,
@@ -932,7 +1028,8 @@ export function rememberRecent(channel: RecentChannel) {
 }
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join("").toUpperCase() || "?";
 export function GuildBadge({ name, icon, large = false }: { name: string; icon?: string | null; large?: boolean }) {
-  return <span className={`server-initials ${large ? "" : "small"}`}>{icon ? <img src={icon} alt="" draggable={false}/> : initials(name)}</span>;
+  // Server logo; servers without one show the Discord logo (as Discord does), not letters.
+  return <span className={`server-initials ${large ? "" : "small"}${icon ? "" : " stock"}`} title={name}>{icon ? <img src={icon} alt="" draggable={false}/> : <DiscordLogo size={large ? 26 : 16}/>}</span>;
 }
 /** Long press (about half a second) as a second action; the tap that ends it does not count as a click. */
 function useLongPress(onLong: () => void, ms = 550) {
@@ -998,6 +1095,21 @@ export function VoiceGrid({ members, speaking, self, fit = false }: { members: D
     })}
   </ul>;
 }
+/** Logo of the server whose voice channel you are in; the Discord logo outside a call or for a server without one. */
+export function DiscordServerIcon({ size = 24 }: { size?: number }) {
+  const { snapshot, run } = useDeck();
+  const guild = snapshot.discord?.ready ? snapshot.discord.voice?.guild_id ?? "" : "";
+  const [icon, setIcon] = useState<string | null>(null);
+  useEffect(() => {
+    setIcon(null);
+    if (!guild) return;
+    let live = true;
+    void run<{ guilds: { id: string; icon?: string | null }[] }>("discord.action", { action: "servers" })
+      .then((data) => { if (live) setIcon(data?.guilds?.find((g) => g.id === guild)?.icon ?? null); });
+    return () => { live = false; };
+  }, [guild, run]);
+  return icon ? <img className="server-logo" src={icon} alt="" width={size} height={size} draggable={false} /> : <DiscordLogo size={size} />;
+}
 export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean; onOpen?: () => void } = {}) {
   const { snapshot, run, profile, update, toast } = useDeck();
   const discord = snapshot.discord;
@@ -1019,7 +1131,8 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
   const [recent, setRecent] = useState<RecentChannel[]>(readRecent);
   const currentGuild = discord?.voice?.guild_id ?? "";
   useEffect(() => {
-    if (!expanded || !discord?.ready) return;
+    // The widget needs the server list too: for the logo of the current server and of recent channels.
+    if (!discord?.ready) return;
     let live = true, attempts = 0, timer = 0;
     // Logos are fetched by the host in the background; refresh quietly until they are complete.
     const load = () => void run<{guilds:{id:string;name:string;icon?:string|null}[]; iconsPending?: boolean}>("discord.action",{action:"servers"}).then(data => {
@@ -1033,7 +1146,7 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
     return () => {live = false; window.clearTimeout(timer);};
     // Load the server list once per opened panel; the current guild only preselects.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[expanded,discord?.ready,run]);
+  },[discord?.ready,run]);
   useEffect(() => {
     if (!server) return;
     let live = true; setChannels(null);
@@ -1080,7 +1193,7 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
   const speaking = snapshot.discordSpeaking ?? [];
   const talking = members.filter(m => speaking.includes(m.user.id)).map(memberName);
   return <div className={`${expanded ? "discord-panel expanded" : "discord-panel compact"}${inCall ? " in-call" : ""}`}>
-    {inCall ? <div className="discord-profile discord-call-head"><div className="discord-avatar"><Headphones size={26}/></div>
+    {inCall ? <div className="discord-profile discord-call-head"><div className="discord-avatar has-picture"><GuildBadge large name={discord.voice!.guild_id ? servers?.find(s => s.id === discord.voice!.guild_id)?.name ?? "" : ""} icon={serverIcon(currentGuild)}/></div>
         <div><strong>{discord.voice!.name}</strong>
           <span className={talking.length ? "talking" : ""}>{talking.length ? t("Spricht: {names}", { names: talking.join(", ") }) : t("{length} im Sprachkanal", { length: members.length })}</span></div></div>
       : <div className="discord-profile"><div className={`discord-avatar ${discord?.user?.avatarData ? "has-picture" : ""}`}>
@@ -1088,16 +1201,17 @@ export function DiscordWidget({ expanded = false, onOpen }: { expanded?: boolean
           {discord?.user?.avatarData ? <img src={discord.user.avatarData} alt="" draggable={false} /> : <DiscordLogo size={28}/>}</div>
         <div><strong>{discord?.user?.global_name || discord?.user?.username || "Discord"}</strong>
           <span>{discord?.ready ? t("Desktop verbunden") : t("Desktop-Verbindung")}</span></div></div>}
-    {!discord?.ready ? <div className="discord-connect"><p>{discord?.message ? t(discord.message) : t("Die lokale Verbindung wird geprüft.")}</p>
-      <button className="primary-button" onClick={() => void run("system.open",{name:"discord"})}><Headphones size={19}/>{t("Discord öffnen")}</button>
-      {/* Voice state needs an own Discord application: the settings have the optional step-by-step guide. */}
-      <button className="text-button" onClick={() => openSettingsTab("integrations")}>{t("Anleitung und Einrichtung")}<ChevronRight size={14}/></button></div>
+    {!discord?.ready ? <div className="discord-connect">
+      {/* Voice state needs an own Discord application: setting it up is the main action, with its own guide. */}
+      <button className="primary-button setup-cta" onClick={() => openGuide("discord")}><BookOpen size={19}/>{t("Anleitung und Einrichtung")}</button>
+      <p>{discord?.message ? t(discord.message) : t("Die lokale Verbindung wird geprüft.")}</p>
+      <button className="secondary-button" onClick={() => void run("system.open",{name:"discord"})}><DiscordLogo size={18}/>{t("Discord öffnen")}</button></div>
       : <>
         {inCall ? <div className="discord-room"><VoiceGrid members={members} speaking={speaking} self={discord.user?.id} fit={!expanded}/></div>
         : <div className="discord-room"><small>{t("Sprachkanal")}</small><strong>{t("Kein Gespräch aktiv")}</strong>
           {!expanded ? <div className="discord-quick">
               {shortcuts.map(channel => <button key={channel.id} disabled={busy} className={isFavorite(channel.id) ? "favorite" : ""} onClick={() => void join(channel)} aria-label={t("{name} auf {guildName} beitreten", { name: channel.name, guildName: channel.guildName })}>
-                {isFavorite(channel.id) ? <Star size={15} fill="currentColor"/> : <Headphones size={16}/>}<span>{channel.name}</span></button>)}
+                {isFavorite(channel.id) ? <Star size={15} fill="currentColor"/> : <GuildBadge name={channel.guildName} icon={serverIcon(channel.guildId)}/>}<span>{channel.name}</span></button>)}
               <button className="discord-pick" onClick={onOpen}><LayoutGrid size={16}/><span>{t("Kanal wählen")}</span></button>
             </div> : null}
         </div>}
@@ -1225,7 +1339,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "media":
       return <MediaWidget expanded={widget.h >= 5} widget={widget} />;
     case "mixer":
-      return <MixerWidget />;
+      return <MixerWidget widget={widget} onOpen={onOpen} />;
     case "controls":
       return <ControlsWidget widget={widget} onOpen={onOpen} />;
     case "volume":

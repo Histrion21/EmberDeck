@@ -8,7 +8,7 @@ import { AudioDevices, Empty } from "./widgets";
 import type { Widget } from "./types";
 import { rate, rateUnitLabel } from "./network";
 import { locale, t } from "./i18n";
-import { openSettingsTab } from "./IntegrationGuide";
+import { openGuidePage } from "./GuidePage";
 import { usePingDemand } from "./pingDemand";
 
 /* ---------- Audio device switcher ---------- */
@@ -26,7 +26,7 @@ export function HomeControlsWidget({ widget }: { widget: Widget }) {
   const [pending, setPending] = useState<Record<string, number>>({});
   const selected = widget.config.haEntities ?? [];
   const controls = (snapshot.haControls ?? []).filter((c) => selected.includes(c.id));
-  if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Einstellungen führen Schritt für Schritt durch die Verbindung.")} action={() => openSettingsTab("ha")} />;
+  if (snapshot.haStatus !== "Verbunden") return <Empty icon={Lightbulb} title={t("Home Assistant nicht verbunden")} detail={t("Optional. Die Anleitung führt Schritt für Schritt durch die Verbindung.")} action={() => openGuidePage("ha")} />;
   if (!selected.length) return <Empty icon={Lightbulb} title={t("Noch keine Schalter")} detail={t("Im Bearbeiten-Modus über das Zahnrad Lichter, Schalter oder Szenen wählen.")} />;
   const toggle = async (id: string) => {
     setPending((p) => ({ ...p, [id]: Date.now() }));
@@ -181,7 +181,7 @@ export function CalendarWidget() {
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => { live = false; clearInterval(timer); clearInterval(tick); };
   }, [connected, calendars, run]);
-  if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} action={() => openSettingsTab("ha")} />;
+  if (!connected) return <Empty icon={CalendarDays} title={t("Home Assistant nicht verbunden")} detail={t("Termine kommen aus den Kalendern in Home Assistant.")} action={() => openGuidePage("ha")} />;
   if (!calendars) return <Empty icon={CalendarDays} title={t("Kein Kalender in Home Assistant")} detail={t("Einen Kalender (z. B. Google, CalDAV) in Home Assistant hinzufügen.")} />;
   if (events === null) return <Empty icon={LoaderCircle} title={t("Termine werden geladen …")} />;
   const upcoming = events.filter((e) => Date.parse(e.end) > now);

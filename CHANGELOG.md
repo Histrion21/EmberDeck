@@ -6,6 +6,63 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Search in the settings.** A search field at the top of **Settings** finds every setting, also with typos, without
+  umlauts and with other words in German and English ("ton" finds the volume, "theme" the colours). A hit opens its
+  section, scrolls to the setting and highlights it.
+- **Search and alphabetical order in the widget library.** **Add widget** lists the widgets alphabetically and has a
+  search field that also looks at the descriptions.
+- **Guide pages for Discord, Home Assistant and SteamGridDB.** One page per integration with numbered steps, the
+  fields right at the step where they are needed and the live status. **Guide and setup** in widgets without their
+  connection, in the settings and in the setup opens it.
+- **Theme editor.** Under **Settings → Themes → Own theme**: your own colours for cards, windows and the menu bar, the
+  particles and the tint of the whole interface, on top of any theme. Switched off, the theme's colours apply again;
+  saved with **Save current design** it becomes a theme of your own.
+- **Keep your own accent colours.** **Keep this colour** adds a colour picked with the colour wheel to the accent
+  dots.
+- **PC controls with your choice of tiles.** The **PC controls** widget can show volume, OLED protection, mute mic,
+  do not disturb, lock, sleep, restart and shut down, in any order; the tiles arrange themselves to fill the card.
+- **PC actions in the menu bar.** Lock, sleep, restart and shut down can be added to the menu bar one by one
+  (**Settings → Menu bar**); actions that end the session ask first.
+- **Mixer widget made for what you adjust.** By default it shows the output, the running game, voice chat, music
+  players, browsers, whatever is playing and the microphone, not background tools such as RGB or wallpaper software.
+  The gear on the widget shows or hides single apps. It only shows strips that fit completely; **+N** opens the full
+  mixer. The mouse wheel changes the volume.
+- **Update screen in the app.** An update now runs without a setup window on the main screen: the deck shows
+  "Installing update", EmberDeck closes for a moment and starts again.
+- **Fitting symbols.** Windows show their own symbol instead of the EmberDeck mark: the playing app for media, the
+  server logo for Discord (the Discord logo for servers without one), and symbols for the mixer, AI centre,
+  notifications and widget settings.
+
+### Changed
+
+- **The automatic view switch is off by default** and explained in the first-run setup (step **Summary**), where it
+  can be switched on. It is switched off once for existing profiles as well; turning it on again afterwards stays.
+- Text is a little larger everywhere; the temperature and memory values in the hardware widget are much larger, and
+  the memory line never wraps.
+- **Guide and setup** in widgets that still need their integration is a large, highlighted button.
+- The music visualizer uses the colours of the album cover instead of a rainbow.
+- Monitor brightness follows the slider live instead of only after letting go.
+- Album covers (Spotify in particular) appear within about a second after a track change instead of after up to 15
+  seconds.
+- Widget settings: the widget's own options come first (tiles for **PC controls**, apps for the mixer), and
+  **Remove**, **Duplicate** and **Apply** stay visible at the bottom.
+
+### Fixed
+
+- After an automatic update EmberDeck restarted with administrator rights. In that state the Discord connection was
+  refused ("not connected" until EmberDeck was restarted by hand). The updater no longer starts the installer
+  elevated; Windows asks once and EmberDeck comes back without administrator rights.
+- OLED protection switched on by accident could leave a screen black with no visible way back, for example after
+  removing the widget. The black screen now explains how to end it (click, Esc or Ctrl+Alt+Shift+O), the deck shows
+  **End OLED protection** while it runs, and removing the widget ends it.
+- Moving or resizing a widget into a place without room only reported "Invalid widget position or size". The layout
+  now goes back, the widget is marked red and a message says why.
+- The mixer widget showed a strip cut in half at its edge.
+- In small Discord widgets the way to the setup and its guide was missing.
+- Accent colour dots were oval in the settings.
+
 ## [0.19.0] - 2026-12-09
 
 ### Added

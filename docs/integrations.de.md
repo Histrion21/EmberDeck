@@ -1,15 +1,16 @@
-# Home Assistant und Discord verbinden
+# Home Assistant, Discord und SteamGridDB verbinden
 
 [English](integrations.md) · Deutsch
 
 Beide Verbindungen sind **freiwillig**. EmberDeck funktioniert ohne sie; Widgets, die eine fehlende Verbindung
-brauchen, sagen das, statt Werte zu erfinden. Diese Seite beschreibt nur Home Assistant und Discord. Wetter,
+brauchen, sagen das, statt Werte zu erfinden. Diese Seite beschreibt Home Assistant, Discord und SteamGridDB. Wetter,
 Codex und Claude Code, Spiele und Sensoren stehen in der [englischen Anleitung](integrations.md).
 
 **In der App:** Dieselbe Anleitung gibt es aufklappbar unter **Anleitung: Home Assistant verbinden** bzw.
 **Anleitung: Discord verbinden**: in der Ersteinrichtung (Schritt *Verbindungen*), unter **Einstellungen → Home
 Assistant**, unter **Einstellungen → Integrationen** und in den Einstellungen der Widgets **Home-Schalter**. Widgets
-ohne Verbindung führen mit **Einrichten** bzw. **Anleitung und Einrichtung** direkt dorthin.
+ohne Verbindung haben einen großen Knopf **Anleitung und Einrichtung**; er öffnet eine eigene Anleitungsseite mit den
+Schritten, den Feldern an der richtigen Stelle und dem Live-Status.
 **Einstellungen → Hilfe & Info → Verbindungen prüfen** zeigt den Stand jeder Verbindung.
 
 - [Home Assistant](#home-assistant)
@@ -77,7 +78,17 @@ Deshalb legst du einmal eine eigene, kostenlose Discord-Anwendung an. Das dauert
    neuen Schlüssel kopieren.
 3. In EmberDeck unter **Einstellungen → Integrationen → Discord-Anwendung** beide Werte einfügen und
    **Discord verbinden** wählen. In der Ersteinrichtung erscheinen die Felder, wenn du die Anleitung aufklappst.
-4. Die Discord-App auf diesem PC geöffnet lassen. EmberDeck verbindet sich dann von selbst.
+4. Die Discord-App auf diesem PC geöffnet lassen. EmberDeck verbindet sich dann innerhalb weniger Sekunden von
+   selbst, ohne Neustart.
+
+**Anleitung und Einrichtung** im Discord-Widget öffnet eine eigene Anleitungsseite mit diesen Schritten, den Feldern
+und dem Live-Status.
+
+> [!NOTE]
+> Die eigene Anwendung für das eigene Konto ist ein üblicher Weg zur lokalen Schnittstelle. Offiziell behält Discord
+> sie aber freigegebenen Anwendungen vor und kann eine Anwendung sperren. Im Developer Portal stehen dann der Grund und
+> der Weg zum Einspruch. EmberDeck fragt bei Discord nur einen Zugang für deine Anwendung ab und spricht danach mit der
+> Discord-App auf deinem PC; es verschickt keine Nachrichten und nutzt keinen Bot.
 
 **Sicherheit:** Client-ID und Secret liegen in der Windows-Anmeldeinformationsverwaltung. EmberDeck spricht mit
 Discord nur über die lokale Verbindung auf deinem PC (und prüft, dass sie zu deinem Windows-Konto gehört) und mit
@@ -90,4 +101,18 @@ deine einträgst.) Bildschirmübertragung („Go Live“) lässt sich über die 
 
 **Häufige Probleme:** Die Anwendung gehört zu einem anderen Discord-Konto als dem, das in der App angemeldet ist, oder
 das Client Secret wurde inzwischen neu erstellt. Dann im Developer Portal ein neues Secret erzeugen und erneut
-eintragen.
+eintragen. Bis Version 0.19.0 konnte EmberDeck nach einem automatischen Update mit Adminrechten neu starten; dann
+lehnt die lokale Verbindung ab. EmberDeck einmal schließen und normal starten (ab 0.20.0 behoben).
+
+## SteamGridDB (Spielcover)
+
+**Was du bekommst:** Cover und breite Bilder für Spiele, die im Steam-Ordner kein eigenes Bild haben, zum Beispiel
+Epic-Games-Titel. Optional; Steam-Spiele haben ihre Bilder auch ohne.
+
+1. Auf [steamgriddb.com](https://www.steamgriddb.com/) mit deinem Steam-Konto anmelden.
+2. Unter **Profil → Preferences → API** einen Schlüssel erstellen und kopieren.
+3. In EmberDeck unter **Einstellungen → Integrationen** (oder über **Anleitung: Spielcover von SteamGridDB**) einfügen
+   und **Schlüssel speichern** wählen.
+
+Fehlende Cover erscheinen danach nach und nach von selbst. Der Schlüssel liegt nur in der
+Windows-Anmeldeinformationsverwaltung; SteamGridDB erfährt nur die Namen der Spiele, für die ein Cover fehlt.

@@ -94,6 +94,9 @@ public sealed class OledOverlay : Window
     private readonly string _monitorId;
     private readonly bool _exitOnInput;
     private uint _lastInput;
+    private readonly System.Windows.Controls.TextBlock _hint;
+    private DateTime _hintUntil = DateTime.UtcNow.AddSeconds(10);
+    private System.Windows.Point? _lastMouse;
     public OledOverlay(string[] args)
     {
         if (args.Length != 6) throw new ArgumentException("Ungültiger OLED-Aufruf.");
@@ -101,6 +104,26 @@ public sealed class OledOverlay : Window
         _heartbeat = EventWaitHandle.OpenExisting(args[3]); _exitOnInput = bool.Parse(args[5]);
         Background = System.Windows.Media.Brushes.Black; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         Topmost = true; ShowInTaskbar = false; ShowActivated = false; Cursor = System.Windows.Input.Cursors.None;
+        // How to get the screen back: shown for 10 s after the start and again whenever the mouse moves, so a screen
+        // turned black by accident never stays a mystery. Dim grey and only for moments: no burn-in risk.
+        _hint = new System.Windows.Controls.TextBlock
+        {
+            Text = Loc.English
+                ? "OLED protection is on\nClick, press Esc or Ctrl+Alt+Shift+O to end it.\nEmberDeck: menu bar → End OLED protection"
+                : "OLED-Schutz ist aktiv\nKlicken, Esc oder Strg+Alt+Umschalt+O beendet ihn.\nEmberDeck: Menüleiste → OLED-Schutz beenden",
+            Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8a, 0x84, 0x88)),
+            FontSize = 22, TextAlignment = System.Windows.TextAlignment.Center, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center,
+            LineHeight = 34,
+        };
+        Content = _hint;
+        MouseMove += (_, e) =>
+        {
+            var at = e.GetPosition(this);
+            if (_lastMouse is { } last && (Math.Abs(at.X - last.X) > 3 || Math.Abs(at.Y - last.Y) > 3)) _hintUntil = DateTime.UtcNow.AddSeconds(4);
+            _lastMouse = at;
+        };
+        MouseLeftButtonDown += (_, _) => Close();
+        MouseRightButtonDown += (_, _) => Close();
         SourceInitialized += (_, _) =>
         {
             var handle = new WindowInteropHelper(this).Handle;
@@ -113,11 +136,13 @@ public sealed class OledOverlay : Window
         _timer.Tick += (_, _) =>
         {
             if (_heartbeat.WaitOne(0)) _lastHeartbeat = DateTime.UtcNow;
+            var showHint = DateTime.UtcNow < _hintUntil;
+            _hint.Visibility = showHint ? Visibility.Visible : Visibility.Hidden;
+            Cursor = showHint ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
             var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
             if (_parent.HasExited || DateTime.UtcNow - _lastHeartbeat > TimeSpan.FromSeconds(5) || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && input.Time != _lastInput)) Close();
         };
         KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
-        MouseDoubleClick += (_, _) => Close();
         Closed += (_, _) => { _timer.Stop(); UnregisterHotKey(new WindowInteropHelper(this).Handle, 1); _heartbeat.Dispose(); _parent.Dispose(); };
     }
     [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }

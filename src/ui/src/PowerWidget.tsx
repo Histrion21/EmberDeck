@@ -1,10 +1,11 @@
 // PC actions as tiles: one action per widget, or the whole group. Actions that end the session ask first.
-import { useState, type ComponentType } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Lock, LogOut, Moon, MonitorOff, Power, RotateCcw, Snowflake } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { Dialog } from "./dialogs";
 import { DeckTile } from "./widgets";
 import type { Widget } from "./types";
+import { fitTiles } from "./tiles";
 import type { PowerAction } from "./power";
 import { localize, msg, t } from "./i18n";
 
@@ -21,24 +22,46 @@ for (const action of Object.values(powerActions)) localize(action, ["title", "st
 /** The group shows these six; hibernate only as a single tile (often switched off in Windows). */
 const groupActions: PowerAction[] = ["lock", "sleep", "displayoff", "logoff", "restart", "shutdown"];
 
-export function PowerWidget({ widget }: { widget: Widget }) {
+/** A tile grid that arranges any number of tiles to fill its card (no half tile, no empty column). */
+export function TileGrid({ count, className = "", children }: { count: number; className?: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(() => fitTiles(count, 0, 0));
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const measure = () => setFit(fitTiles(count, el.clientWidth, el.clientHeight));
+    measure();
+    const observer = new ResizeObserver(measure); observer.observe(el);
+    return () => observer.disconnect();
+  }, [count]);
+  return <div ref={box} className={`tile-grid fitted ${className}`}
+    style={{ gridTemplateColumns: `repeat(${fit.cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${fit.rows}, minmax(0, 1fr))` } as CSSProperties}>{children}</div>;
+}
+
+/** Power tiles with their confirmation dialog, for the PC actions widget and the PC controls. */
+export function usePowerTiles() {
   const { run } = useDeck();
   const [ask, setAsk] = useState<PowerAction | null>(null);
   const start = (action: PowerAction) => powerActions[action].confirm ? setAsk(action) : void run("power.action", { action });
-  const single = widget.config.powerAction;
-  const tile = (action: PowerAction, solo: boolean) => {
+  const tile = (action: PowerAction, solo = false) => {
     const a = powerActions[action];
     return <DeckTile key={action} icon={a.icon} title={a.title} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
   };
+  const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen.")} onClose={() => setAsk(null)}>
+    <div className="power-confirm">
+      <button className="secondary-button" onClick={() => setAsk(null)}>{t("Abbrechen")}</button>
+      <button className="primary-button danger" onClick={() => { const action = ask; setAsk(null); void run("power.action", { action }); }}>
+        {powerActions[ask].title}
+      </button>
+    </div>
+  </Dialog>;
+  return { tile, dialog, start };
+}
+
+export function PowerWidget({ widget }: { widget: Widget }) {
+  const { tile, dialog } = usePowerTiles();
+  const single = widget.config.powerAction;
   return <>
-    {single ? tile(single, true) : <div className="tile-grid power-grid">{groupActions.map((a) => tile(a, false))}</div>}
-    {ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen.")} onClose={() => setAsk(null)}>
-      <div className="power-confirm">
-        <button className="secondary-button" onClick={() => setAsk(null)}>{t("Abbrechen")}</button>
-        <button className="primary-button danger" onClick={() => { const action = ask; setAsk(null); void run("power.action", { action }); }}>
-          {powerActions[ask].title}
-        </button>
-      </div>
-    </Dialog>}
+    {single ? tile(single, true) : <TileGrid count={groupActions.length} className="power-grid">{groupActions.map((a) => tile(a))}</TileGrid>}
+    {dialog}
   </>;
 }

@@ -211,12 +211,25 @@ public sealed class UpdateService : IDisposable
 
     private void Launch(string installer, string folder)
     {
-        // Same scope as the installed copy; the engine closes EmberDeck, updates it and starts it again.
+        // Same scope as the installed copy; the engine closes EmberDeck, updates it and starts it again. /VERYSILENT: no
+        // setup window on the main screen, the interface shows its own "installing" screen instead.
+        // Never started with "runas": the engine elevates itself (UAC) and then still knows the signed-in user, so it
+        // starts EmberDeck again WITHOUT admin rights. Started elevated, Inno had no original user and EmberDeck came back
+        // with admin rights, where the owner check of the Discord pipe (and other per-user checks) refuse the connection.
         var log = Path.Combine(folder, "setup.log");
-        var args = $"/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG={(Loc.English ? "english" : "german")} {(AppInfo.PerUser ? "/CURRENTUSER" : "/ALLUSERS")} /LOG=\"{log}\"";
+        var args = $"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG={(Loc.English ? "english" : "german")} {(AppInfo.PerUser ? "/CURRENTUSER" : "/ALLUSERS")} /LOG=\"{log}\"";
         var start = new ProcessStartInfo(installer, args) { UseShellExecute = true, WorkingDirectory = folder };
-        if (!AppInfo.PerUser) start.Verb = "runas";
-        using var process = Process.Start(start) ?? throw new UpdateException("Der Installer konnte nicht gestartet werden.");
+        var process = Process.Start(start) ?? throw new UpdateException("Der Installer konnte nicht gestartet werden.");
+        // When the engine ends while this EmberDeck still runs, nothing was installed (UAC declined, engine error).
+        _ = Task.Run(() =>
+        {
+            int code;
+            using (process) { process.WaitForExit(); code = process.ExitCode; }
+            if (_status != "installing") return;
+            Set("available");
+            _error = code is 0 ? null : "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll im Ordner „updates“).";
+            Changed?.Invoke();
+        });
     }
 
     private async Task<byte[]> DownloadAsync(string name, long limit, Stream? target)

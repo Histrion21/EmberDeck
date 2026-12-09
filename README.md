@@ -44,8 +44,9 @@ often one tap away, without alt-tabbing out of a game or a full-screen app.
 - **Made for small screens, by touch or mouse.** Large touch targets, swipe gestures, a fixed menu bar and layouts
   checked at 800 × 480, 1024 × 600 and 1280 × 720, with an own arrangement for portrait screens. Everything works with mouse and keyboard as well; tapping a touch
   panel leaves your mouse cursor on the main screen.
-- **Follows what you do.** Views switch on their own: Gaming while a game runs, Media while music plays,
-  Development while AI coding agents work, Standby when you step away. Every rule can be changed or turned off.
+- **Follows what you do, if you want.** Switch on the automatic views and EmberDeck changes on its own: Gaming while a
+  game runs, Media while music plays, Development while AI coding agents work, Standby when you step away. Off by
+  default; every rule can be changed.
 - **Yours to arrange.** Pick a ready-made dashboard, then move, resize and add widgets, build your own widgets
   without code, and choose from nine themes in light and dark.
 - **Local and honest.** No account, no cloud service, no telemetry. Values that are not available are shown as
@@ -87,9 +88,9 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 | **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts installed Steam and Epic Games titles. |
 | **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, and switches between headset and speakers with one tap. |
-| **Personalisation** | Ten dashboard templates, nine themes with light and dark variants, accent colours, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
-| **Comfort** | English or German interface, guided first-run setup with a live preview, an interactive tour, global hotkeys, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
-| **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature; settings and dashboards stay. |
+| **Personalisation** | Ten dashboard templates, nine themes with light and dark variants, a theme editor for your own colours (cards, windows, particles, tint), accent colours you can keep, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
+| **Comfort** | English or German interface, a forgiving search in the settings and the widget library, guide pages for the optional integrations, guided first-run setup with a live preview, an interactive tour, global hotkeys, autostart only when the panel is connected, OLED burn-in protection for another monitor, and a notification centre with do not disturb. |
+| **Updates** | Installs new releases from GitHub by itself after a short countdown (or only reports them, if you prefer), only with a valid release signature, with an update screen on the panel instead of a setup window; settings and dashboards stay. |
 
 ### Optional integrations
 

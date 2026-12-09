@@ -7,7 +7,8 @@ import type { Orientation, Page, Widget } from "./types";
 import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, resolveOrientation, type Placement } from "./portrait";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
-import { WidgetContent, WidgetIcon } from "./widgets";
+import { DiscordServerIcon, WidgetContent, WidgetIcon } from "./widgets";
+import { MediaAppIcon } from "./NowPlaying";
 import { t } from "./i18n";
 
 /** Landscape or portrait raster for Home pages: follows the window shape unless the setting forces one. */
@@ -58,6 +59,9 @@ export function WidgetGrid({
   const geometry = (widget: Widget): Placement | null => places
     ? places.get(widget.id) ?? null
     : { x: widget.x / scale, y: widget.y, w: widget.w / scale, h: widget.h };
+  const geometryRef = useRef(geometry);
+  geometryRef.current = geometry;
+  const [invalid, setInvalid] = useState<string[]>([]);
   const shown = page.widgets.filter((widget) => geometry(widget));
   const hidden = page.widgets.length - shown.length;
   const structure = shown.map((x) => x.id).join(",");
@@ -90,6 +94,25 @@ export function WidgetGrid({
       const positions = new Map(
         instance.engine.nodes.map((node: GridStackNode) => [node.id, node]),
       );
+      // GridStack can push other widgets past the edge while one is dragged. Such a layout is never saved: the grid
+      // goes back to the last valid one and the widgets concerned are marked red with a reason (instead of only the
+      // profile check's "invalid widget position or size").
+      const bad = pageRef.current.widgets.filter((widget) => {
+        const node = positions.get(widget.id);
+        if (!node) return false;
+        const spec = widgetCatalog[widget.kind];
+        const x = node.x ?? 0, y = node.y ?? 0, w = node.w ?? 0, h = node.h ?? 0;
+        return ![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 || x + w > cols || y + h > rows
+          || w < Math.min(cols, Math.ceil(spec.minW / scale)) || h < spec.minH;
+      });
+      if (bad.length) {
+        setInvalid(bad.map((widget) => widget.id));
+        window.setTimeout(() => setInvalid([]), 2200);
+        syncing.current = true;
+        try { instance.load(pageRef.current.widgets.flatMap((w) => { const g = geometryRef.current(w); return g ? [{ id: w.id, ...g }] : []; }), false); }
+        finally { syncing.current = false; }
+        return;
+      }
       const updated = pageRef.current.widgets.map((widget) => {
         const node = positions.get(widget.id);
         if (!node) return widget;
@@ -208,6 +231,9 @@ export function WidgetGrid({
       onContextMenu={(event) => { if (hold.current) event.preventDefault(); }}
     >
       {dialog}
+      {invalid.length > 0 && <p className="grid-portrait-note invalid" role="alert">
+        {t("Dort ist kein Platz: Das Widget würde über den Rand oder unter seine Mindestgröße geschoben. Erst ein anderes Widget verkleinern oder verschieben.")}
+      </p>}
       {editing && hidden > 0 && <p className="grid-portrait-note" role="status">
         {t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden })}
       </p>}
@@ -230,13 +256,14 @@ export function WidgetGrid({
             gs-max-w={cols}
             gs-max-h={rows}
             data-widget-kind={widget.kind}
+            data-invalid={invalid.includes(widget.id) || undefined}
           >
             <GlassSurface className={`grid-stack-item-content widget ${widget.config.hideTitle ? "no-title" : ""}`} role="article" aria-label={label}
               data-card={widget.config.cardStyle} style={widget.config.accent ? { "--accent": widget.config.accent } as CSSProperties : undefined}>
               <header className="widget-drag-handle" onContextMenu={event => event.preventDefault()}>
                 {!editing && ["media", "mixer", "discord", "agents", "notifications", "limits"].includes(widget.kind) ? (
                   <button className="widget-heading widget-open" aria-label={widget.kind === "discord" ? t("Discord-Fenster öffnen") : t("{name} öffnen", { name: label })} onClick={() => onOpenWidget(widget)}>
-                    <WidgetIcon kind={widget.kind}/>{label}
+                    {widget.kind === "media" ? <MediaAppIcon size={18}/> : widget.kind === "discord" ? <DiscordServerIcon size={18}/> : <WidgetIcon kind={widget.kind}/>}{label}
                   </button>
                 ) : <span className="widget-heading"><WidgetIcon kind={widget.kind}/>{widget.config.title || spec.name}</span>}
                 {editing ? (
@@ -251,6 +278,10 @@ export function WidgetGrid({
                       <Settings2 size={17} />
                     </button>
                   </>
+                ) : widget.kind === "mixer" ? (
+                  // Options right on the card (the apps in the mixer), without a trip into the settings.
+                  <button className="icon-button small widget-options" aria-label={t("Apps im Mixer wählen")}
+                    onClick={() => window.dispatchEvent(new CustomEvent("emberdeck:widget-options", { detail: widget.id }))}><Settings2 size={17} /></button>
                 ) : (
                   <span className="widget-indicator" />
                 )}

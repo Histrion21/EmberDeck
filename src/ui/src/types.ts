@@ -18,7 +18,10 @@ export const modeLabels: Record<Mode, string> = labels({
   standby: msg("Standby"),
 });
 export const dockLabels = labels({ views: msg("Ansichten"), audio: msg("Mixer"), agents: msg("KI-Center"), notifications: msg("Meldungen"),
-  media: msg("Medien"), discord: msg("Discord"), hardware: msg("Sensoren"), shortcuts: msg("Shortcuts"), settings: msg("Einstellungen") });
+  media: msg("Medien"), discord: msg("Discord"), hardware: msg("Sensoren"), shortcuts: msg("Shortcuts"), settings: msg("Einstellungen"),
+  lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
+/** Menu bar entries that run a PC action (asking first where the session would end) instead of opening a panel. */
+export const dockPowerItems = ["lock", "sleep", "restart", "shutdown"] as const;
 export type DockItem = keyof typeof dockLabels;
 export const defaultDock: DockItem[] = ["views", "audio", "agents", "notifications", "settings"];
 export type WidgetKind =
@@ -46,8 +49,16 @@ export type WidgetKind =
   | "dnd"
   | "power"
   | "custom";
+export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown"] as const;
+export type ControlTile = (typeof controlTiles)[number];
 export interface WidgetConfig {
   title?: string;
+  /** Audio mixer: "smart" (default, only apps people adjust) or every session; apps pinned or hidden on the widget. */
+  mixerMode?: "smart" | "all";
+  mixerPinned?: string[];
+  mixerHidden?: string[];
+  /** PC controls: which tiles, in this order (default: volume, OLED, mic, do not disturb). */
+  controlTiles?: ControlTile[];
   sensorIds?: string[];
   display?: "numbers" | "bars" | "graph";
   warning?: number;
@@ -91,7 +102,11 @@ export type BackgroundMedia =
   | { type: "folder"; seconds: number; name: string }
   | { type: "wallpaper"; id: string; kind: "video" | "web" | "scene"; url: string; name: string };
 /** Everything a theme changes. */
+/** Own colours on top of a theme (theme editor). Off = the theme's own colours. */
+export interface CustomColors { enabled: boolean; card?: string; window?: string; particles?: string; hue?: number; chroma?: number }
 export interface ThemeValues {
+  /** Own colours of a saved theme (missing = the theme's own colours). */
+  colors?: CustomColors;
   accent: string;
   background: import("./Backgrounds").BackgroundId;
   backgroundMedia?: BackgroundMedia | null;
@@ -211,6 +226,12 @@ export interface Profile {
     };
     dockItems: DockItem[];
     autoMode: boolean;
+    /** Set once the automatic view switch was turned off by default (0.19.1); afterwards the user's choice stays. */
+    autoModeReviewed?: boolean;
+    /** Theme editor: own colours for cards, windows, particles and the tint of the whole interface. */
+    colors?: CustomColors;
+    /** Own accent colours kept next to the theme's (at most 12). */
+    savedAccents?: string[];
     gameProcesses: string[];
     modeDelay: number;
     standbyAfter: number;
@@ -308,6 +329,8 @@ export interface AudioSession {
   id: string;
   deviceId: string;
   name: string;
+  /** Windows reports the session as playing right now. */
+  playing?: boolean;
   pid: number;
   volume: number;
   mute: boolean;

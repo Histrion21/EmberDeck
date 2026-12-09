@@ -8,7 +8,7 @@ public sealed class MediaService
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _observed;
     private string? _coverKey, _cover;
-    private DateTimeOffset _coverAttempt, _statusChanged;
+    private DateTimeOffset _coverAttempt, _coverSince, _statusChanged;
     private bool _lastPlaying;
     private string? _statusKey;
     /// <summary>Raised when Windows reports a playback, track or timeline change (any thread).</summary>
@@ -51,9 +51,14 @@ public sealed class MediaService
         var properties = await session.TryGetMediaPropertiesAsync();
         var playback = session.GetPlaybackInfo(); var timeline = session.GetTimelineProperties(); var controls = playback.Controls;
         var key = session.SourceAppUserModelId + properties.Title + properties.Artist;
-        if (_coverKey != key || (_cover == null && DateTimeOffset.UtcNow - _coverAttempt > TimeSpan.FromSeconds(15)))
+        // Players (Spotify in particular) send title and artist first and the cover a moment later. Without a cover the
+        // next read tries again after a second during the first 30 s of a track (MediaPropertiesChanged also pushes a
+        // read as soon as the cover arrives), later only every 15 s.
+        var now = DateTimeOffset.UtcNow;
+        if (_coverKey != key) _coverSince = now;
+        if (_coverKey != key || (_cover == null && now - _coverAttempt > (now - _coverSince < TimeSpan.FromSeconds(30) ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(15))))
         {
-            _coverKey = key; _cover = null; _coverAttempt = DateTimeOffset.UtcNow;
+            _coverKey = key; _cover = null; _coverAttempt = now;
             if (properties.Thumbnail != null)
             {
                 using var stream = await properties.Thumbnail.OpenReadAsync();

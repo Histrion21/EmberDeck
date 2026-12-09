@@ -69,10 +69,10 @@ portrait changes and arranges the pages automatically again.
 | **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
 | **Media** | Any Windows media session |
-| **Audio mixer** | Per-app volume, output, microphones |
+| **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
 | **Audio device** | Switch the default output with one tap |
 | **Volume**, **Mute mic**, **Do not disturb** | Single tiles |
-| **PC controls** | Volume, OLED protection, mic and do not disturb as tiles |
+| **PC controls** | Your choice of tiles: volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down |
 | **PC actions** | Lock, sleep, screens off, hibernate, sign out, restart, shut down |
 | **Shortcuts** | Programs, folders, websites, key combinations, scripts |
 | **Windows** | Bring open programs to the front or move them to a screen |
@@ -85,7 +85,15 @@ portrait changes and arranges the pages automatically again.
 | **AI Development**, **Usage limits** | Need [Codex or Claude Code](integrations.md#ai-coding-agents-codex-and-claude-code) |
 | **Custom widget** | See [the widget builder](#the-widget-builder) |
 
-If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values.
+If a widget's data source is missing, the widget says so and how to fix it. It never shows invented values. Widgets
+that need an optional integration show a large **Guide and setup** (**Anleitung und Einrichtung**) button that opens
+its [guide page](integrations.md).
+
+The **Audio mixer** widget shows what people usually adjust: the output, the running game, voice chat, music players,
+browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
+stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
+the gear at the top right of the widget shows or hides single apps. Strips that do not fit completely are behind
+**+N**, which opens the full mixer.
 
 ## Editing the layout
 
@@ -94,14 +102,17 @@ If a widget's data source is missing, the widget says so and how to fix it. It n
 1. Open **Settings** and tap **Customise layout**. EmberDeck switches to the Home view.
 2. **Move** a widget by dragging its title bar. **Resize** it from the corner at the bottom right. On touch, simply
    drag; there is no need to hold first.
-3. **Widget** opens the library. If the new widget does not fit, EmberDeck puts it on a new page.
+3. **Widget** opens the library: widgets in alphabetical order with a search field (typos and other words are fine,
+   for example "lautstarke" or "sound"). If the new widget does not fit, EmberDeck puts it on a new page.
 4. **Page** adds a page. An empty page offers to delete it again.
-5. The settings icon on each widget offers its options: sensors, display style, duplicate, move to another page and
-   **Remove**.
+5. The settings icon on each widget offers its options. The widget's own choices come first (for **PC controls** the
+   tiles: tap to add or remove, the order follows your taps), then title, card style, accent and moving to another
+   page. **Remove**, **Duplicate** and **Apply** stay at the bottom of the window.
 6. **Undo** / **Redo**, or <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd>.
 7. **Done** locks the layout again. Everything is saved automatically.
 
-Outside edit mode, widgets cannot be moved, so tapping a busy panel never rearranges it.
+If there is no room where you drop or resize a widget, the layout springs back, the widget is marked red and a
+message says why. Outside edit mode, widgets cannot be moved, so tapping a busy panel never rearranges it.
 
 <p align="center"><img src="media/widget-library.webp" width="80%" alt="Widget library with all widget types, each with a short description"></p>
 
@@ -130,8 +141,12 @@ whole interface: colours, the drawn background with gentle animation, particles,
   <img src="media/settings-themes.webp" width="32%" alt="Theme settings with a card for every theme and buttons for light and dark">
 </p>
 
-Each theme can be adjusted: accent colour, background picture, kind and amount of particles, animation strength,
-touch feedback, mascot and card decoration. Save the result as your own theme, export or import it as
+Each theme can be adjusted: accent colour (**Keep this colour** adds a colour from the colour wheel to the dots),
+background picture, kind and amount of particles, animation strength, touch feedback, mascot and card decoration.
+
+**Own theme** (**Eigenes Theme**) adds your own colours on top of any theme: the card colour, windows and menu bar, the
+particle colour and the tint and colour strength of the whole interface. Switch **Use own colours** off to return to
+the theme's colours; every colour can be reset on its own. Save the result as your own theme, export or import it as
 `*.emberdeck-theme.json`, and give each view its own theme (for example a darker one for Standby).
 
 **Settings → Backgrounds** uses one of the drawn scenes or your own picture or GIF, a video, a slideshow from a folder
@@ -141,7 +156,8 @@ card style (glass, solid, no fill or outline only), fonts and reduced motion or 
 
 ## Automatic views
 
-EmberDeck can switch views by itself (**Settings → Automatic modes**):
+EmberDeck can switch views by itself (**Settings → Automatic modes** → **Switch views automatically**). This is **off**
+by default; the first-run setup explains it in the last step and lets you switch it on.
 
 | View | Switches on when |
 | --- | --- |
@@ -174,7 +190,7 @@ completely.
 ## Audio, media and notifications
 
 - **Mixer** in the menu bar: master volume with large one-percent buttons, volume per program, output devices and
-  microphones.
+  microphones. With a mouse, the wheel over a fader changes the volume.
 - **Media:** any app that reports to Windows (music players, browsers, video players) can be controlled. Shuffle,
   repeat and seeking appear when the player supports them. While music plays, a small *audio island* at the top of
   the Home and Gaming views gives quick access to the player.
@@ -195,9 +211,12 @@ completely.
 - **Autostart** starts EmberDeck when you sign in, but only if the chosen panel is connected. If the panel is unplugged
   while EmberDeck runs, it minimises and comes back when the panel returns.
 - **OLED protection** blacks out *another* monitor, for example your main OLED screen while you listen to music.
-  Double-tap (or double-click) the black screen or press the emergency hotkey
-  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> to end it. If EmberDeck stops responding, the black
-  screen disappears by itself after five seconds. EmberDeck never blacks out the only active screen.
+  Click or tap the black screen, press <kbd>Esc</kbd> or the emergency hotkey
+  <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> to end it. The black screen says so when it starts and
+  whenever the mouse moves, and while it runs the deck shows **End OLED protection** (**OLED-Schutz beenden**) above
+  the menu bar, whatever widgets are on the page. Removing the widget that started it ends it as well. If EmberDeck
+  stops responding, the black screen disappears by itself after five seconds. EmberDeck never blacks out the only
+  active screen.
 
 ## Profiles, backups and resetting
 
@@ -221,8 +240,9 @@ completely.
   edit the layout. If an installation fails, EmberDeck falls back to the notice until the next check.
 - **Update now** downloads the release's silent installer, its checksum list and the signature of that list. EmberDeck
   installs only when the signature matches the release key built into EmberDeck and the installer matches its
-  checksum; otherwise nothing runs and it says why. The installer then closes EmberDeck, updates it in place and starts
-  it again. An installation for all users asks Windows for permission.
+  checksum; otherwise nothing runs and it says why. The deck then shows **Installing update** while the installer
+  runs without a window, closes EmberDeck, updates it in place and starts it again without administrator rights. An
+  installation for all users asks Windows for permission once.
 - **View on GitHub** opens the release page with the full notes.
 - **Manual**: when an update is available, a small card on the dashboard offers **Update now**, **Details** and
   **Later**. **Later** hides it until the next version.
@@ -232,12 +252,15 @@ What the check sends is described in the [privacy notes](PRIVACY.md#update-check
 
 ## Settings overview
 
+The search field at the top of the settings finds any setting, also with typos, without umlauts and with other words
+("ton" finds the volume, "theme" the colours). A hit opens its section and highlights the setting.
+
 | Tab | Contents |
 | --- | --- |
-| Themes | Theme, light/dark, accent, particles, own themes, theme per view |
+| Themes | Theme, light/dark, accent and kept colours, particles, own colours (theme editor), own themes, theme per view |
 | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
 | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
-| Menu bar | Which 2 to 7 buttons the bottom bar shows |
+| Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
 | Windows & monitor | Screen, full screen, brightness, taskbar, autostart |
 | Pages & profiles | Pages, profiles, backups, export and import |
 | Fixed pages | What the Gaming, Media, Discord and Standby views show |

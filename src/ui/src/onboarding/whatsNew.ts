@@ -8,6 +8,15 @@ const release = (version: string, de: string[], en: string[]): Release =>
   ({ version, de, en, get items() { return language() === "en" ? this.en : this.de; } });
 
 export const releases: Release[] = [
+  release("0.20.0", [
+    "Suche in den Einstellungen und in der Widget-Bibliothek, auch bei Tippfehlern; eigene Anleitungsseiten für Discord, Home Assistant und SteamGridDB.",
+    "Theme-Editor für eigene Farben von Karten, Fenstern, Partikeln und Farbton; eigene Akzentfarben merken; PC-Steuerung mit frei wählbaren Kacheln; Power-Aktionen in der Leiste.",
+    "Updates ohne Setup-Fenster, und EmberDeck startet danach wieder ohne Adminrechte (Discord verbindet sich wieder). Der automatische Ansichtswechsel ist jetzt standardmäßig aus.",
+  ], [
+    "Search in the settings and the widget library, also with typos; guide pages for Discord, Home Assistant and SteamGridDB.",
+    "Theme editor for your own colours of cards, windows, particles and tint; keep your own accent colours; PC controls with your choice of tiles; PC actions in the menu bar.",
+    "Updates without a setup window, and EmberDeck comes back without administrator rights (Discord connects again). The automatic view switch is now off by default.",
+  ]),
   release("0.19.0", [
     "Hochformat: Auf hohen Bildschirmen bekommen die Start-Seiten eine eigene Anordnung, die du unabhängig vom Querformat anpassen kannst. Die Ausrichtung wählst du in der Einrichtung oder unter Einstellungen → Seiten & Profile.",
     "CPU-Temperatur jetzt auch bei AMD Ryzen, und neben einer integrierten Grafik zeigt EmberDeck die richtige Grafikkarte.",

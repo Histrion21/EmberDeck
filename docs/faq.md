@@ -28,6 +28,13 @@ your PC, your theme and the background (a video wallpaper costs more than a draw
 impact, choose a calm theme, reduce animations in **Appearance**, or use a drawn background. A systematic measurement
 of the effect on frame rates has not been published yet.
 
+**Why does the view not change by itself any more?**
+Since 0.20.0 the automatic view switch (for example to Gaming while a game runs) is off by default, also for existing
+setups, because it surprised people. Switch it on under **Settings → Automatic modes → Switch views automatically**.
+
+**How do I find a setting?**
+Type into the search field at the top of **Settings**; typos and other words are fine ("ton", "theme", "helligkeit").
+
 **Does EmberDeck send data anywhere?**
 Only for the features you use, plus a small network latency check (a ping to `1.1.1.1` every 5 seconds while a ping is on screen) and, unless you
 turn it off, the update check on GitHub about every 12 hours and the download of new versions. The complete list is in

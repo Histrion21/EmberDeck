@@ -112,8 +112,14 @@ Never post a token or key in an issue. Masked values like `abcd…` are enough.
 
 ## The screen stays black (OLED protection)
 
-Double-tap (or double-click) the black screen, or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>. If
-EmberDeck has stopped, the black screen closes by itself after five seconds.
+The other screen was blacked out by OLED protection (often switched on by accident from **PC controls**). Any of these
+ends it:
+
+- Click or tap the black screen, or press <kbd>Esc</kbd> or <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>.
+  The black screen shows these hints when it starts and whenever the mouse moves.
+- On the deck, tap **End OLED protection** (**OLED-Schutz beenden**) above the menu bar. It is there whatever widgets the
+  page has; removing the widget that started it also ends it.
+- If EmberDeck has stopped, the black screen closes by itself after five seconds.
 
 ## The taskbar disappeared from the panel
 
@@ -130,6 +136,7 @@ That is intended: while the panel is a secondary screen, EmberDeck hides the Win
 | Update check failed | Check the internet connection. Firewalls must allow `api.github.com`, `github.com` and `objects.githubusercontent.com`. |
 | The update signature is invalid / the installer checksum does not match | Nothing was installed. Download the new setup from the [releases](../../../releases/latest) yourself, check it against `SHA256SUMS.txt` and report the problem through a [private security report](../SECURITY.md). |
 | Update cancelled: the Windows confirmation was declined | An installation for all users needs administrator rights once. Tap **Update now** again and confirm. |
+| Update not installed: the Windows confirmation was declined or the installer stopped | Tap **Update now** again and confirm the Windows prompt. The installer's log is in the `updates` folder of EmberDeck's data folder. |
 | This copy does not update itself | Test copies with their own data folder (`--data-dir`) are updated by hand from the release page. |
 
 - Close EmberDeck if the setup cannot close it, then run the setup again.
@@ -137,6 +144,18 @@ That is intended: while the panel is a secondary screen, EmberDeck hides the Win
   data), then install the other type.
 - An update can only be cancelled until it starts replacing files. If an update fails while copying files, simply run the setup again; it repairs the installation. Your data is never
   touched by an update.
+
+## Discord is "not connected"
+
+- **After an update to 0.19.0 or earlier:** the automatic update could start EmberDeck again with administrator rights;
+  then the Discord connection is refused. Close EmberDeck and start it normally (from 0.20.0 on the updater no longer
+  does this).
+- **"Discord rejected the application":** check the client ID and secret in **Settings → Integrations**, or open the
+  guide page (**Guide and setup** on the Discord widget). New values work within a few seconds, without a restart.
+- **The application was suspended in the Discord Developer Portal:** Discord officially opens its local interface only to
+  approved applications, and may suspend an own application. The portal shows the reason and how to appeal. You can
+  create a new application and enter its ID and secret. EmberDeck only asks Discord for one access token for your own
+  application and then talks to the Discord app on your PC; it sends no messages.
 
 ## Restore my dashboards or start over
 

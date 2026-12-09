@@ -77,12 +77,14 @@ EmberDeck opens a short setup on its own. Its first screen asks for the language
 4. **Design**: theme, light or dark, spacing, animations and text size. Changes are visible immediately.
 5. **Connections**: weather location, Home Assistant, Discord and the status of AI tools, sensors and games.
    Everything here is optional and can be done later. Home Assistant and Discord each have a folded step-by-step
-   guide (**Guide: connect …**); see [integrations](integrations.md).
+   guide (**Guide: connect …**) and **Open the guide as its own page** for a full guide page; see
+   [integrations](integrations.md).
 
    <p align="center"><img src="media/setup-connections.webp" width="80%" alt="Setup step Connections with the Home Assistant card and the opened step-by-step guide for Discord"></p>
 
-6. **All set**: check your choices, decide on **Start with Windows** and how **Updates** arrive (**Automatic**,
-   **Manual** or **Off**), then **Start dashboard**.
+6. **All set**: check your choices, pick the **Orientation**, decide whether EmberDeck should **Switch views
+   automatically** (off by default; for example to Gaming while a game runs), on **Start with Windows** and how
+   **Updates** arrive (**Automatic**, **Manual** or **Off**), then **Start dashboard**.
 
 Your progress is saved after every step. If you skip the setup (**Set up later**), EmberDeck starts with a balanced
 default dashboard. You can run the setup again at any time from **Settings → Help & info → Run setup again**; your
@@ -106,7 +108,8 @@ The menu bar at the bottom is always there:
 | **Settings** | Everything else, including **Customise layout** |
 
 Swipe left or right to change pages, swipe down from the top edge for notifications and up from the menu bar for
-the views. You can change which buttons the menu bar shows in **Settings → Menu bar**.
+the views. You can change which buttons the menu bar shows in **Settings → Menu bar**, including single PC actions
+(lock, sleep, restart, shut down). The search field at the top of **Settings** finds any setting.
 
 Next: the [user guide](user-guide.md) explains widgets, editing and every setting.
 

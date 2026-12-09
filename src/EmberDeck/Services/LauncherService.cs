@@ -130,7 +130,10 @@ public static class LauncherService
         "guide-ha-de" => Guide("integrations.de.md", "home-assistant"),
         "guide-discord" => Guide("integrations.md", "discord"),
         "guide-discord-de" => Guide("integrations.de.md", "discord"),
+        "guide-steamgriddb" => Guide("integrations.md", "games-and-fps"),
+        "guide-steamgriddb-de" => Guide("integrations.de.md", "steamgriddb-spielcover"),
         "discord-portal" => "https://discord.com/developers/applications",
+        "steamgriddb-api" => "https://www.steamgriddb.com/profile/preferences/api",
         _ => null,
     };
     private static string Guide(string file, string anchor) => $"https://github.com/{UpdateService.Repository}/blob/main/docs/{file}#{anchor}";

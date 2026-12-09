@@ -377,7 +377,7 @@ function DiscordCard() {
 }
 
 function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset; chosen: Interest[]; path: "quick" | "custom"; onEdit: (step: SetupStep) => void }) {
-  const { profile, snapshot, run } = useDeck();
+  const { profile, snapshot, run, update } = useDeck();
   const s = profile.settings;
   const d = resolveDecor(s.style, s.decor);
   const monitor = snapshot.monitors.find((m) => m.id === s.displayId);
@@ -398,6 +398,9 @@ function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset
     {autostart !== null && <Toggle label={t("Mit Windows starten")} detail={t("Startet nur, wenn der gewählte Bildschirm angeschlossen ist.")} checked={autostart}
       onChange={async (enabled) => { if (await run("autostart.set", { enabled })) setAutostart(enabled); }} />}
     <OrientationChoice />
+    <Toggle label={t("Ansicht automatisch wechseln")} checked={s.autoMode}
+      detail={t("Wechselt von selbst zu Gaming, wenn ein Spiel läuft, zu Medien bei Musik, zu Development bei laufenden KI-Aufgaben, zu Discord im Sprachkanal und nach längerer Pause zu Standby. Aus: Die Ansicht wechselt nur, wenn du sie auswählst. Später unter Einstellungen → Automatische Modi.")}
+      onChange={(autoMode) => update((p) => { p.settings.autoMode = autoMode; })} />
     <UpdateModeChoice />
     <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>
   </div>;

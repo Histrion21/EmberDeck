@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { BookOpen, ExternalLink } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { language, msg, t } from "./i18n";
+import { openGuidePage } from "./GuidePage";
 
 export type GuideTopic = "ha" | "discord";
 /** Where the fields are: next to the guide in the first-run setup or in the settings, or "elsewhere" (widgets). */
@@ -58,6 +59,7 @@ export function IntegrationGuide({ topic, place = "settings", children }: { topi
     <p className="muted"><small>{t(safety[topic])}</small></p>
     {children}
     <div className="button-row">
+      <button className="primary-button" onClick={() => openGuidePage(topic)}>{t("Anleitung als eigene Seite öffnen")}</button>
       {topic === "discord" && <button className="secondary-button" onClick={() => void run("system.open", { name: "discord-portal" })}>
         {t("Discord Developer Portal öffnen")}<ExternalLink size={16} aria-hidden="true" /></button>}
       <button className="secondary-button" onClick={() => void run("system.open", { name: page })}>

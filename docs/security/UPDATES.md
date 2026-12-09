@@ -19,10 +19,15 @@ Update„Update verfügbar“ erscheint als Hinweis und unter Hilfe & Info. Ohne
 4. Prüfung: Die Signatur von `SHA256SUMS.txt` muss zum fest eingebauten öffentlichen Schlüssel passen (ECDSA P-256
    über SHA-256, IEEE-P1363-Format, Base64). Danach wird der Installer gegen Änderungen gesperrt und seine SHA-256 mit
    der Zeile in der Liste verglichen. Schlägt etwas fehl, läuft nichts und die Oberfläche sagt, warum.
-5. Start der Engine mit `/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG=… /ALLUSERS|/CURRENTUSER` passend zur
+5. Start der Engine mit `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LANG=… /ALLUSERS|/CURRENTUSER` passend zur
 Für„Für alle Benutzer“ fragt Windows einmal (UAC). Die Engine beendet EmberDeck, aktualisiert
    an Ort und Stelle und startet es wieder. Portable Kopien und Kopien mit eigenem Datenordner aktualisieren sich nicht
    selbst; sie zeigen den Hinweis mit Link.
+   Ab 0.20.0: `/VERYSILENT` statt `/SILENT` (kein Setup-Fenster; die Oberfläche zeigt einen eigenen Update-Bildschirm)
+   und **ohne** `runas`. Die Engine erhöht sich selbst (UAC) und kennt so weiter den angemeldeten Benutzer: EmberDeck
+   startet danach ohne Adminrechte. Bis 0.19.0 lief die Engine schon erhöht und EmberDeck kam mit Adminrechten zurück,
+   wo die Eigentümerprüfung der Discord-Pipe die Verbindung ablehnte. Endet die Engine, während EmberDeck noch läuft
+   (UAC abgelehnt, Fehler), meldet die Oberfläche das.
 
 ## Regeln
 

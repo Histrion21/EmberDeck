@@ -203,6 +203,8 @@ public partial class MainWindow : Window
     // Fast paths: media and Discord changes are pushed as a partial snapshot ("patch") right away
     // instead of waiting for the next 2-second poll.
     private bool _mediaPushing, _mediaPushAgain;
+    private int _coverRetries;
+    private string? _coverTrack;
     private async Task PushMediaAsync()
     {
         if (_closed) return;
@@ -217,6 +219,12 @@ public partial class MainWindow : Window
                 try { media = await _media.ReadAsync(); } catch (Exception ex) { Log.Error("media-push", ex); return; } _music.Remember(media);
                 _snapshot["media"] = media.DeepClone();
                 Emit("patch", new JsonObject { ["media"] = media, ["mediaLast"] = _music.Last });
+                // A new track without its cover yet: look again shortly (up to five times) instead of waiting for the poll.
+                var track = media["title"]?.ToString() + "|" + media["artist"]?.ToString();
+                if (track != _coverTrack) { _coverTrack = track; _coverRetries = 0; }
+                if (media["available"]?.GetValue<bool>() == true && media["cover"] == null && _coverRetries++ < 5)
+                    _ = Task.Delay(800).ContinueWith(_ => Dispatcher.BeginInvoke(() => _ = PushMediaAsync()));
+                else if (media["cover"] != null) _coverRetries = 0;
             } while (_mediaPushAgain);
         }
         finally { _mediaPushing = false; }

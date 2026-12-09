@@ -99,8 +99,8 @@ export function demoSnapshot(gaming = false): Snapshot {
         { id: "demo-mic", name: "Microphone", flow: "Capture", volume: .8, mute: false, active: true },
       ],
       sessions: [
-        { id: "demo-s1", deviceId: "demo-speakers", name: "Demo-Player", pid: 101, volume: .8, mute: false },
-        { id: "demo-s2", deviceId: "demo-speakers", name: "Skyline Drift", pid: 102, volume: .65, mute: false },
+        { id: "demo-s1", deviceId: "demo-speakers", name: "Demo-Player", pid: 101, volume: .8, mute: false, playing: true },
+        { id: "demo-s2", deviceId: "demo-speakers", name: "Skyline Drift", pid: 102, volume: .65, mute: false, playing: true },
         { id: "demo-s3", deviceId: "demo-speakers", name: "Browser", pid: 103, volume: .4, mute: true },
         { id: "demo-s4", deviceId: "demo-speakers", name: "Systemklänge", pid: 104, volume: .3, mute: false },
       ],

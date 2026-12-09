@@ -159,6 +159,7 @@ export const enHost: Record<string, string> = {
   "Diese Kopie aktualisiert sich nicht selbst (portable Kopie oder eigener Datenordner). Bitte die neue Version von GitHub laden.": "This copy does not update itself (portable copy or own data folder). Please download the new version from GitHub.",
   "Kein Update verfügbar.": "No update available.",
   "Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt.": "Update cancelled: the Windows confirmation was declined.",
+  "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll im Ordner „updates“).": "Update not installed: the Windows confirmation was declined or the installer stopped (log in the \"updates\" folder).",
   "Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.": "Update failed. Nothing was changed; try again later or download the new version from GitHub.",
   "Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.": "This version cannot verify updates. Please download the new version from GitHub.",
   "Die Signatur des Updates ist ungültig. Es wurde nichts installiert.": "The update signature is invalid. Nothing was installed.",

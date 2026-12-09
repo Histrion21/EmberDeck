@@ -1,0 +1,47 @@
+// Index for the search in the settings: every entry names the section (tab), the label as the interface shows it
+// (used to scroll to and highlight the control) and extra words people might type. Labels are catalog texts, so the
+// search works in German and English; matching is forgiving (search.ts).
+import { msg } from "./i18n";
+
+export interface SettingEntry { tab: string; label: string; words?: string }
+
+export const settingIndex: SettingEntry[] = [
+  { tab: "themes", label: msg("Themes"), words: "Vorlage eigenes Theme Farben Stil preset" },
+  { tab: "themes", label: msg("Eigenes Theme"), words: "Theme Editor Fensterfarbe Kartenfarbe Hintergrundfarbe Partikelfarbe custom" },
+  { tab: "themes", label: msg("Akzentfarbe"), words: "Farbe Akzent accent eigene Farbe speichern" },
+  { tab: "appearance", label: msg("Sprache · Language"), words: "Sprache Deutsch Englisch language" },
+  { tab: "appearance", label: msg("Anzeigegröße"), words: "Skalierung zoom groß klein scale" },
+  { tab: "appearance", label: msg("Schriftgröße"), words: "Text Schrift font" },
+  { tab: "appearance", label: msg("Kartenabrundung"), words: "Ecken rund radius" },
+  { tab: "appearance", label: msg("Kartenabstand"), words: "Abstand Lücke gap" },
+  { tab: "appearance", label: msg("Deckkraft der Menüleiste"), words: "Transparenz Leiste dock" },
+  { tab: "appearance", label: msg("Transparenz reduzieren"), words: "Glas blur" },
+  { tab: "appearance", label: msg("Bewegung reduzieren"), words: "Animationen Bewegung motion" },
+  { tab: "appearance", label: msg("Startanimation"), words: "Splash Start Logo" },
+  { tab: "background", label: msg("Hintergründe"), words: "Hintergrund Motiv Bild Video Wallpaper Engine Partikel" },
+  { tab: "background", label: msg("Albumcover als Hintergrund"), words: "Cover Musik" },
+  { tab: "background", label: msg("Abendprofil"), words: "Abend Nacht dunkler" },
+  { tab: "navigation", label: msg("Menüleiste"), words: "Leiste unten dock Knöpfe Herunterfahren Neustart Sperren Power" },
+  { tab: "display", label: msg("Dashboard-Monitor"), words: "Bildschirm Monitor Panel" },
+  { tab: "display", label: msg("Vollbild ohne Titelleiste"), words: "Vollbild Fenster fullscreen" },
+  { tab: "display", label: msg("Monitorhelligkeit"), words: "Helligkeit brightness DDC" },
+  { tab: "display", label: msg("Mauszeiger bleibt auf dem Hauptmonitor"), words: "Maus Cursor Touch" },
+  { tab: "display", label: msg("Keine Windows-Taskleiste auf dem Panel"), words: "Taskleiste taskbar" },
+  { tab: "display", label: msg("EmberDeck mit Windows starten"), words: "Autostart starten boot" },
+  { tab: "layouts", label: msg("Raster"), words: "Spalten grid 12 6" },
+  { tab: "layouts", label: msg("Ausrichtung"), words: "Hochformat Querformat portrait landscape drehen" },
+  { tab: "layouts", label: msg("Hochformat neu anordnen"), words: "Hochformat zurücksetzen" },
+  { tab: "layouts", label: msg("Seitenname"), words: "Seite umbenennen" },
+  { tab: "layouts", label: msg("Dein Profil mitnehmen"), words: "Export Import Sicherung Backup Profil" },
+  { tab: "pages", label: msg("Feste Seiten"), words: "Gaming Werte Standby Medien Development" },
+  { tab: "shortcuts", label: msg("Shortcuts"), words: "Programme Ordner Webseiten Verknüpfung starten" },
+  { tab: "hotkeys", label: msg("Tastenkürzel"), words: "Hotkey Tasten global keyboard" },
+  { tab: "weather", label: msg("Wetter"), words: "Ort Standort Einheit Celsius Fahrenheit" },
+  { tab: "automation", label: msg("Ansicht automatisch wechseln"), words: "automatisch Modus Gaming Medien Standby wechseln" },
+  { tab: "integrations", label: msg("Discord-Anwendung"), words: "Discord Client ID Secret" },
+  { tab: "integrations", label: msg("Spiele & Artwork"), words: "SteamGridDB Cover API Schlüssel Steam Epic" },
+  { tab: "ha", label: msg("Home Assistant verbinden"), words: "Smart Home Licht Token Adresse" },
+  { tab: "notifications", label: msg("Mitteilungen"), words: "Pop-up Ton Nicht stören Benachrichtigung" },
+  { tab: "help", label: msg("Updates"), words: "Update aktualisieren Version automatisch" },
+  { tab: "help", label: msg("Hilfe & Info"), words: "Tour Einrichtung Diagnose Neuigkeiten Hilfe" },
+];

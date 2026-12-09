@@ -66,8 +66,10 @@
 | Interests | Dashboard template with live preview |
 | ![Design step](media/setup-design.webp) | ![Connections step with Home Assistant and the opened Discord guide](media/setup-connections.webp) |
 | Design | Connections, with the optional step-by-step guides |
-| ![Help and info](media/settings-help.webp) | |
-| **Help & info** | |
+| ![Help and info](media/settings-help.webp) | ![Search in the settings with a typo, the monitor brightness found first](media/settings-search.webp) |
+| **Help & info** | Search in the settings (typos are fine) |
+| ![Guide page for Discord with numbered steps, the fields and the live status](media/guide-discord.webp) | |
+| Guide page for an optional integration | |
 
 ## Clips
 

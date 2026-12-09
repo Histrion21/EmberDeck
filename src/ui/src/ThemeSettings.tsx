@@ -62,11 +62,19 @@ function StyleOptions() {
     <div className="field">
       <span className="field-label">{t("Akzentfarbe")}</span>
       <div className="accent-dots" role="radiogroup" aria-label={t("Akzentfarbe")}>
-        {[...new Set([d.pack.accent[d.scheme], ...d.pack.accents])].map((color) =>
+        {[...new Set([d.pack.accent[d.scheme], ...d.pack.accents, ...(s.savedAccents ?? [])])].map((color) =>
           <button key={color} role="radio" aria-checked={s.accent === color} aria-label={`Akzent ${color}`} className={s.accent === color ? "active" : ""}
             style={{ "--dot": color } as React.CSSProperties} onClick={() => update((p) => { p.settings.accent = color; })} />)}
         <label className="accent-own" title={t("Eigene Farbe")}><input type="color" value={s.accent} aria-label={t("Eigene Akzentfarbe")}
           onChange={(e) => { const color = e.target.value; update((p) => { p.settings.accent = color; }); }} /></label>
+      </div>
+      <div className="button-row">
+        {!(s.savedAccents ?? []).includes(s.accent) && ![d.pack.accent[d.scheme], ...d.pack.accents].includes(s.accent) &&
+          <button className="secondary-button accent-save" onClick={() => update((p) => { p.settings.savedAccents = [...(p.settings.savedAccents ?? []), p.settings.accent].slice(-12); })}>
+            <Save size={16} />{t("Farbe merken")}</button>}
+        {(s.savedAccents ?? []).includes(s.accent) &&
+          <button className="secondary-button accent-save" onClick={() => update((p) => { p.settings.savedAccents = (p.settings.savedAccents ?? []).filter((c) => c !== p.settings.accent); if (!p.settings.savedAccents.length) delete p.settings.savedAccents; })}>
+            <Trash2 size={16} />{t("Gemerkte Farbe entfernen")}</button>}
       </div>
       <small className="muted">{t("Auf hellen Themes wird eine sehr helle Farbe automatisch so weit abgedunkelt, dass Text lesbar bleibt.")}</small>
     </div>
@@ -101,6 +109,37 @@ function StyleOptions() {
       <button className="secondary-button" onClick={() => update((p) => applyStyle(p.settings, d.pack.id, d.scheme))}><RotateCcw size={18} />{t("„{name}“ zurücksetzen", { name: d.pack.name })}</button>
     </div>
     {profile.settings.reducedMotion && <p className="info-box">{t("„Bewegung reduzieren“ ist an: Partikel, Feedback und Animationen bleiben aus.")}</p>}
+  </>;
+}
+
+/** Theme editor: an own look on top of the chosen preset. Off = the preset's colours; every colour can be reset. */
+function ColorEditor() {
+  const { profile, update } = useDeck();
+  const c = profile.settings.colors;
+  const on = !!c?.enabled;
+  const set = (patch: Partial<NonNullable<typeof c>>) => update((p) => { p.settings.colors = { enabled: true, ...p.settings.colors, ...patch }; });
+  const clear = (key: "card" | "window" | "particles" | "hue" | "chroma") => update((p) => { if (p.settings.colors) delete p.settings.colors[key]; });
+  const color = (key: "card" | "window" | "particles", label: string, detail: string, fallback: string) =>
+    <div className="color-row">
+      <label className="color-pick"><input type="color" value={c?.[key] ?? fallback} aria-label={label} onChange={(e) => set({ [key]: e.target.value })} />
+        <span className="color-dot" style={{ background: c?.[key] ?? "transparent" }} /></label>
+      <span><strong>{label}</strong><small>{c?.[key] ? c[key] : detail}</small></span>
+      {c?.[key] && <button className="icon-button small" aria-label={t("{name} zurücksetzen", { name: label })} onClick={() => clear(key)}><RotateCcw size={16} /></button>}
+    </div>;
+  return <>
+    <h3>{t("Eigenes Theme")}</h3>
+    <p className="muted">{t("Eigene Farben über dem gewählten Theme: für Karten, Fenster und Leiste, die Partikel und den Farbton der ganzen Oberfläche. Ausgeschaltet gelten wieder die Farben des Themes; mit „Aktuelles Design speichern“ wird daraus ein eigenes Theme.")}</p>
+    <Toggle label={t("Eigene Farben verwenden")} checked={on} onChange={(enabled) => update((p) => { p.settings.colors = { ...p.settings.colors, enabled }; })} />
+    {on && <div className="color-editor">
+      {color("card", t("Kartenfarbe"), t("Wie Theme"), "#2a2430")}
+      {color("window", t("Fenster und Leiste"), t("Wie Theme"), "#1d1a20")}
+      {color("particles", t("Partikelfarbe"), t("Wie Theme"), profile.settings.accent)}
+      <label className="field range-field">{t("Farbton der Oberfläche")}{": "}{c?.hue === undefined ? t("Wie Theme") : `${Math.round(c.hue)}°`}
+        <input type="range" min={0} max={360} value={c?.hue ?? 30} className="hue-range" onChange={(e) => set({ hue: Number(e.target.value) })} /></label>
+      <label className="field range-field">{t("Farbstärke")}{": "}{c?.chroma === undefined ? t("Wie Theme") : `${Math.round(c.chroma / .3 * 100)} %`}
+        <input type="range" min={0} max={30} value={Math.round((c?.chroma ?? .04) * 100)} onChange={(e) => set({ chroma: Number(e.target.value) / 100 })} /></label>
+      {(c?.hue !== undefined || c?.chroma !== undefined) && <button className="secondary-button" onClick={() => { clear("hue"); clear("chroma"); }}><RotateCcw size={16} />{t("Farbton wie Theme")}</button>}
+    </div>}
   </>;
 }
 
@@ -145,6 +184,8 @@ export function ThemeSettings({ mode }: { mode: import("./types").Mode }) {
     </div>
     <div className="section-divider" />
     <StyleOptions />
+    <div className="section-divider" />
+    <ColorEditor />
     <div className="section-divider" />
     <h3>{t("Eigene Themes")}</h3>
     <p className="muted">{t("Speichert das aktuelle Theme mit allen Anpassungen (Farbe, Bild, Partikel, Schriften, Kartenstil …).")}</p>

@@ -331,3 +331,16 @@
 .library-full { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 14px 16px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .library-full p { margin: 0; flex: 1 1 320px; }
 .library-full .secondary-button { display: inline-flex; align-items: center; gap: 8px; }
+
+/* Accent colour dots are always circles (the general button minimum height made them oval). */
+.accent-dots button, .accent-own, .widget-style-row .accent-dot { flex: 0 0 auto; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; width: 44px; height: 44px; box-sizing: border-box; }
+.accent-dots .accent-saved { position: relative; }
+.accent-save { min-height: 44px; padding: 0 14px; border-radius: 22px; }
+/* Theme editor */
+.color-editor { display: grid; gap: 8px; }
+.color-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 56px; padding: 4px 8px; border-radius: 14px; background: #ffffff08; }
+.color-row small { display: block; color: #b4abb1; }
+.color-pick { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; background: conic-gradient(#ff6b6b, #ffd93d, #6bff95, #6bd5ff, #b06bff, #ff6b6b); box-shadow: inset 0 0 0 2px #ffffff40; }
+.color-pick input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; padding: 0; border: 0; }
+.color-dot { position: absolute; inset: 7px; border-radius: 50%; pointer-events: none; }
+.hue-range { background: linear-gradient(90deg, hsl(0 70% 55%), hsl(60 70% 55%), hsl(120 70% 55%), hsl(180 70% 55%), hsl(240 70% 55%), hsl(300 70% 55%), hsl(360 70% 55%)); border-radius: 8px; }.app .accent-dots > button, .app .accent-own, .app .widget-style-row .accent-dot, .app .color-pick { min-height: 0 !important; min-width: 0 !important; width: 44px !important; height: 44px !important; padding: 0 !important; }

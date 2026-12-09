@@ -95,6 +95,25 @@ function Timeline({ media, seekable }: { media: Media; seekable: boolean }) {
 
 /* ---------------- media page ---------------- */
 type MusicApp = { id: string; name: string; icon?: string | null; running: boolean };
+/** Icon of the app that is playing (Spotify, Apple Music, VLC …) from the installed music apps; a note otherwise. */
+export function MediaAppIcon({ size = 24 }: { size?: number }) {
+  const { snapshot, run } = useDeck();
+  const source = (snapshot.media?.available ? snapshot.media.source : snapshot.mediaLast?.source) ?? "";
+  const [icon, setIcon] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const key = source.toLowerCase();
+    if (!key) { setIcon(null); return; }
+    void run<{ id: string; name: string; icon?: string | null }[]>("media.apps").then((apps) => {
+      if (!live) return;
+      const app = (apps ?? []).find((a) => key.includes(a.id) || key.includes(a.name.toLowerCase().replace(/\s+/g, "")));
+      setIcon(app?.icon ?? null);
+    });
+    return () => { live = false; };
+  }, [source, run]);
+  return icon ? <img className="app-logo" src={icon} alt="" width={size} height={size} draggable={false} /> : <Music2 size={size} />;
+}
+
 export function MediaPage({ onOpen }: { onOpen: (panel: string) => void }) {
   const { snapshot, run, profile } = useDeck();
   const [apps, setApps] = useState<MusicApp[] | null>(null);

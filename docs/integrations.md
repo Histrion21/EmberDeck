@@ -85,7 +85,16 @@ you create your own (free) Discord application once:
 2. Under **OAuth2**, copy the **Client ID** and reset/copy the **Client Secret**.
 3. In EmberDeck open **Settings → Integrations → Discord application**, paste both and choose
    **Connect Discord**. In the first-run setup, the fields appear when you open the guide on the Discord card.
-4. Keep the Discord desktop app running; EmberDeck connects to it on your PC.
+4. Keep the Discord desktop app running; EmberDeck connects to it on your PC within a few seconds, without a
+   restart.
+
+**Guide and setup** on the Discord widget opens a guide page with these steps, the fields and the live status.
+
+> [!NOTE]
+> Using your own application for your own account is a common way to reach Discord's local interface, but Discord
+> officially reserves it for approved applications and may suspend an application. The Developer Portal then shows the
+> reason and how to appeal. EmberDeck only asks Discord for one access token for your application and then talks to the
+> Discord app on your PC; it sends no messages and uses no bot.
 
 **Security:** the Client ID and secret are stored in the Windows Credential Manager. EmberDeck talks to Discord only
 through Discord's local connection on your PC (it checks that it belongs to your Windows account) and to
@@ -141,8 +150,10 @@ FPS with 1 % and 0.1 % lows and frame time.
   them for every account. With **just for me**, unlock FPS once (**Enable** in the setup, Help & info or the
   Gaming view); it takes effect after you sign in to Windows again.
 - **Artwork:** Steam games use Steam's public images. With an optional free [SteamGridDB](https://www.steamgriddb.com/)
-  API key (**Settings → Integrations**) EmberDeck fetches covers and wide artwork for more games. The key is
-  stored in the Windows Credential Manager.
+  API key (**Settings → Integrations**, or the guide page **Guide: game covers from SteamGridDB**) EmberDeck fetches
+  covers and wide artwork for more games: sign in on steamgriddb.com with Steam, create a key under
+  **Profile → Preferences → API** and paste it. The key is stored in the Windows Credential Manager; SteamGridDB only
+  learns the names of games that lack a cover.
 
 ## Hardware sensors
 

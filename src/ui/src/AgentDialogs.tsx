@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import {
   Bell,
+  Bot,
+  SlidersVertical,
   Trash2,
   Check,
   FolderOpen,
@@ -13,7 +15,7 @@ import {
 } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
-import { AgentBadge, MixerWidget, RateLimit, DiscordWidget } from "./widgets";
+import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
 import type { PendingRequest } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { locale, t } from "./i18n";
@@ -79,6 +81,7 @@ export function AgentCenter({ onClose, initialProvider = "codex" }: { onClose: (
   };
   return (
     <Dialog
+      icon={<Bot size={24} />}
       title={t("AI Development Center")}
       subtitle={t("Lokale Agenten. Echte Ereignisse. Freigaben bleiben bei dir.")}
       onClose={onClose}
@@ -559,6 +562,7 @@ export function NotificationCenterDialog({
   }, [run]);
   return (
     <Dialog
+      icon={<Bell size={24} />}
       title={t("Mitteilungen")}
       subtitle={t("Alles Wichtige an einem Ort.")}
       onClose={onClose}
@@ -641,6 +645,7 @@ export function NotificationCenterDialog({
 export function AudioDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
+      icon={<SlidersVertical size={24} />}
       title={t("Dein Audiomixer")}
       subtitle={t("Lautstärke je Programm, Ausgabegerät und Mikrofon.")}
       onClose={onClose}
@@ -665,6 +670,7 @@ export function DiscordDialog({ onClose }: { onClose: () => void }) {
   useEffect(load, []);
   return (
     <Dialog
+      icon={<DiscordServerIcon />}
       title={t("Discord auf deinem Deck")}
       subtitle={t("Native Fensterübernahme · experimentell")}
       onClose={onClose}

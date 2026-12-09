@@ -27,6 +27,7 @@ export function currentValues(s: Profile["settings"]): ThemeValues {
     backgroundTint: s.backgroundTint, backgroundDim: s.backgroundDim, backgroundBlur: s.backgroundBlur ?? 0, radius: s.radius, gap: s.gap,
     transparency: s.transparency, fontFamily: s.fontFamily, clockFont: s.clockFont, cardStyle: s.cardStyle ?? "glass",
     style: s.style ?? "ember", decor: { ...s.decor },
+    ...(s.colors ? { colors: { ...s.colors } } : {}),
   };
 }
 export const allThemes = (s: Profile["settings"]) => [...presetThemes, ...(s.themes ?? [])];
@@ -46,6 +47,7 @@ export function applyTheme(s: Profile["settings"], values: ThemeValues) {
   s.backgroundBrightness = values.backgroundBrightness; s.backgroundTint = values.backgroundTint; s.backgroundDim = values.backgroundDim;
   s.backgroundBlur = values.backgroundBlur ?? 0; s.radius = values.radius; s.gap = values.gap; s.transparency = values.transparency;
   s.cardStyle = values.cardStyle ?? "glass";
+  if (values.colors) s.colors = { ...values.colors }; else delete s.colors;
   if (values.style) {
     // A complete style brings its fonts (or the default ones) and its own decoration settings.
     s.style = values.style; s.decor = { ...values.decor };
@@ -99,7 +101,7 @@ export function validThemeValues(v: unknown): v is ThemeValues {
     && finite(t.backgroundBrightness, .35, 1.4) && finite(t.backgroundTint, 0, 1) && finite(t.backgroundDim, 0, .75)
     && (t.backgroundBlur === undefined || finite(t.backgroundBlur, 0, 30)) && finite(t.radius, 0, 32) && finite(t.gap, 4, 24)
     && finite(t.transparency, .4, 1) && validFont(t.fontFamily) && validFont(t.clockFont)
-    && (t.cardStyle === undefined || cardStyles.includes(t.cardStyle)) && validMedia(t.backgroundMedia)
+    && (t.cardStyle === undefined || cardStyles.includes(t.cardStyle)) && validMedia(t.backgroundMedia) && validColors(t.colors)
     && (t.style === undefined || (styleIds as readonly string[]).includes(t.style)) && validDecor(t.decor);
 }
 export function validDecor(v: unknown): v is Decor | undefined {
@@ -144,4 +146,13 @@ export function dominantColor(pixels: Uint8ClampedArray): string | null {
   const lift = 200 / Math.max(r, g, b, 1);
   if (lift > 1) { r = Math.min(255, r * lift); g = Math.min(255, g * lift); b = Math.min(255, b * lift); }
   return hex(r, g, b);
+}
+
+/** Own colours of the theme editor: every colour optional, tint 0-360°, strength 0-0.3. */
+export function validColors(v: unknown): boolean {
+  if (v === undefined) return true;
+  const c = v as import("./types").CustomColors;
+  const num = (x: unknown, min: number, max: number) => x === undefined || (typeof x === "number" && Number.isFinite(x) && x >= min && x <= max);
+  return !!c && typeof c === "object" && typeof c.enabled === "boolean"
+    && [c.card, c.window, c.particles].every((x) => x === undefined || validColor(x)) && num(c.hue, 0, 360) && num(c.chroma, 0, .3);
 }

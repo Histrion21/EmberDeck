@@ -38,12 +38,12 @@
 .np-skip { width: 64px; height: 64px; }
 .np-play { width: 88px; height: 88px; background: #fff; color: #111 !important; box-shadow: 0 10px 30px #0006; }
 .np-resume { min-height: 64px; padding: 0 30px; font-size: calc(19px * var(--font-scale)); border-radius: 22px; }
-/* Colourful spectrum: each bar a step further around the colour wheel, starting at the cover's colour. */
+/* Spectrum in the colours of the cover: its hue from dark to light, only a slight drift across the bars (no rainbow). */
 .np-spectrum { position: absolute; left: 0; right: 0; bottom: 16px; height: 28%; gap: 6px; padding: 0 clamp(18px, 3vw, 44px); opacity: .72; z-index: 0;
   -webkit-mask-image: linear-gradient(to top, #000 45%, #0000); mask-image: linear-gradient(to top, #000 45%, #0000); }
 .np-spectrum i { flex: 1; width: auto; border-radius: 6px;
-  background: linear-gradient(to top, oklch(from var(--np-tint) .6 .19 calc(h + var(--i, 0) * 9)), oklch(from var(--np-tint) .82 .15 calc(h + 50 + var(--i, 0) * 9)));
-  box-shadow: 0 0 22px oklch(from var(--np-tint) .7 .2 calc(h + var(--i, 0) * 9) / .45); }
+  background: linear-gradient(to top, oklch(from var(--np-tint) .5 clamp(.04, c, .16) calc(h + var(--i, 0) * 1.2)), oklch(from var(--np-tint) .84 clamp(.03, calc(c * .75), .12) calc(h + var(--i, 0) * 1.2)));
+  box-shadow: 0 0 22px oklch(from var(--np-tint) .7 clamp(.04, c, .16) h / .4); }
 .np-strips { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--page-gap, 12px); min-height: 0; }
 .np-strip { display: flex; align-items: center; gap: 12px; min-width: 0; height: clamp(76px, 13vh, 96px); padding: 8px 12px; border-radius: var(--card-radius); }
 .np-strip-label { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; font-size: calc(12px * var(--font-scale)); font-weight: 600; color: var(--muted); }

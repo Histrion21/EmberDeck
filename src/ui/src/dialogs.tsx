@@ -1,9 +1,10 @@
-import { dockLabels, type CardStyle, type DockItem, type Place } from "./types";
+import { controlTiles, dockLabels, type CardStyle, type ControlTile, type DockItem, type Place } from "./types";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   LifeBuoy,
   ArrowDown,
+  BookOpen,
   ArrowLeft,
   ArrowUp,
   Bell,
@@ -57,19 +58,23 @@ import {
   type Widget,
   type WidgetKind,
 } from "./types";
-import { GameCover, WidgetIcon, type LibraryGame } from "./widgets";
+import { defaultControlTiles, GameCover, WidgetIcon, type LibraryGame } from "./widgets";
 import {GlassSurface} from "./GlassSurface";
 import { BackgroundSources, LookSettings, ThemeSettings } from "./ThemeSettings";
 import { cardStyleLabels, cardStyles } from "./themes";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "./MoreSettings";
 import { powerActions } from "./PowerWidget";
+import { openGuidePage } from "./GuidePage";
+import { searchItems } from "./search";
+import { settingIndex } from "./settingsSearch";
+const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
 import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
 import { sampleCustom } from "./custom";
 import {BackgroundArt, backgroundCatalog, type BackgroundId} from "./Backgrounds";
 import {BrandMark} from "./Splash";
 import {resolveDecor} from "./themePacks";
 import { activeModes, detectMode, modeRules, type AutoMode, type ModeRules } from "./modes";
-import { labels, languages, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
+import { labels, languages, locale, localize, msg, reopenAfterLanguageChange, t } from "./i18n";
 import { IntegrationGuide } from "./IntegrationGuide";
 
 /** True on 7-10" panels (up to 1100 px wide or 650 px high): dialogs go full screen. */
@@ -92,7 +97,10 @@ export function Dialog({
   wide = false,
   onBack,
   className = "",
+  icon,
 }: {
+  /** Symbol of the window (mixer, the playing app, the Discord server …); without it the EmberDeck mark. */
+  icon?: ReactNode;
   title: string;
   subtitle?: string;
   children: ReactNode;
@@ -172,8 +180,8 @@ export function Dialog({
       >
         <header className="dialog-header">
           {onBack && <button className="icon-button dialog-back" aria-label={t("Zurück")} onClick={onBack}><ArrowLeft size={22} /></button>}
-          {/* The EmberDeck mark in every window; it stays the same in every theme. */}
-          <BrandMark size={26} className="dialog-logo" />
+          {/* The window's own symbol in a tile that follows the theme; the EmberDeck mark where nothing fits better. */}
+          {icon ? <span className="dialog-icon" aria-hidden="true">{icon}</span> : <BrandMark size={26} className="dialog-logo" />}
           <div className="dialog-title">
             <h2>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
@@ -246,14 +254,22 @@ export function WidgetLibrary({
   const step = profile.settings.columns === 6 ? 2 : 1;
   const largest = freePosition(current.widgets, 12, 6, step, 1, step);
   const fits = (kind: WidgetKind) => { const spec = widgetCatalog[kind]; return !!freePosition(current.widgets, spec.w, spec.h, spec.minW, spec.minH, step); };
-  const kinds = (Object.keys(widgetCatalog) as WidgetKind[]).sort((a, b) => Number(fits(b)) - Number(fits(a)));
+  const [query, setQuery] = useState("");
+  // Alphabetical in the interface language; the search also matches descriptions, typos and other words.
+  const alphabetical = (Object.keys(widgetCatalog) as WidgetKind[]).sort((a, b) => widgetCatalog[a].name.localeCompare(widgetCatalog[b].name, locale()));
+  const kinds = searchItems(alphabetical, query, (kind) => `${widgetCatalog[kind].name} ${widgetCatalog[kind].description} ${kind}`);
   return (
     <Dialog
+      icon={<Plus size={24} />}
       title={t("Dein Dashboard erweitern")}
       subtitle={t("Jedes Widget lässt sich mehrfach hinzufügen und einzeln konfigurieren.")}
       onClose={onClose}
       wide
     >
+      <label className="field library-search">
+        <span className="sr-only">{t("Widgets durchsuchen")}</span>
+        <input type="search" autoFocus value={query} placeholder={t("Widget suchen, z. B. Uhr, Lautstärke, Discord …")} onChange={(e) => setQuery(e.target.value)} />
+      </label>
       {largest ? <p className="library-free">{t("Größte freie Fläche:")}{" "}{largest.w} × {largest.h}{t(". Widgets passen sich an, soweit es geht. Was hier nicht mehr passt, kommt auf eine neue Seite.")}</p>
         : <div className="library-full">
           <p><strong>{t("Diese Seite ist voll.")}</strong> {" "}{t("Tippe ein Widget an, dann kommt es auf eine neue Seite. Zwischen den Seiten wischst du nach links und rechts.")}</p>
@@ -271,6 +287,7 @@ export function WidgetLibrary({
         </div>
         <h3>{t("Alle Widgets")}</h3>
       </>}
+      {!kinds.length && <p className="muted">{t("Kein Widget passt zu „{query}“.", { query })}</p>}
       <div className="library-grid">
         {kinds.map((kind) => {
           const spec = widgetCatalog[kind];
@@ -307,9 +324,15 @@ export function WidgetSettings({
   widget: Widget;
   onClose: () => void;
 }) {
-  const { profile, update, snapshot, toast } = useDeck();
+  const { profile, update, snapshot, toast, run } = useDeck();
   const [draft, setDraft] = useState(structuredClone(widget.config));
   const [search, setSearch] = useState("");
+  const tiles = draft.controlTiles ?? defaultControlTiles;
+  const toggleTile = (id: ControlTile) => {
+    const next = tiles.includes(id) ? tiles.filter((x) => x !== id) : [...tiles, id];
+    if (!next.length) return toast(t("Mindestens eine Kachel bleibt."));
+    setDraft({ ...draft, controlTiles: next.join() === defaultControlTiles.join() ? undefined : next });
+  };
   const [targetPage, setTargetPage] = useState(pageId);
   const [builder, setBuilder] = useState(false);
   const spec = widgetCatalog[widget.kind];
@@ -355,10 +378,23 @@ export function WidgetSettings({
   };
   return (
     <Dialog
+      icon={<WidgetIcon kind={widget.kind} />}
       title={t("{name} einstellen", { name: spec.name })}
       subtitle={t("Diese Einstellungen gelten nur für diese Widget-Instanz.")}
       onClose={onClose}
     >
+      {widget.kind === "controls" && <div className="field">
+        <span className="field-label">{t("Kacheln")}</span>
+        <p className="muted">{t("Antippen fügt eine Kachel hinzu oder entfernt sie; die Reihenfolge folgt dem Antippen. Die Kacheln ordnen sich passend zur Kartengröße an.")}</p>
+        <div className="choice-chips tile-chips">
+          {controlTiles.map((id) => <button key={id} aria-pressed={tiles.includes(id)} className={tiles.includes(id) ? "active" : ""} onClick={() => toggleTile(id)}>
+            {tiles.includes(id) && <span className="tile-order">{tiles.indexOf(id) + 1}</span>}{controlTileLabels[id]}</button>)}
+        </div>
+      </div>}
+      {widget.kind === "mixer" && <ChoiceChips label={t("Apps im Mixer")} value={draft.mixerMode ?? "smart"} columns={2}
+        options={[["smart", t("Nur Wichtiges")], ["all", t("Alle Apps")]] as const}
+        onChange={(mixerMode) => setDraft({ ...draft, mixerMode: mixerMode === "smart" ? undefined : mixerMode })} />}
+      {widget.kind === "mixer" && <p className="muted">{t("Einzelne Apps blendest du direkt am Widget über das Zahnrad ein oder aus.")}</p>}
       <label className="field">
         {t("Beschriftung")}<input
           value={draft.title ?? ""}
@@ -502,10 +538,12 @@ export function WidgetSettings({
         >
           {t("Verschieben")}</button>
       </div> : <p className="muted">{t("Zum Verschieben auf eine andere Seite zuerst im Bearbeiten-Modus eine Seite hinzufügen.")}</p>}
-      <div className="dialog-actions split">
+      <div className="dialog-actions split sticky">
         <button
           className="danger-button"
           onClick={() => {
+            // Removing the card that switched OLED protection on must not leave a screen black with no way back.
+            if (snapshot.oledActive && (widget.kind === "oled" || widget.kind === "controls")) { void run("oled.toggle", {}); toast(t("OLED-Schutz beendet.")); }
             update((p) => {
               const page = p.layouts[mode].find((x) => x.id === pageId)!;
               page.widgets = page.widgets.filter((w) => w.id !== widget.id);
@@ -667,6 +705,14 @@ export function SettingsDialog({
     token: "",
   });
   const [brightness, setBrightness] = useState<number | null>(null);
+  // Live while sliding: the monitor follows at most every 180 ms (DDC/CI is slow), the last value always goes out.
+  const brightnessSent = useRef({ at: 0, timer: 0 });
+  const sendBrightness = (value: number, now = false) => {
+    const state = brightnessSent.current;
+    window.clearTimeout(state.timer);
+    const send = () => { state.at = performance.now(); void run("display.brightness", { id: displayId, value }); };
+    if (now || performance.now() - state.at > 180) send(); else state.timer = window.setTimeout(send, 180);
+  };
   // DDC/CI is read automatically for the chosen monitor when this page opens (no extra button press).
   const [ddc, setDdc] = useState<"idle" | "reading" | "none">("idle");
   useEffect(() => {
@@ -731,6 +777,30 @@ export function SettingsDialog({
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
   const current = compact ? tab : tab || "themes";
+  // Search across all sections: a hit opens its section, scrolls to the control and highlights it for a moment.
+  const [query, setQuery] = useState("");
+  const [focusLabel, setFocusLabel] = useState("");
+  const hits = query.trim() ? searchItems(settingIndex, query, (e) => `${t(e.label)} ${e.label} ${e.words ?? ""}`).slice(0, 12) : [];
+  useEffect(() => {
+    if (!focusLabel) return;
+    const timer = window.setTimeout(() => {
+      const root = document.querySelector(".settings-pane") ?? document.querySelector(".dialog");
+      const target = [...(root?.querySelectorAll("label, h3, h4, .field-label, .toggle-row, .choice-group, legend, strong, span") ?? [])]
+        .find((el) => el.textContent?.trim().startsWith(focusLabel));
+      const box = (target?.closest(".field, .toggle-row, .choice-group, section, label") ?? target) as HTMLElement | null;
+      if (box) { box.scrollIntoView({ block: "center", behavior: "smooth" }); box.classList.add("search-hit"); window.setTimeout(() => box.classList.remove("search-hit"), 2200); }
+      setFocusLabel("");
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [focusLabel, tab]);
+  const search = <div className="settings-search">
+    <input type="search" value={query} aria-label={t("Einstellungen durchsuchen")} placeholder={t("Einstellung suchen, z. B. Helligkeit, Farbe, Update …")} onChange={(e) => setQuery(e.target.value)} />
+    {query.trim() && <div className="settings-search-results" role="listbox" aria-label={t("Treffer")}>
+      {hits.length ? hits.map((hit) => <button key={hit.tab + hit.label} role="option" aria-selected={false} onClick={() => { setTab(hit.tab); setQuery(""); setFocusLabel(t(hit.label)); }}>
+        <strong>{t(hit.label)}</strong><small>{tabs.find(([id]) => id === hit.tab)?.[1]}</small><ChevronRight size={16} /></button>)
+        : <p className="muted">{t("Nichts gefunden. Ein anderes Wort probieren, etwa „Farbe“ statt „Theme“.")}</p>}
+    </div>}
+  </div>;
   return (
     <Dialog
       title={compact && current ? tabs.find(([id]) => id === current)?.[1] ?? t("Dein EmberDeck") : t("Dein EmberDeck")}
@@ -738,6 +808,7 @@ export function SettingsDialog({
       wide
       onBack={compact && current ? () => setTab("") : undefined}
     >
+      {search}
       {compact && !current ? (
         <div className="settings-overview">
           <div className="settings-quick">{actions}</div>
@@ -909,19 +980,9 @@ export function SettingsDialog({
                     min="0"
                     max="100"
                     value={brightness}
-                    onChange={(e) => setBrightness(Number(e.target.value))}
-                    onPointerUp={() =>
-                      void run("display.brightness", {
-                        id: displayId,
-                        value: brightness,
-                      })
-                    }
-                    onKeyUp={() =>
-                      void run("display.brightness", {
-                        id: displayId,
-                        value: brightness,
-                      })
-                    }
+                    onChange={(e) => { const value = Number(e.target.value); setBrightness(value); sendBrightness(value); }}
+                    onPointerUp={() => sendBrightness(brightness, true)}
+                    onKeyUp={() => sendBrightness(brightness, true)}
                   />
                 </label>
               )}
@@ -1577,6 +1638,7 @@ function IntegrationSettings() {
     <h3>{t("Spiele & Artwork")}</h3>
     <p className="muted">{t("Steam- und Epic-Bibliotheken werden direkt gelesen, eine Console-Installation ist nicht nötig. Artwork kommt zuerst aus dem lokalen Steam-Cache, danach von SteamGridDB, wenn ein eigener API-Schlüssel hinterlegt ist.")}</p>
     <p className="muted"><small>{t("Schlüssel unter steamgriddb.com → Profil → Preferences → API erstellen. Er wird nur in der Windows-Anmeldeinformationsverwaltung gespeichert.")}</small></p>
+    <button className="secondary-button" onClick={() => openGuidePage("steamgriddb")}><BookOpen size={16} />{t("Anleitung: Spielcover von SteamGridDB")}</button>
     <label className="field">{t("SteamGridDB-API-Schlüssel")}<input type="password" autoComplete="off" value={apiKey} onChange={e => setApiKey(e.target.value)}
         placeholder={status?.games.steamGridDb ? t("Gespeichert · zum Ersetzen neu eingeben") : t("Nicht hinterlegt")}/>
     </label>

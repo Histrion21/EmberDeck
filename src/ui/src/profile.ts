@@ -9,14 +9,15 @@ import {
   type WidgetKind,
 } from "./types";
 import {backgroundCatalog} from "./Backgrounds";
-import {cardStyles, presetThemes, validColor, validDecor, validFont, validMedia, validTheme} from "./themes";
+import {cardStyles, presetThemes, validColor, validColors, validDecor, validFont, validMedia, validTheme} from "./themes";
 import {legacyPresets} from "./themePacks";
-import {styleIds, updateModes} from "./types";
+import {controlTiles, styleIds, updateModes} from "./types";
 import {isHotkeyAction, validCombo} from "./hotkeys";
 import {isPowerAction} from "./power";
 import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
+import {validMixerList} from "./mixer";
 import {isLanguage, localize, msg, t} from "./i18n";
 
 export const widgetCatalog: Record<
@@ -201,7 +202,9 @@ export function defaultProfile(): Profile {
         unit: "celsius",
       },
       dockItems: [...defaultDock],
-      autoMode: true,
+      // Off until chosen: switching views on its own surprised people (first-run setup explains and offers it).
+      autoMode: false,
+      autoModeReviewed: true,
       gameProcesses: [],
       modeDelay: 5,
       standbyAfter: 600,
@@ -377,7 +380,9 @@ export function validateProfile(value: unknown): Profile {
           (c.hideTitle !== undefined && typeof c.hideTitle !== "boolean") ||
           (c.powerAction !== undefined && !isPowerAction(c.powerAction)) ||
           (w.kind === "custom" && !validCustom(c.custom)) || (w.kind !== "custom" && c.custom !== undefined) ||
-          (c.longPress !== undefined && !validAction(c.longPress))
+          (c.longPress !== undefined && !validAction(c.longPress)) ||
+          (c.mixerMode !== undefined && !["smart", "all"].includes(c.mixerMode)) || !validMixerList(c.mixerPinned) || !validMixerList(c.mixerHidden) ||
+          (c.controlTiles !== undefined && (!Array.isArray(c.controlTiles) || c.controlTiles.length < 1 || c.controlTiles.length > 8 || new Set(c.controlTiles).size !== c.controlTiles.length || c.controlTiles.some((x) => !(controlTiles as readonly string[]).includes(x))))
         )
           throw new Error(msg("Ungültige Widget-Konfiguration."));
       }
@@ -395,6 +400,9 @@ export function validateProfile(value: unknown): Profile {
   if (s.language !== undefined && !isLanguage(s.language)) delete s.language;
   // Existing version-1 profiles keep their layout and gain the new appearance defaults.
   s.dockItems ??= [...defaultDock];
+  // 0.19.1: the automatic view switch is off by default. Profiles from before are switched off once; turning it on
+  // again afterwards sticks.
+  if (s.autoModeReviewed !== true) { s.autoMode = false; s.autoModeReviewed = true; }
   s.background ??= "dusk";
   s.backgroundBrightness ??= .9;
   s.backgroundTint ??= .72;
@@ -422,6 +430,8 @@ export function validateProfile(value: unknown): Profile {
     !finite(s.popupSeconds, 3, 60) ||
     ![6, 12].includes(s.columns) ||
     (s.orientation !== undefined && !["auto", "landscape", "portrait"].includes(s.orientation)) ||
+    !validColors(s.colors) ||
+    (s.savedAccents !== undefined && (!Array.isArray(s.savedAccents) || s.savedAccents.length > 12 || !s.savedAccents.every(validColor))) ||
     typeof s.displayId !== "string" ||
     !Array.isArray(s.gameProcesses) ||
     s.gameProcesses.some((x) => typeof x !== "string") ||

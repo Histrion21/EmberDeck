@@ -27,7 +27,7 @@ public sealed class AudioService
                         var pid = session.GetProcessID;
                         var name = session.DisplayName;
                         try { if (pid != 0) { using var process = Process.GetProcessById((int)pid); name = process.ProcessName; } else name = "Systemklänge"; } catch (ArgumentException) { continue; }
-                        sessions.Add(new { id = session.GetSessionInstanceIdentifier, deviceId = device.ID, name, pid, volume = session.SimpleAudioVolume.Volume, mute = session.SimpleAudioVolume.Mute });
+                        sessions.Add(new { id = session.GetSessionInstanceIdentifier, deviceId = device.ID, name, pid, volume = session.SimpleAudioVolume.Volume, mute = session.SimpleAudioVolume.Mute, playing = session.State == NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive });
                     }
                 }
         return JsonOptions.Node(new { devices, sessions, outputSelection = "in-app" });
