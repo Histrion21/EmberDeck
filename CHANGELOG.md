@@ -6,6 +6,8 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-09
+
 ### Added
 
 - **Portrait layout for Home pages.** On a portrait screen the Home pages get their own 6 × 12 grid instead of the
@@ -123,6 +125,7 @@ Highlights of the private development versions, in short.
 - **0.1 to 0.7** Touch dashboard with fixed views for Gaming, Media, Development, Discord Stream and Standby, Codex
   and Claude Code integration with approvals, Home Assistant, OLED protection, automatic views.
 
-[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/morty8170/EmberDeck/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.19.0
 [0.18.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.18.0
 [0.17.0]: https://github.com/morty8170/EmberDeck/releases/tag/v0.17.0
