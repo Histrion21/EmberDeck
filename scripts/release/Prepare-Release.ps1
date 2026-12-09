@@ -53,6 +53,8 @@ function Write-ReleaseNotes([string]$v) {
     $lead = (($section -split "`n`n")[0]).Trim()
     $changes = if ($lead -notmatch '^###') { ($section.Substring($lead.Length)).Trim() } else { $section }
     $changes = $changes -replace '(?m)^### ', '#### '
+    # Links relative to the repository (fine in CHANGELOG.md) do not work on the release page: point them at the tag.
+    $changes = [regex]::Replace($changes, '\]\((?!https?://|#)([^)\s]+)\)', { param($m) "](https://github.com/$(Get-RepoSlug)/blob/v$v/$($m.Groups[1].Value))" })
     $preview = [int]($v.Split('.')[0]) -lt 1
     $intro = if ($preview) { "EmberDeck $v is a **public preview** of a free touch dashboard for small second screens on Windows." } else { "EmberDeck ${v}: a free touch dashboard for small second screens on Windows." }
     if ($lead -and $lead -notmatch '^###') { $intro += " $lead" }

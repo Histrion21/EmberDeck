@@ -33,9 +33,10 @@ Step-by-step guide: [Getting started](https://github.com/{{REPO}}/blob/v{{VERSIO
 
 ## Known limitations
 
-- The interface is available in English and German; the documentation is in English with a German README.
-- Not yet tried on a physical touch panel or with OLED protection across two monitors; touch was tested with emulated
-  input. Reports from real panels are very welcome.
+- The interface is available in English and German; the documentation is in English, with a German README and a
+  German guide for Home Assistant and Discord.
+- Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
+  been tried on one setup. Reports from other setups are very welcome.
 - Portrait screens are scaled rather than rearranged.
 - Discord voice features need your own Discord application.
 - The release files are not code-signed.
