@@ -104,3 +104,7 @@ security-reports/
 
 # Local security configuration (personal identifiers for the privacy scan)
 .security-local/
+
+# Product trailer and video project: stays local, never on GitHub (also blocked by the security gate)
+/video/
+*trailer*
