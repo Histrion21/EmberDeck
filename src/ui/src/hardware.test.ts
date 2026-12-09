@@ -16,4 +16,12 @@ describe("hardware mapping",()=>{
     expect(defaultSensorIds([sensor("/gpu-intel/0/load/0","GPU Core",10,"Load"),sensor("/gpu-nvidia/0/load/0","GPU Core",30,"Load")])[1]).toBe("/gpu-nvidia/0/load/0");
     expect(defaultSensorIds([])[1]).toBe("unavailable/gpu/load");
   });
+  it("prefers the graphics card over the integrated Radeon of a Ryzen processor",()=>{
+    const memory=(id:string,value:number)=>({...sensor(id,"GPU Memory Total",value,"SmallData","GPU"),unit:"MB"});
+    // LibreHardwareMonitor lists AMD adapters first: the iGPU must not win only because of its position.
+    const ryzenWithNvidia=[sensor("/gpu-amd/0/load/0","GPU Core",5,"Load"),memory("/gpu-amd/0/smalldata/2",512),sensor("/gpu-nvidia/0/load/0","GPU Core",40,"Load"),memory("/gpu-nvidia/0/smalldata/2",12288)];
+    expect(defaultSensorIds(ryzenWithNvidia)[1]).toBe("/gpu-nvidia/0/load/0");
+    const ryzenWithRadeon=[sensor("/gpu-amd/0/load/0","GPU Core",5,"Load"),memory("/gpu-amd/0/smalldata/2",2048),sensor("/gpu-amd/1/load/0","GPU Core",60,"Load"),memory("/gpu-amd/1/smalldata/2",16384)];
+    expect(defaultSensorIds(ryzenWithRadeon)[1]).toBe("/gpu-amd/1/load/0");
+  });
 });

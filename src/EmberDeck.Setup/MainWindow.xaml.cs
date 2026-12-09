@@ -20,7 +20,7 @@ namespace EmberDeck.Setup;
 /// The branded front of the installer: welcome with checks, options, progress, done/error. The EmberDeck mark is
 /// the progress indicator (tiles light up along the E, as in the in-app setup), so installer and first run read
 /// as one flow. German or English (L); the language switch sits top right on the first pages.
-/// Arguments: --page=welcome|options|progress|done|error shows a page for screenshots (no install),
+/// Arguments: --page=welcome|options|progress|done|error|cancelled shows a page for screenshots (no install),
 /// --language=de|en preselects the language.
 /// </summary>
 public partial class MainWindow : Window
@@ -32,6 +32,8 @@ public partial class MainWindow : Window
     private string _logPath = "";
     private bool _installing, _directoryTouched;
     private CancellationTokenSource? _cts;
+    private Engine.CancelSignal? _cancel;
+    private string _stage = "";
     private static readonly (int c, int r)[] EOrder = { (2, 0), (1, 0), (0, 0), (0, 1), (1, 1), (0, 2), (1, 2), (2, 2) };
 
     public MainWindow()
@@ -42,8 +44,9 @@ public partial class MainWindow : Window
         ApplyTexts();
         PrepareWelcome();
         SourceInitialized += (_, _) => RoundCorners();
-        // Alt+F4 or the taskbar must not close the window while the engine is installing.
-        Closing += (_, e) => { if (_installing) e.Cancel = true; };
+        // Alt+F4 or the taskbar never close the window while the engine is installing; where cancelling is still
+        // possible they ask for it, as the Cancel button does.
+        Closing += (_, e) => { if (_installing) { e.Cancel = true; if (CanCancel) RequestCancel(); } };
         Loaded += (_, _) =>
         {
             AnimateMark();
@@ -105,6 +108,8 @@ public partial class MainWindow : Window
         LogButton.Content = L.T("Protokoll öffnen", "Open log");
         UserInstallButton.Content = L.T("Nur für mich installieren", "Install just for me");
         RetryButton.Content = L.T("Erneut versuchen", "Try again");
+        CancelInstallButton.Content = L.T("Abbrechen", "Cancel");
+        ErrorCloseButton.Content = L.T("Schließen", "Close");
     }
     private void OnLanguage(object sender, RoutedEventArgs e)
     {
@@ -223,7 +228,7 @@ public partial class MainWindow : Window
                 "For all users only under “Program Files”: in other folders every account could change the program files."));
         InstallButton.IsEnabled = InstallButton2.IsEnabled = supported && enough && _payload.Present && placeOk;
         TargetText.Text = (CurrentUser.IsChecked == true ? L.T("Nur für dich", "Just for you") : L.T("Für alle Benutzer", "For all users")) + " · " + FolderBox.Text;
-        // CPU temperature: the service needs the PawnIO driver (Intel). Offered only where it is missing and an
+        // CPU temperature: the service needs the PawnIO driver (Intel, AMD Ryzen). Offered only where it is missing and an
         // installation for all users can install it.
         var offerPawnIo = !_payload.TestBuild && CurrentUser.IsChecked != true && _pawnIoMissing;
         PawnIoBox.Visibility = offerPawnIo ? Visibility.Visible : Visibility.Collapsed;
@@ -231,7 +236,7 @@ public partial class MainWindow : Window
     }
 
     // Read once: the PawnIO uninstall entry and the CPU vendor do not change while Setup is open.
-    private readonly bool _pawnIoMissing = PawnIoDriver.IntelCpu() && !PawnIoDriver.Installed();
+    private readonly bool _pawnIoMissing = PawnIoDriver.SupportedCpu() &&!PawnIoDriver.Installed();
 
     private void AddCheck(bool ok, string text, string? action = null, RoutedEventHandler? onAction = null)
     {
@@ -257,7 +262,29 @@ public partial class MainWindow : Window
 
     /* ---------------- events ---------------- */
     private void OnDrag(object sender, MouseButtonEventArgs e) { if (e.ButtonState == MouseButtonState.Pressed) DragMove(); }
-    private void OnClose(object sender, RoutedEventArgs e) { if (!_installing) Close(); }
+    private void OnClose(object sender, RoutedEventArgs e) { if (!_installing) Close(); else if (CanCancel) RequestCancel(); }
+    private void OnCancelInstall(object sender, RoutedEventArgs e) => RequestCancel();
+
+    /// <summary>Before the engine copies anything, always; while files are copied only for a new installation (Inno
+    /// removes them again, but does not restore files an update has replaced); never once the service is set up.</summary>
+    private bool CanCancel => _installing && _cancel is { Requested: false }
+        && (_stage is "" or "prepare" or "closing" or "driver-download" || (_stage == "copying" && _existing == null));
+
+    private void RequestCancel()
+    {
+        if (!CanCancel) return;
+        _cancel!.Request();
+        // Only the driver download listens to the token; a running engine stops through the signal file.
+        if (_stage == "driver-download") _cts?.Cancel();
+        CancelInstallButton.IsEnabled = false;
+        StageText.Text = L.T("Wird abgebrochen …", "Cancelling …");
+    }
+
+    private void UpdateCancelButton()
+    {
+        CancelInstallButton.Visibility = CanCancel || _cancel?.Requested == true ? Visibility.Visible : Visibility.Collapsed;
+        CloseButton.IsEnabled = !_installing || CanCancel;
+    }
     private void OnOptions(object sender, RoutedEventArgs e) { Show(OptionsPage); AllUsers.Focus(); }
     private void OnBack(object sender, RoutedEventArgs e) { RefreshChecks(); Show(WelcomePage); }
     private void OnScope(object sender, RoutedEventArgs e)
@@ -291,7 +318,8 @@ public partial class MainWindow : Window
     private async Task InstallAsync(bool allUsers)
     {
         if (_installing) return;
-        _installing = true; CloseButton.IsEnabled = false;
+        _installing = true; _stage = ""; _cancel = new Engine.CancelSignal();
+        CancelInstallButton.IsEnabled = true; UpdateCancelButton();
         ProgressTitle.Text = _existing != null ? L.T("Wird aktualisiert …", "Updating …") : L.T("Wird installiert …", "Installing …");
         SetProgress(0, L.T("Wird vorbereitet …", "Preparing …"));
         BuildStages(allUsers, _existing != null);
@@ -308,10 +336,16 @@ public partial class MainWindow : Window
         Engine.Result result;
         try
         {
-            result = await Engine.InstallAsync(_payload, options, new Progress<(int percent, string stage)>(p => { AdvanceStage(p.stage); SetProgress(p.percent, StageName(p.stage)); }), _cts.Token);
+            result = await Engine.InstallAsync(_payload, options, new Progress<(int percent, string stage)>(p =>
+            {
+                if (p.stage.Length > 0 && p.stage != "cancelling") _stage = p.stage;
+                AdvanceStage(p.stage);
+                SetProgress(p.percent, _cancel.Requested && p.stage != "done" ? L.T("Wird abgebrochen …", "Cancelling …") : StageName(p.stage));
+                UpdateCancelButton();
+            }), _cts.Token, _cancel);
         }
         catch (Exception ex) { result = new Engine.Result { ExitCode = -1, Error = ex.Message }; }
-        _installing = false; CloseButton.IsEnabled = true; _logPath = result.LogPath;
+        _installing = false; CloseButton.IsEnabled = true; _logPath = result.LogPath; UpdateCancelButton();
         if (result.ExitCode == 0)
         {
             SetProgress(100, L.T("Fertig.", "Done."));
@@ -329,8 +363,23 @@ public partial class MainWindow : Window
             if (_existing == null && !_payload.TestBuild) Engine.SetUpdateMode(UpdatesBox.IsChecked == true);
             if (options.StartAfter) { await Task.Delay(_reducedMotion ? 400 : 1300); Launch(); }
         }
+        else if (result.Cancelled)
+        {
+            // Cancel page: what happened to the files, then close or start again.
+            ErrorTitle.Text = L.T("Installation abgebrochen", "Installation cancelled");
+            ErrorText.Text = result.Error ?? Engine.CancelledText(_existing != null);
+            UserInstallButton.Visibility = Visibility.Collapsed;
+            LogButton.Visibility = File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
+            ErrorCloseButton.Visibility = Visibility.Visible;
+            RetryButton.Content = L.T("Erneut installieren", "Install again");
+            LightTiles(0, animate: true);
+            Show(ErrorPage);
+        }
         else
         {
+            ErrorTitle.Text = L.T("Das hat nicht geklappt", "That did not work");
+            RetryButton.Content = L.T("Erneut versuchen", "Try again");
+            ErrorCloseButton.Visibility = Visibility.Visible;
             ErrorText.Text = result.Error ?? L.T("Unbekannter Fehler.", "Unknown error.");
             // Declined UAC: "only for me" is offered for a new installation, never beside an existing all-users one
             // (that would create a second copy instead of updating it).
@@ -419,6 +468,7 @@ public partial class MainWindow : Window
             case "progress": ProgressTitle.Text = L.T("Wird installiert …", "Installing …"); LightTiles(0, false); BuildStages(true, false); AdvanceStage("copying"); Show(ProgressPage); Dispatcher.BeginInvoke(new Action(() => SetProgress(62, StageName("copying"))), System.Windows.Threading.DispatcherPriority.Loaded); break;
             case "done": LightTiles(9, false); Show(DonePage); break;
             case "error": ErrorText.Text = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”."); UserInstallButton.Visibility = Visibility.Visible; Show(ErrorPage); break;
+            case "cancelled": ErrorTitle.Text = L.T("Installation abgebrochen", "Installation cancelled"); ErrorText.Text = Engine.CancelledText(false); RetryButton.Content = L.T("Erneut installieren", "Install again"); LogButton.Visibility = Visibility.Collapsed; LightTiles(0, false); Show(ErrorPage); break;
         }
     }
 

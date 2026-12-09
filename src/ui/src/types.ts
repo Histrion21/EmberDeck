@@ -144,13 +144,17 @@ export interface PageOptions {
   standbyStatus?: boolean;
   standbySeconds?: boolean;
 }
+export type Orientation = "auto" | "landscape" | "portrait";
 export interface Widget {
   id: string;
   kind: WidgetKind;
+  /** Landscape place in the 12 × 6 raster. */
   x: number;
   y: number;
   w: number;
   h: number;
+  /** Own place in the portrait raster (6 × 12), once the page was arranged in portrait; see portrait.ts. */
+  portrait?: { x: number; y: number; w: number; h: number };
   config: WidgetConfig;
 }
 export interface Page {
@@ -215,6 +219,8 @@ export interface Profile {
     popupSeconds: number;
     notificationSources: string[];
     columns: 6 | 12;
+    /** Raster of Home pages: by window shape (default), or always landscape (12 × 6) / portrait (6 × 12). */
+    orientation?: Orientation;
     /** Evening profile: darker background between two hours (wraps past midnight). */
     evening?: { enabled: boolean; from: number; to: number; brightness: number };
     /** Customised automatic mode switching; missing = previous fixed behaviour. */

@@ -119,7 +119,8 @@ Name: "desktopicon"; Description: "{cm:DesktopIcon}"
 Name: "autostart"; Description: "{cm:Autostart}"; Flags: unchecked
 #endif
 [Files]
-Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; AfterInstall: the branded front end can cancel a new installation while files are copied (rolled back).
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; AfterInstall: CheckCancel
 ; The CPU sensor service runs as LocalSystem, so its program files must stay in the protected Program Files folder.
 Source: "..\artifacts\cpu-publish\*"; DestDir: "{commonpf64}\EmberDeck\Sensor"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: IsAdminInstallMode
 Source: "..\LICENSE"; DestDir: "{app}"
@@ -167,9 +168,21 @@ function QueryServiceStatus(service: THandle; var status: TServiceStatus): Boole
 function CloseServiceHandle(handle: THandle): Boolean;
   external 'CloseServiceHandle@advapi32.dll stdcall';
 
+const
+  GWL_EXSTYLE = -20; WS_EX_TRANSPARENT = $20; WS_EX_TOOLWINDOW = $80; WS_EX_APPWINDOW = $40000;
+  WS_EX_LAYERED = $80000; WS_EX_NOACTIVATE = $8000000; LWA_ALPHA = 2;
+
+function GetWindowLong(Wnd: HWND; Index: Integer): Longint;
+  external 'GetWindowLongW@user32.dll stdcall';
+function SetWindowLong(Wnd: HWND; Index: Integer; NewLong: Longint): Longint;
+  external 'SetWindowLongW@user32.dll stdcall';
+function SetLayeredWindowAttributes(Wnd: HWND; Key: DWORD; Alpha: Byte; Flags: DWORD): BOOL;
+  external 'SetLayeredWindowAttributes@user32.dll stdcall';
+
 var
   AppWasRunning: Boolean;
   LastProgress: Integer;
+  CancelRequested: Boolean;
 
 { The branded bootstrapper passes /PROGRESSFILE=<path> and reads progress and stages from it. }
 procedure Report(const Line: String);
@@ -177,6 +190,42 @@ var Path: String;
 begin
   Path := ExpandConstant('{param:PROGRESSFILE|}');
   if Path <> '' then SaveStringToFile(Path, Line + #13#10, True);
+end;
+
+{ Cancelling from the branded front end. It runs this engine with /SILENT /HIDDENUI=1: Inno's own progress window
+  exists (only then does Inno honour a cancel and roll back what it copied) but is fully transparent, click-through
+  and without a taskbar button. With /VERYSILENT Inno ignores a cancel. The front end asks by creating /CANCELFILE. }
+procedure InitializeWizard();
+begin
+  if ExpandConstant('{param:HIDDENUI|0}') <> '1' then Exit;
+  SetWindowLong(WizardForm.Handle, GWL_EXSTYLE, (GetWindowLong(WizardForm.Handle, GWL_EXSTYLE)
+    or WS_EX_TOOLWINDOW or WS_EX_LAYERED or WS_EX_TRANSPARENT or WS_EX_NOACTIVATE) and not WS_EX_APPWINDOW);
+  SetLayeredWindowAttributes(WizardForm.Handle, 0, 0, LWA_ALPHA);
+end;
+
+function CancelWanted(): Boolean;
+var Path: String;
+begin
+  Path := ExpandConstant('{param:CANCELFILE|}');
+  Result := (Path <> '') and FileExists(Path);
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  { A cancel the front end asked for needs no second question. }
+  if CancelRequested then begin Cancel := True; Confirm := False; end;
+end;
+
+{ After every program file: a new installation (/ALLOWCANCEL=1) stops here when the front end asks; Inno then removes
+  everything it copied (exit code 5). An update is never cancelled while copying: Inno would not restore the files it
+  had already replaced. }
+procedure CheckCancel();
+begin
+  if CancelRequested or (ExpandConstant('{param:ALLOWCANCEL|0}') <> '1') or not CancelWanted() then Exit;
+  CancelRequested := True;
+  Log('Cancelled by the user while copying; rolling back.');
+  Report('cancelled');
+  WizardForm.Close;
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
@@ -313,6 +362,12 @@ begin
      and not InsideFolder(ExpandConstant('{app}'), ExpandConstant('{commonpf32}')) then begin
     Result := CustomMessage('ProgramFilesOnly');
     Report('error ' + Result);
+    Exit;
+  end;
+  { Cancelled before anything changed (during the Windows confirmation or while preparing). }
+  if CancelWanted() then begin
+    Result := SetupMessage(msgSetupAborted);
+    Report('cancelled');
     Exit;
   end;
   try

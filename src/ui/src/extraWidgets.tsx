@@ -9,6 +9,7 @@ import type { Widget } from "./types";
 import { rate, rateUnitLabel } from "./network";
 import { locale, t } from "./i18n";
 import { openSettingsTab } from "./IntegrationGuide";
+import { usePingDemand } from "./pingDemand";
 
 /* ---------- Audio device switcher ---------- */
 export function AudioDevicesWidget({ widget }: { widget: Widget }) {
@@ -63,6 +64,7 @@ export function RateGraph({ values }: { values: number[] }) {
 export function NetworkWidget() {
   const { snapshot, profile } = useDeck();
   const net = snapshot.network;
+  usePingDemand();
   // Last 30 readings (one per 2-second update) for the graphs.
   const history = useRef<{ down: number[]; up: number[] }>({ down: [], up: [] });
   const [, redraw] = useState(0);

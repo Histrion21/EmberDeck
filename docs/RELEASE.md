@@ -94,7 +94,9 @@ Ab 0.17 bringt EmberDeck das Update selbst (`src/EmberDeck/Services/UpdateServic
 - Geht der Schlüssel verloren, kann kein Update mehr signiert werden: Dann einen neuen anlegen (vorher die alte Datei entfernen), und alle Nutzer aktualisieren dieses eine Mal von Hand. Wird er kompromittiert, genauso, und im Release darauf hinweisen.
 - Der private Schlüssel gehört nie ins Repository, in CI, in Logs oder zu externen Diensten.
 
-Grenzen: Während die Dateien kopiert werden, lässt sich der gebrandete Setup nicht abbrechen (die Engine läuft still). Bei einem Fehler mitten im Kopieren eines Updates stellt Inno die vorherigen Dateien nicht vollständig wieder her; erneutes Ausführen des Setups repariert die Installation, Benutzerdaten sind davon nie betroffen.
+Abbrechen: Der gebrandete Setup startet die Engine mit `/SILENT /HIDDENUI=1` (Inno-Fenster vorhanden, aber durchsichtig, klickdurchlässig, ohne Taskleiste; nur so beachtet Inno einen Abbruch und rollt zurück) und `/CANCELFILE=<Datei>`. „Abbrechen“ legt die Datei an: vor dem Kopieren beendet `PrepareToInstall` ohne Änderungen (Exit 7), bei einer Neuinstallation (`/ALLOWCANCEL=1`) bricht `CheckCancel` nach jeder Programmdatei ab und Inno rollt zurück (Exit 5). Ein Update wird beim Kopieren nicht abgebrochen. Der Silent-Installer für den In-App-Updater nutzt weiter `/VERYSILENT`.
+
+Grenzen: Bei einem Fehler mitten im Kopieren eines Updates stellt Inno die vorherigen Dateien nicht vollständig wieder her; erneutes Ausführen des Setups repariert die Installation, Benutzerdaten sind davon nie betroffen.
 
 ## CI
 

@@ -14,6 +14,57 @@ public sealed class HardwareTests : IDisposable
         Assert.Null(CpuSample.Decode(100UL << 16, 45UL << 16));
         Assert.Null(CpuSample.Decode(50UL << 16, (1UL << 31) | (127UL << 16)));
     }
+    [Fact]
+    public void ZenTemperatureDecodeFollowsK10temp()
+    {
+        Assert.Equal(54, CpuSample.DecodeZen(432u << 21, "AMD Ryzen 7 7800X3D 8-Core Processor"));
+        // Range select (bit 19) and both TJ select bits: the register counts from -49 °C.
+        Assert.Equal(54, CpuSample.DecodeZen((824u << 21) | (1u << 19), "AMD Ryzen 9 5950X 16-Core Processor"));
+        Assert.Equal(54, CpuSample.DecodeZen((824u << 21) | (3u << 16), null));
+        // Early X models report Tctl 20 °C (2700X: 10 °C) above the die temperature.
+        Assert.Equal(50, CpuSample.DecodeZen(560u << 21, "AMD Ryzen 7 1800X Eight-Core Processor"));
+        Assert.Equal(60, CpuSample.DecodeZen(560u << 21, "AMD Ryzen 7 2700X Eight-Core Processor"));
+        Assert.Null(CpuSample.DecodeZen(0, null));
+        Assert.Null(CpuSample.DecodeZen(uint.MaxValue, null));
+        Assert.Null(CpuSample.DecodeZen(2047u << 21, null));
+    }
+    [Theory]
+    [InlineData("GenuineIntel", "Intel64 Family 6 Model 183 Stepping 1", true)]
+    [InlineData("AuthenticAMD", "AMD64 Family 25 Model 97 Stepping 2", true)]
+    [InlineData("AuthenticAMD", "AMD64 Family 23 Model 113 Stepping 0", true)]
+    [InlineData("AuthenticAMD", "AMD64 Family 26 Model 68 Stepping 0", true)]
+    [InlineData("AuthenticAMD", "AMD64 Family 21 Model 2 Stepping 0", false)]
+    [InlineData("AuthenticAMD", null, false)]
+    [InlineData("CentaurHauls", "x86 Family 6 Model 15 Stepping 13", false)]
+    public void ServiceReadsIntelAndAmdFromZen(string vendor, string? identifier, bool supported) =>
+        Assert.Equal(supported, CpuSample.Supported(vendor, identifier));
+    [Fact]
+    public void ServiceTemperatureFillsTheEmptyInProcessSensorOrIsAdded()
+    {
+        var amd = new List<SensorReading> { new("/amdcpu/0/temperature/2", "Core (Tctl/Tdie)", "AMD Ryzen", "Temperature", "°C", null) };
+        HardwareService.MergeServiceTemperature(amd, 61, amd: true);
+        Assert.Equal(61, Assert.Single(amd).Value);
+        var empty = new List<SensorReading>();
+        HardwareService.MergeServiceTemperature(empty, 47, amd: true);
+        Assert.Equal(("/amdcpu/0/temperature/package", "CPU (Tctl/Tdie)", 47d), (empty[0].Id, empty[0].Name, empty[0].Value));
+        var intel = new List<SensorReading> { new("/intelcpu/0/temperature/16", "CPU Package", "Intel CPU", "Temperature", "°C", 70) };
+        HardwareService.MergeServiceTemperature(intel, 55, amd: false);
+        Assert.Equal(70, Assert.Single(intel).Value); // a real in-process value is kept
+    }
+    [Fact]
+    public void NetworkPingRunsOnlyWhileTheInterfaceShowsIt()
+    {
+        var network = new NetworkService();
+        var now = DateTimeOffset.UtcNow;
+        Assert.False(network.PingDue(now)); // no network widget, no ping
+        network.Request(true, now);
+        Assert.True(network.PingDue(now));
+        Assert.False(network.PingDue(now + NetworkService.Lease)); // not renewed: stops by itself
+        network.Request(true, now + TimeSpan.FromSeconds(10));
+        Assert.True(network.PingDue(now + TimeSpan.FromSeconds(20)));
+        network.Request(false, now + TimeSpan.FromSeconds(21));
+        Assert.False(network.PingDue(now + TimeSpan.FromSeconds(21)));
+    }
     [Theory]
     [InlineData(-20)]
     [InlineData(0)]

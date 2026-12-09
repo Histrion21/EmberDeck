@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {applyRules,evaluate,readSource,sampleCustom,validCustom,validTemplate,type Context} from "./custom";
+import {applyRules,evaluate,readSource,sampleCustom,usesPing,validCustom,validTemplate,type Context} from "./custom";
 import {comboFromEvent,validCombo} from "./hotkeys";
 import {defaultProfile,newWidget,validateProfile} from "./profile";
 import type {Snapshot} from "./types";
@@ -9,6 +9,12 @@ const snapshot={sensors:[{id:"cpu",name:"CPU",group:"CPU",kind:"Load",unit:"%",v
 const ctx:Context={snapshot,notifications:[],pending:0,dnd:true,now:new Date(2026,11,8,14,5)};
 
 describe("widget builder",()=>{
+  it("asks for latency checks only when a block shows the ping",()=>{
+    expect(usesPing({layout:"row",blocks:[{id:"a",type:"value",source:{kind:"network",field:"down"}}]})).toBe(false);
+    expect(usesPing({layout:"row",blocks:[{id:"a",type:"value",source:{kind:"network",field:"ping"}}]})).toBe(true);
+    expect(usesPing({layout:"row",blocks:[{id:"a",type:"value",source:{kind:"formula",expr:"a",vars:{a:{kind:"network",field:"ping"}}}}]})).toBe(true);
+    expect(usesPing(sampleCustom())).toBe(true);
+  });
   it("evaluates formulas without running code",()=>{
     expect(evaluate("(a + b) / 2",{a:40,b:60})).toBe(50);
     expect(evaluate("a * 2,5",{a:2})).toBe(5);

@@ -8,6 +8,32 @@ namespace EmberDeck.Tests;
 // so its security rules are tested here.
 public sealed class SetupEngineTests
 {
+    [Theory]
+    [InlineData(2, false, true)]  // cancelled before the installation started
+    [InlineData(5, false, true)]  // cancelled while copying (rolled back)
+    [InlineData(7, true, true)]   // PrepareToInstall stopped because the window asked to cancel
+    [InlineData(7, false, false)] // PrepareToInstall stopped for another reason: an error page, not "cancelled"
+    [InlineData(4, true, false)]  // a real error stays an error even after a cancel request
+    [InlineData(8, false, false)] // restart needed
+    public void InnoExitCodesThatMeanCancelled(int code, bool requested, bool cancelled) =>
+        Assert.Equal(cancelled, Engine.IsCancelExit(code, requested));
+
+    [Fact]
+    public void CancelSignalWritesTheFileTheEngineWatches()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "EmberDeck.CancelTest." + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var signal = new Engine.CancelSignal { File = Path.Combine(folder, "cancel.txt") };
+            Assert.False(File.Exists(signal.File));
+            signal.Request();
+            Assert.True(signal.Requested);
+            Assert.True(File.Exists(signal.File));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     [Fact]
     public void ExtractedEngineMatchesItsHashAndStaysLockedAgainstChanges()
     {

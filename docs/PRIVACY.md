@@ -52,7 +52,7 @@ Only with your consent does EmberDeck write outside its folder:
 
 | Destination | When | What is sent |
 | --- | --- | --- |
-| `1.1.1.1` (Cloudflare, ICMP ping) and your router | Every 5 seconds while EmberDeck runs | An empty ping, to measure latency and packet loss for the network widget |
+| `1.1.1.1` (Cloudflare, ICMP ping) and your router | Every 5 seconds, only while a ping is on screen (the **Network** widget, the ping tile of the Gaming view or a built widget with a ping value); otherwise never | An empty ping, to measure latency and packet loss |
 | Your Home Assistant instance | Home Assistant connected | Token, state and event queries, switching entities. Plain text if you use an `http://` address in your local network (the app warns about it); public `http://` addresses are refused |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Weather widget with a location | The chosen place or coordinates |
 | `discord.com` (OAuth) and the Discord desktop app (local pipe) | Discord set up | Client ID and secret to get access; commands go only to Discord on your PC |
@@ -64,7 +64,7 @@ Only with your consent does EmberDeck write outside its folder:
 | `api.github.com` | About every 12 hours while EmberDeck runs, and when you tap **Check now** ([update check](#update-check)) | A request for the latest release of `morty8170/EmberDeck`; the request shows the EmberDeck version (`User-Agent: EmberDeck/<version>`) and, like every connection, your IP address |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | When a new version is installed: by itself in the update mode **Automatic** (default), otherwise when you tap **Update now** | Download of the release's silent installer, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig` |
 | `go.microsoft.com` | Setup only, if WebView2 is missing and you choose to install it | Download of Microsoft's installer |
-| `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on Intel PCs only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
+| `github.com` (release of `namazso/PawnIO.Setup`) | Setup "for all users" on PCs with an Intel or AMD Ryzen processor only, if the CPU temperature driver is missing (pre-selected; can be unticked under **Options**) | Download of the official PawnIO installer (version 2.2.0, checksum and signature verified) |
 
 ## Update check
 

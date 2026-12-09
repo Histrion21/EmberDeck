@@ -23,24 +23,34 @@ internal static class CpuSensorAccess
         }
     }
 
-    /// <summary>Why the running service has no temperature: not an Intel processor, or the PawnIO driver is missing
-    /// (the EmberDeck setup installs it for all users).</summary>
+    /// <summary>Why the running service has no temperature: a processor it does not read (neither Intel nor AMD
+    /// Ryzen), or the PawnIO driver is missing (the EmberDeck setup installs it for all users).</summary>
     private static string MissingReason()
     {
-        if (!IntelCpu()) return "Die CPU-Temperatur misst der EmberDeck-Dienst derzeit nur bei Intel-Prozessoren.";
+        if (!SupportedCpu()) return "Die CPU-Temperatur misst der EmberDeck-Dienst bei Intel-Prozessoren und AMD Ryzen (ab Zen).";
         if (!PawnIoInstalled()) return "Für die CPU-Temperatur fehlt der Treiber PawnIO. Das EmberDeck-Setup installiert ihn mit: Setup erneut ausführen (Reparieren).";
         return "Der CPU-Sensordienst läuft. Der Treiber liefert noch keine gültige Package-Temperatur.";
     }
 
-    internal static bool IntelCpu()
+    /// <summary>"GenuineIntel", "AuthenticAMD" or null.</summary>
+    internal static string? Vendor => Processor().Vendor;
+
+    /// <summary>True on Intel and AMD Ryzen (family 17h and later): the processors the service reads.</summary>
+    internal static bool SupportedCpu()
+    {
+        var (vendor, identifier, readable) = Processor();
+        return !readable || CpuSample.Supported(vendor, identifier);
+    }
+
+    private static (string? Vendor, string? Identifier, bool Readable) Processor()
     {
         try
         {
             using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var key = machine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-            return key?.GetValue("VendorIdentifier") as string == "GenuineIntel";
+            return (key?.GetValue("VendorIdentifier") as string, key?.GetValue("Identifier") as string, true);
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return true; }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return (null, null, false); }
     }
 
     /// <summary>Same check as LibreHardwareMonitor: the PawnIO uninstall entry.</summary>

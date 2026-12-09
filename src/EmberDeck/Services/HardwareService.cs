@@ -12,6 +12,7 @@ public sealed class HardwareService : IDisposable
     private long _networkBytes;
     private DateTimeOffset _lastNetwork = DateTimeOffset.UtcNow;
     private bool _opened;
+    private bool? _amd;
     public string? Error { get; private set; }
     public string? CpuTemperatureIssue { get; private set; }
     public SensorReading[] Read()
@@ -36,15 +37,8 @@ public sealed class HardwareService : IDisposable
             foreach (var hardware in _computer.Hardware) ReadHardware(hardware, readings);
         }
         catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); }
-        var packageIndex = readings.FindIndex(s => s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) && s.Kind == "Temperature" && s.Name == "CPU Package");
         var service = CpuSensorAccess.Read();
-        if (service.Temperature is int temperature)
-        {
-            if (packageIndex < 0)
-                readings.Add(new("/intelcpu/0/temperature/package", "CPU Package", "Intel CPU", "Temperature", "°C", temperature));
-            else if (readings[packageIndex].Value == null)
-                readings[packageIndex] = readings[packageIndex] with { Value = temperature };
-        }
+        if (service.Temperature is int temperature) MergeServiceTemperature(readings, temperature, _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD");
         var temperatures = readings.Where(s => (s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal)) && s.Kind == "Temperature" && !s.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase));
         CpuTemperatureIssue = temperatures.Any(s => s.Value != null) ? null : service.Issue;
         foreach (var drive in DriveInfo.GetDrives().Where(x => x.IsReady && x.DriveType == DriveType.Fixed))
@@ -56,6 +50,22 @@ public sealed class HardwareService : IDisposable
         _networkBytes = bytes; _lastNetwork = now;
         return readings.ToArray();
     }
+    /// <summary>The service's package temperature fills the in-process sensor LibreHardwareMonitor lists without a
+    /// value (the app runs without administrator rights), or is added as its own sensor: "CPU Package" on Intel,
+    /// "CPU (Tctl/Tdie)" on AMD Ryzen.</summary>
+    internal static void MergeServiceTemperature(List<SensorReading> readings, int temperature, bool amd)
+    {
+        var prefix = amd ? "/amdcpu/" : "/intelcpu/";
+        var index = readings.FindIndex(s => s.Id.StartsWith(prefix, StringComparison.Ordinal) && s.Kind == "Temperature"
+            && (amd ? (s.Name.Contains("Tctl", StringComparison.OrdinalIgnoreCase) || s.Name.Contains("Tdie", StringComparison.OrdinalIgnoreCase)) && !s.Name.StartsWith("CCD", StringComparison.OrdinalIgnoreCase)
+                    : s.Name == "CPU Package"));
+        if (index < 0)
+            readings.Add(amd ? new("/amdcpu/0/temperature/package", "CPU (Tctl/Tdie)", "AMD CPU", "Temperature", "°C", temperature)
+                             : new("/intelcpu/0/temperature/package", "CPU Package", "Intel CPU", "Temperature", "°C", temperature));
+        else if (readings[index].Value == null)
+            readings[index] = readings[index] with { Value = temperature };
+    }
+
     private static void ReadHardware(IHardware hardware, List<SensorReading> readings)
     {
         hardware.Update();

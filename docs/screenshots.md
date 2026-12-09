@@ -1,7 +1,7 @@
 # Screenshot gallery
 
 > [!NOTE]
-> All pictures show the real EmberDeck application (version 0.17.0, WebView2 host) with **invented demonstration
+> All pictures show the real EmberDeck application (version 0.17.0 and later, WebView2 host) with **invented demonstration
 > data**: the songs, games, people, devices, appointments and AI tasks do not exist, and the album and game art was
 > drawn for the demo. Sensor values move like on a real PC but are simulated. The pictures show the English interface
 > (German is one tap away). They are produced by `scripts/showcase/Update-Showcase.ps1`
@@ -24,6 +24,8 @@
 | --- | --- |
 | ![The Home view on a 1024 by 600 panel](media/overview-1024x600.webp) | ![The Home view on an 800 by 480 panel](media/overview-800x480.webp) |
 | 1024 × 600 (7-inch panels) | 800 × 480 |
+| ![The Home view on a 600 by 1024 portrait panel, arranged in its own six-column grid](media/overview-portrait-600x1024.webp) | ![The Design step of the setup on an 800 by 480 panel with a large live preview](media/setup-design-800x480.webp) |
+| 600 × 1024, portrait (own arrangement) | Setup step **Design** at 800 × 480 |
 
 ## Dashboard templates
 

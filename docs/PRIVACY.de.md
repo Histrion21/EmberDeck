@@ -55,7 +55,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | Ziel | Wann | Was wird übertragen |
 | --- | --- | --- |
 | Deine Home-Assistant-Instanz (eingetragene Adresse) | Home Assistant verbunden | Token, Abfragen von Zuständen und Ereignissen, Umschalten von Entitäten. Bei `http://` unverschlüsselt im lokalen Netz (die Oberfläche weist darauf hin) |
-| `1.1.1.1` (Cloudflare, ICMP-Ping) und dein Router | solange EmberDeck läuft, alle 5 Sekunden | ein Ping ohne Inhalt; misst Latenz und Paketverlust für das Netzwerk-Widget |
+| `1.1.1.1` (Cloudflare, ICMP-Ping) und dein Router | alle 5 Sekunden, nur solange ein Ping angezeigt wird (Netzwerk-Widget, Ping-Kachel der Gaming-Ansicht oder ein gebautes Widget mit Ping-Wert); sonst nie | ein Ping ohne Inhalt; misst Latenz und Paketverlust |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Wetter-Widget | gewählter Ort bzw. Koordinaten |
 | `discord.com` (OAuth) und Discord Desktop (lokale Pipe) | Discord eingerichtet | Client-ID und -Secret für den Zugang; Steuerbefehle nur lokal an Discord |
 | `cdn.discordapp.com` | Discord-Symbole | Abruf öffentlicher Bilder |
@@ -66,7 +66,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | `api.github.com` | etwa alle 12 Stunden, solange EmberDeck läuft, und bei „Jetzt suchen“ ([Update-Prüfung](#update-prüfung)) | Abfrage des neuesten Releases von `morty8170/EmberDeck`; die Anfrage nennt die EmberDeck-Version (`User-Agent: EmberDeck/<Version>`) und, wie jede Verbindung, deine IP-Adresse |
 | `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | wenn eine neue Version installiert wird: im Update-Modus „Automatisch“ (Standard) von selbst, sonst nur auf „Jetzt aktualisieren“ | Download von Silent-Installer, `SHA256SUMS.txt` und `SHA256SUMS.txt.sig` des Releases |
 | `go.microsoft.com` | nur im Setup, wenn WebView2 fehlt und du „Jetzt installieren“ wählst | Download des Microsoft-Installers |
-| `github.com` (Release von `namazso/PawnIO.Setup`) | nur im Setup „Für alle Benutzer“ auf Intel-PCs, wenn der Treiber für die CPU-Temperatur fehlt (vorausgewählt, abwählbar unter „Optionen“) | Download des offiziellen PawnIO-Installers (Version 2.2.0, Prüfsumme und Signatur geprüft) |
+| `github.com` (Release von `namazso/PawnIO.Setup`) | nur im Setup „Für alle Benutzer“ auf PCs mit Intel- oder AMD-Ryzen-Prozessor, wenn der Treiber für die CPU-Temperatur fehlt (vorausgewählt, abwählbar unter „Optionen“) | Download des offiziellen PawnIO-Installers (Version 2.2.0, Prüfsumme und Signatur geprüft) |
 
 ## Update-Prüfung
 

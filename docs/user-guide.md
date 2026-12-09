@@ -48,12 +48,26 @@ whether Standby shows seconds.
 The Home view is a grid of 12 × 6 cells (a coarser 6-column grid is available for very small panels). Every widget is
 its own instance with its own settings, so you can have two hardware widgets showing different sensors.
 
+### Portrait screens
+
+On a screen that is taller than wide, the Home pages use their own grid of 6 × 12 cells. EmberDeck arranges it from
+the landscape layout: top row first, each widget at half or full width. **Customise layout** in portrait moves and
+resizes only the portrait arrangement; the landscape layout stays as it is, so one profile works on both. If a widget
+does not fit, edit mode says so.
+
+**Orientation** (**Ausrichtung**) is **Automatic** by default (by the window shape). **Landscape** or **Portrait** fix
+it, for example for a panel that is rotated later. You find it in the first-run setup and under
+**Settings → Pages & profiles**, together with **Rearrange portrait** (**Hochformat neu anordnen**), which drops your
+portrait changes and arranges the pages automatically again.
+
+<p align="center"><img src="media/overview-portrait-600x1024.webp" width="34%" alt="Home page on a portrait screen: clock and media side by side, shortcuts, hardware and PC controls below"></p>
+
 | Widget | Notes |
 | --- | --- |
 | **Clock & date** | 12 or 24 hours, optional seconds |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
 | **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold |
-| **Network** | Download, upload, ping and packet loss |
+| **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
 | **Media** | Any Windows media session |
 | **Audio mixer** | Per-app volume, output, microphones |
 | **Audio device** | Switch the default output with one tap |

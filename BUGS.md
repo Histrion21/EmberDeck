@@ -11,19 +11,26 @@
 | Medium | Home Assistant not tried against a real installation in the published tests | The connection code is there and tested with fixtures; no smart home events are claimed as verified |
 | Medium | MCP form/URL elicitation not fully supported | Only a visible decline or cancel; never accepted automatically |
 | Medium | Discord voice features need your own Discord application | Without it, no voice, mute or participant status is shown; the pop-out is experimental |
-| Medium | Home pages use a fixed 12 × 6 grid | On portrait screens the dashboard is scaled instead of rearranged; the setup itself adapts |
 | Medium | On Home pages the music island sits at the top centre, over widgets (for example the "Claude Code" title in the AI & development template, values in the system monitor) | On fixed views it was moved in 0.17; idea: only show it when no widget is at the top centre, or as part of the menu bar |
+| Low | Portrait layout tried in the browser preview and the showcase at 600 × 1024 and 480 × 800, not yet on a physical portrait panel | The automatic arrangement uses half or full width; fixed views (Gaming, Media …) keep their own responsive layout |
+| Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
 | Low | No backup key for update signatures | Losing or leaking the key means one manually installed version with a new key (docs/security/UPDATES.md) |
 | Low | No code-signing certificate | The setup is unsigned; SmartScreen warns the first time. The signing path (`Build.ps1 -Sign`) is prepared but not tried |
-| Low | The branded setup cannot be cancelled while it copies files | Cancelling before the start and an error page exist; if an update fails halfway, running the setup again repairs it (user data untouched) |
+| Low | An update or repair cannot be cancelled once it replaces files | Inno Setup does not restore replaced files, so the setup only offers **Cancel** until then (a new installation until all files are copied). If an update fails halfway, running the setup again repairs it (user data untouched) |
 | Low | Switching the installation type (all users ↔ just me) | The setup keeps the existing type; switching needs an uninstall first |
-| Low | Setup step "Design" at 800 × 480 | The preview is very small; changes still show immediately in the dashboard behind it |
-| Low | "Customise layout": the title bar of the hardware widget covers the CPU/GPU/RAM labels | Only in edit mode, purely visual; visible in `docs/media/edit-mode.webp` |
-| Low | Network widget: the ping to 1.1.1.1 runs every 5 s, even without a network widget | Disclosed in `docs/PRIVACY.md`; better to ping only when a network value is shown |
 
 ## Fixed
 
+- Unreleased: Home pages get their own portrait grid (6 × 12) instead of being scaled; selectable in the setup.
+- Unreleased: The setup can be cancelled while installing (a new installation until all files are copied, with roll
+  back) and ends on its own page.
+- Unreleased: The setup step "Design" at 800 × 480 shows a large preview (title above the choices).
+- Unreleased: In "Customise layout" the title bar no longer covers the labels of the hardware, PC controls and
+  shortcuts widgets.
+- Unreleased: The ping to `1.1.1.1` only runs while a ping is shown.
+- Unreleased: CPU temperature on AMD Ryzen through the EmberDeck service; the graphics card is preferred over an
+  integrated GPU.
 - 0.17.0: In short cards, PC actions, notifications and shortcuts no longer cut off their content; the recommended
   setup template shows its full name.
 - 0.17.0: Home switches shortened names even in wide widgets; a few switches now share the full width.

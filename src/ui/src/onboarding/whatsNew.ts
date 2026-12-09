@@ -8,6 +8,15 @@ const release = (version: string, de: string[], en: string[]): Release =>
   ({ version, de, en, get items() { return language() === "en" ? this.en : this.de; } });
 
 export const releases: Release[] = [
+  release("0.19.0", [
+    "Hochformat: Auf hohen Bildschirmen bekommen die Start-Seiten eine eigene Anordnung, die du unabhängig vom Querformat anpassen kannst. Die Ausrichtung wählst du in der Einrichtung oder unter Einstellungen → Seiten & Profile.",
+    "CPU-Temperatur jetzt auch bei AMD Ryzen, und neben einer integrierten Grafik zeigt EmberDeck die richtige Grafikkarte.",
+    "Das Setup lässt sich während der Installation abbrechen; der Ping zur Netzwerkmessung läuft nur noch, solange er angezeigt wird.",
+  ], [
+    "Portrait: on tall screens the Home pages get their own arrangement, which you can adjust independently of landscape. Choose the orientation in the setup or under Settings → Pages & profiles.",
+    "CPU temperature now also on AMD Ryzen, and next to integrated graphics EmberDeck shows the right graphics card.",
+    "The setup can be cancelled while it installs; the network ping only runs while it is on screen.",
+  ]),
   release("0.18.0", [
     "Neue Schritt-für-Schritt-Anleitungen für Home Assistant und Discord, ganz freiwillig zum Aufklappen: in der Einrichtung, unter Einstellungen → Home Assistant und Einstellungen → Integrationen.",
     "Widgets ohne Verbindung (Home-Schalter, Kalender, Discord) führen mit einem Tipp direkt zur passenden Einstellung samt Anleitung.",

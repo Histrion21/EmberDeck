@@ -42,7 +42,7 @@ monitor. EmberDeck gives it a job. It shows what your PC is doing right now and 
 often one tap away, without alt-tabbing out of a game or a full-screen app.
 
 - **Made for small screens, by touch or mouse.** Large touch targets, swipe gestures, a fixed menu bar and layouts
-  checked at 800 × 480, 1024 × 600 and 1280 × 720. Everything works with mouse and keyboard as well; tapping a touch
+  checked at 800 × 480, 1024 × 600 and 1280 × 720, with an own arrangement for portrait screens. Everything works with mouse and keyboard as well; tapping a touch
   panel leaves your mouse cursor on the main screen.
 - **Follows what you do.** Views switch on their own: Gaming while a game runs, Media while music plays,
   Development while AI coding agents work, Standby when you step away. Every rule can be changed or turned off.
@@ -82,9 +82,9 @@ More pictures, every theme and the setup: [screenshot gallery](docs/screenshots.
 
 | Area | What you get |
 | --- | --- |
-| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid, plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo; changes save automatically. |
+| **Dashboard** | Up to 12 swipeable Home pages on a 12 × 6 grid (6 × 12 in portrait, arranged automatically or by you), plus fixed Gaming, Media, Development, Discord Stream and Standby views. Undo and redo; changes save automatically. |
 | **24 widget types** | Clock, weather, hardware sensors, network, media, audio mixer, audio device, volume, mic mute, do not disturb, PC controls, PC actions, shortcuts, open windows, timer, games, OLED protection, notifications, calendar, home switches, Discord, AI development, usage limits and a **widget builder** for your own. |
-| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel processors, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
+| **System monitoring** | CPU, GPU and RAM load, GPU temperature and VRAM, CPU package temperature on Intel and AMD Ryzen processors, network throughput, ping and packet loss, with graphs and optional warning thresholds. |
 | **Gaming** | Detects running games (also with anti-cheat or third-party launchers), measures FPS, 1 % and 0.1 % lows and frame time, and starts installed Steam and Epic Games titles. |
 | **Audio and media** | Controls any Windows media session, per-app volume, output and microphone, and switches between headset and speakers with one tap. |
 | **Personalisation** | Ten dashboard templates, nine themes with light and dark variants, accent colours, eight drawn backgrounds or your own picture, video, slideshow or Wallpaper Engine item, any installed font, card styles, multiple profiles and daily backups. |
@@ -127,11 +127,12 @@ Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse
 
 1. Download `EmberDeck-Setup-<version>.exe` from the [latest release](../../releases/latest).
 2. Run it. **Deutsch | English** at the top right picks the language. Keep **For all users**: Windows asks once for
-   administrator rights, and a small EmberDeck service then measures FPS and, on Intel processors, the CPU
+   administrator rights, and a small EmberDeck service then measures FPS and, on Intel and AMD Ryzen processors, the CPU
    temperature. For the temperature the setup also downloads the signed PawnIO driver from its official source if it
    is missing (pre-selected; untick it under **Options**). Or choose **Just for me** under **Options** to install
-   without administrator rights.
-3. EmberDeck starts with a short setup: language, screen, your interests and a dashboard template. You can skip it
+   without administrator rights. **Cancel** stops the installation; a new installation removes the files it already
+   copied.
+3. EmberDeck starts with a short setup: language, screen and orientation, your interests and a dashboard template. You can skip it
    and run it again later from **Settings → Help & info**.
 
 > [!IMPORTANT]
@@ -149,7 +150,7 @@ Step-by-step guide with pictures: [Getting started](docs/getting-started.md).
 - Everything runs on your PC. There is no EmberDeck server, account, telemetry or advertising.
 - Connections to the internet come from features you set up, from tools you already use (usage displays of a signed-in Claude Code
   or Codex, with a tiny Claude request every 15 minutes; covers of your Steam games), from a network latency check (a ping to
-  `1.1.1.1` every 5 seconds) and from the update check and download on GitHub (about every 12 hours; can be switched off). The full
+  `1.1.1.1` every 5 seconds, only while a ping is on screen) and from the update check and download on GitHub (about every 12 hours; can be switched off). The full
   list is in [docs/PRIVACY.md](docs/PRIVACY.md).
 - Tokens and keys are stored with Windows DPAPI or the Windows Credential Manager, never in your profile, exports,
   logs or diagnostic reports.
@@ -165,7 +166,8 @@ EmberDeck is used daily on the developer's own PC, but it is still a preview:
 - Touch is tested on a real panel. OLED protection across two monitors and other screen sizes and scaling have only
   been tried on one setup. The interface is checked with automated tests in the real Windows app.
 - Some rough edges in the interface are known, for example the music island covering widgets at the top of Home pages.
-- Portrait screens are scaled rather than rearranged.
+- The portrait layout and the CPU temperature on AMD Ryzen are new and not yet tried on a real portrait panel or AMD
+  processor.
 - Discord voice features need your own Discord application, because Discord restricts its local API.
 - Releases are not code-signed.
 

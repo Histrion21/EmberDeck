@@ -3752,6 +3752,12 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .app .grid-stack.editing .widget:has(.default-sensors.graphs) .widget-drag-handle {
   position: absolute; inset: 0 0 auto; z-index: 4; background: linear-gradient(180deg, #221e25f2, #221e25c8); border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
+/* The hardware widget's CPU/GPU/RAM labels sit at the very top of its columns: in edit mode its content starts
+   below the header instead of under it (the card itself keeps its place and size). */
+.app .grid-stack.editing [data-widget-kind=sensors] .widget:has(.default-sensors.graphs) .widget-body { padding: 44px 0 0; }
+.app .grid-stack.editing .widget .default-sensors.graphs .sensor-row { justify-content: flex-start; }
+/* Same for the other normally headerless widgets whose content starts at the top edge (PC controls, shortcuts). */
+.app .grid-stack.editing :is([data-widget-kind=shortcuts], [data-widget-kind=controls]) .widget-body { padding-top: 44px; }
 /* Compact settings: horizontal strip to jump between areas without going back. */
 .settings-strip { display: flex; gap: 6px; overflow-x: auto; margin: -4px -4px 14px; padding: 4px; scrollbar-width: none; }
 .settings-strip::-webkit-scrollbar { display: none; }
@@ -4599,3 +4605,6 @@ button.cw-block small { color: #d9ccd4; }
 .integration-guide .button-row button { display: inline-flex; align-items: center; gap: 6px; }
 .integration-guide .field { margin-top: 8px; }
 .discord-connect .text-button { align-self: center; }
+/* Portrait raster: a note in edit mode when widgets do not fit the 6 × 12 page (they stay in the landscape layout). */
+.grid-portrait-note { position: absolute; z-index: 5; left: 50%; bottom: 8px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 24px); margin: 0; padding: 8px 14px;
+  border-radius: 14px; background: #1d1a20f0; border: 1px solid color-mix(in srgb, var(--accent) 55%, #ffffff22); color: #f3eff1; font-size: calc(13px * var(--font-scale)); line-height: 1.35; pointer-events: none; }

@@ -1,19 +1,33 @@
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { GridStack, type GridStackNode } from "gridstack";
 import { GripHorizontal, Settings2 } from "lucide-react";
 import "gridstack/dist/gridstack.min.css";
 import { widgetCatalog } from "./profile";
-import type { Page, Widget } from "./types";
+import type { Orientation, Page, Widget } from "./types";
+import { PORTRAIT_COLUMNS, PORTRAIT_ROWS, portraitLayout, resolveOrientation, type Placement } from "./portrait";
 import { GlassSurface } from "./GlassSurface";
 import { useActionRunner } from "./CustomWidget";
 import { WidgetContent, WidgetIcon } from "./widgets";
 import { t } from "./i18n";
+
+/** Landscape or portrait raster for Home pages: follows the window shape unless the setting forces one. */
+export function useOrientation(setting: Orientation | undefined) {
+  const [orientation, setOrientation] = useState(() => resolveOrientation(setting, window.innerWidth, window.innerHeight));
+  useEffect(() => {
+    const update = () => setOrientation(resolveOrientation(setting, window.innerWidth, window.innerHeight));
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [setting]);
+  return orientation;
+}
 
 export function WidgetGrid({
   page,
   editing,
   gap,
   columns,
+  orientation = "landscape",
   onLayout,
   onConfigure,
   onOpenWidget,
@@ -22,6 +36,8 @@ export function WidgetGrid({
   editing: boolean;
   gap: number;
   columns: 6 | 12;
+  /** Portrait: own 6 × 12 raster with the widgets' portrait places (portrait.ts). */
+  orientation?: "landscape" | "portrait";
   onLayout: (widgets: Widget[]) => void;
   onConfigure: (id: string) => void;
   onOpenWidget: (widget: Widget) => void;
@@ -33,17 +49,27 @@ export function WidgetGrid({
   const pageRef = useRef(page);
   pageRef.current = page;
   const syncing = useRef(false);
-  const structure = page.widgets.map((x) => x.id).join(",");
-  const scale = 12 / columns;
+  const portrait = orientation === "portrait";
+  const cols = portrait ? PORTRAIT_COLUMNS : columns;
+  const rows = portrait ? PORTRAIT_ROWS : 6;
+  const scale = portrait ? 1 : 12 / columns;
+  const places = useMemo(() => portrait ? portraitLayout(page.widgets) : null, [portrait, page.widgets]);
+  /** Place of a widget in the raster shown (raster units), or null when it does not fit in portrait. */
+  const geometry = (widget: Widget): Placement | null => places
+    ? places.get(widget.id) ?? null
+    : { x: widget.x / scale, y: widget.y, w: widget.w / scale, h: widget.h };
+  const shown = page.widgets.filter((widget) => geometry(widget));
+  const hidden = page.widgets.length - shown.length;
+  const structure = shown.map((x) => x.id).join(",");
   useLayoutEffect(() => {
     if (!root.current) return;
     const instance = GridStack.init(
       {
-        column: columns,
-        maxRow: 6,
-        minRow: 6,
+        column: cols,
+        maxRow: rows,
+        minRow: rows,
         margin: gap / 2,
-        cellHeight: root.current.clientHeight / 6,
+        cellHeight: root.current.clientHeight / rows,
         // Free placement: "top" gravity pulls every widget back up, so a shrunken
         // widget could never be moved into the free space below it.
         mode: "float",
@@ -66,20 +92,23 @@ export function WidgetGrid({
       );
       const updated = pageRef.current.widgets.map((widget) => {
         const node = positions.get(widget.id);
-        return node
-          ? {
-              ...widget,
-              x: (node.x ?? 0) * scale,
-              y: node.y ?? 0,
-              w: (node.w ?? widget.w / scale) * scale,
-              h: node.h ?? widget.h,
-            }
-          : widget;
+        if (!node) return widget;
+        // Arranging in portrait stores portrait places only; the landscape layout stays as it is. Every widget
+        // shown gets its place, so the page keeps its arrangement from now on.
+        if (portrait)
+          return { ...widget, portrait: { x: node.x ?? 0, y: node.y ?? 0, w: node.w ?? 1, h: node.h ?? 1 } };
+        return {
+          ...widget,
+          x: (node.x ?? 0) * scale,
+          y: node.y ?? 0,
+          w: (node.w ?? widget.w / scale) * scale,
+          h: node.h ?? widget.h,
+        };
       });
       layoutCallback.current(updated);
     });
     const observer = new ResizeObserver(() => {
-      if (root.current) instance.cellHeight(root.current.clientHeight / 6);
+      if (root.current) instance.cellHeight(root.current.clientHeight / rows);
     });
     observer.observe(root.current);
     return () => {
@@ -89,7 +118,7 @@ export function WidgetGrid({
     };
     // Widget identities and raster changes require fresh drag/resize bindings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page.id, structure, columns, gap]);
+  }, [page.id, structure, columns, gap, portrait]);
   useLayoutEffect(() => {
     grid.current?.enableMove(editing);
     grid.current?.enableResize(editing);
@@ -140,35 +169,18 @@ export function WidgetGrid({
     const instance = grid.current;
     if (!instance) return;
     const nodes = new Map(instance.engine.nodes.map((n) => [n.id, n]));
-    if (
-      page.widgets.every((w) => {
-        const n = nodes.get(w.id);
-        return (
-          n &&
-          n.x === w.x / scale &&
-          n.y === w.y &&
-          n.w === w.w / scale &&
-          n.h === w.h
-        );
-      })
-    )
+    const wanted = page.widgets.flatMap((w) => { const g = geometry(w); return g ? [{ id: w.id, ...g }] : []; });
+    if (wanted.every((g) => { const n = nodes.get(g.id); return n && n.x === g.x && n.y === g.y && n.w === g.w && n.h === g.h; }))
       return;
     syncing.current = true;
     try {
-      instance.load(
-        page.widgets.map((w) => ({
-          id: w.id,
-          x: w.x / scale,
-          y: w.y,
-          w: w.w / scale,
-          h: w.h,
-        })),
-        false,
-      );
+      instance.load(wanted, false);
     } finally {
       syncing.current = false;
     }
-  }, [page.widgets, scale]);
+    // geometry() only reads page.widgets, places and scale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.widgets, scale, places]);
   // Long press on a card runs its configured action (widget setting "Lang drücken auf die Karte").
   const { execute, dialog } = useActionRunner();
   const hold = useRef<{ timer: number; x: number; y: number; fired: boolean } | null>(null);
@@ -176,8 +188,9 @@ export function WidgetGrid({
   return (
     <div
       ref={root}
-      className={`grid-stack ${editing ? "editing" : ""}`}
+      className={`grid-stack ${editing ? "editing" : ""} ${portrait ? "portrait" : ""}`}
       data-testid="widget-grid"
+      data-orientation={orientation}
       onPointerDown={(event) => {
         cancelHold();
         if (editing) return;
@@ -195,8 +208,12 @@ export function WidgetGrid({
       onContextMenu={(event) => { if (hold.current) event.preventDefault(); }}
     >
       {dialog}
-      {page.widgets.map((widget) => {
+      {editing && hidden > 0 && <p className="grid-portrait-note" role="status">
+        {t("Im Hochformat passen {count} Widgets nicht auf diese Seite. Ein Widget verkleinern oder entfernen.", { count: hidden })}
+      </p>}
+      {shown.map((widget) => {
         const spec = widgetCatalog[widget.kind];
+        const place = geometry(widget)!;
         const label = widget.config.title || (widget.kind === "agents"
           ? (widget.config.agent === "claude" ? "Claude Code" : "Codex") : spec.name);
         return (
@@ -204,14 +221,14 @@ export function WidgetGrid({
             className="grid-stack-item"
             key={widget.id}
             gs-id={widget.id}
-            gs-x={widget.x / scale}
-            gs-y={widget.y}
-            gs-w={widget.w / scale}
-            gs-h={widget.h}
-            gs-min-w={Math.ceil(spec.minW / scale)}
+            gs-x={place.x}
+            gs-y={place.y}
+            gs-w={place.w}
+            gs-h={place.h}
+            gs-min-w={Math.min(cols, Math.ceil(spec.minW / scale))}
             gs-min-h={spec.minH}
-            gs-max-w={columns}
-            gs-max-h={6}
+            gs-max-w={cols}
+            gs-max-h={rows}
             data-widget-kind={widget.kind}
           >
             <GlassSurface className={`grid-stack-item-content widget ${widget.config.hideTitle ? "no-title" : ""}`} role="article" aria-label={label}

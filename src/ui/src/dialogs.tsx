@@ -31,6 +31,7 @@ import {
   Monitor,
   Pencil,
   Plus,
+  RotateCcw,
   Sparkles,
   Blocks,
   Trash2,
@@ -1023,6 +1024,14 @@ export function SettingsDialog({
                   }
                   setting("columns", columns);
                 }} />
+              <ChoiceChips label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"} columns={3}
+                options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
+                onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />
+              <p className="muted">{t("Im Hochformat (6 × 12) haben die Start-Seiten eine eigene Anordnung. Sie entsteht automatisch aus dem Querformat; „Layout anpassen“ im Hochformat ändert nur sie.")}</p>
+              <button className="secondary-button" onClick={() => {
+                update((p) => { for (const m of modes) for (const page of p.layouts[m]) for (const w of page.widgets) delete w.portrait; });
+                toast(t("Hochformat wird wieder automatisch angeordnet."));
+              }}><RotateCcw size={16} />{t("Hochformat neu anordnen")}</button>
               <div className="section-divider" />
               <ProfileSlotsSettings />
               <div className="section-divider" />

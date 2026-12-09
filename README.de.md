@@ -42,7 +42,7 @@ oder einen alten Monitor. EmberDeck gibt ihm eine Aufgabe. Es zeigt, was dein PC
 am häufigsten greifst, einen Tipp entfernt bereit – ohne ein Spiel oder eine Vollbild-App verlassen zu müssen.
 
 - **Für kleine Bildschirme, per Touch oder Maus.** Große Bedienflächen, Wischgesten, eine feste Menüleiste und
-  Layouts, geprüft bei 800 × 480, 1024 × 600 und 1280 × 720. Alles geht genauso mit Maus und Tastatur; beim Antippen
+  Layouts, geprüft bei 800 × 480, 1024 × 600 und 1280 × 720, mit eigener Anordnung für Hochformat-Bildschirme. Alles geht genauso mit Maus und Tastatur; beim Antippen
   eines Touchpanels bleibt der Mauszeiger auf dem Hauptbildschirm.
 - **Folgt dem, was du tust.** Ansichten wechseln von selbst: Gaming, wenn ein Spiel läuft, Medien bei Musik,
   Development, wenn KI-Agenten arbeiten, Standby, wenn du weg bist. Jede Regel lässt sich ändern oder abschalten.
@@ -82,9 +82,9 @@ Weitere Bilder, alle Themes und die Einrichtung: [Bildergalerie](docs/screenshot
 
 | Bereich | Was du bekommst |
 | --- | --- |
-| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster, dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, automatisches Speichern. |
+| **Dashboard** | Bis zu 12 wischbare Start-Seiten im 12 × 6-Raster (im Hochformat 6 × 12, automatisch oder selbst angeordnet), dazu feste Ansichten Gaming, Medien, Development, Discord Stream und Standby. Rückgängig/Wiederholen, automatisches Speichern. |
 | **24 Widget-Arten** | Uhr, Wetter, Hardware-Sensoren, Netzwerk, Medien, Audiomixer, Audiogerät, Lautstärke, Mikro stumm, Nicht stören, PC-Steuerung, PC-Aktionen, Shortcuts, Fenster, Timer, Spiele, OLED-Schutz, Mitteilungen, Kalender, Home-Schalter, Discord, AI Development, Nutzungslimits und ein **Widget-Baukasten** für eigene. |
-| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel-Prozessoren, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
+| **Systemüberwachung** | CPU-, GPU- und RAM-Auslastung, GPU-Temperatur und VRAM, CPU-Package-Temperatur bei Intel- und AMD-Ryzen-Prozessoren, Netzwerkdurchsatz, Ping und Paketverlust, mit Verläufen und Warnschwellen. |
 | **Gaming** | Erkennt laufende Spiele (auch mit Anti-Cheat oder fremden Launchern), misst FPS, 1-%- und 0,1-%-Lows und Frametime, startet installierte Steam- und Epic-Games-Titel. |
 | **Audio und Medien** | Steuert jede Windows-Mediensitzung, Lautstärke je Programm, Ausgabe und Mikrofon; wechselt mit einem Tipp zwischen Headset und Lautsprechern. |
 | **Individualisierung** | Zehn Dashboard-Vorlagen, neun Themes in Hell und Dunkel, Akzentfarben, acht gezeichnete Hintergründe oder eigenes Bild, Video, Diashow oder Wallpaper-Engine-Element, jede installierte Schrift, Kartenstile, mehrere Profile und tägliche Sicherungen. |
@@ -128,10 +128,11 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
 1. `EmberDeck-Setup-<version>.exe` aus dem [aktuellen Release](../../releases/latest) herunterladen.
 2. Starten. Oben rechts wählt **Deutsch | English** die Sprache. **Für alle Benutzer** beibehalten: Windows fragt
    einmal nach Adminrechten, danach misst ein kleiner
-   EmberDeck-Dienst die FPS und bei Intel-Prozessoren die CPU-Temperatur. Dafür lädt das Setup bei Bedarf den signierten
+   EmberDeck-Dienst die FPS und bei Intel- und AMD-Ryzen-Prozessoren die CPU-Temperatur. Dafür lädt das Setup bei Bedarf den signierten
    PawnIO-Treiber von der offiziellen Quelle (vorausgewählt, abwählbar unter **Optionen**). Oder unter **Optionen**
-   **Nur für mich** wählen, um ohne Adminrechte zu installieren.
-3. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm, Interessen und Dashboard-Vorlage wählen. Überspringen
+   **Nur für mich** wählen, um ohne Adminrechte zu installieren. **Abbrechen** stoppt die Installation; eine
+   Neuinstallation entfernt dabei die schon kopierten Dateien wieder.
+3. EmberDeck startet mit einer kurzen Einrichtung: Sprache, Bildschirm und Ausrichtung, Interessen und Dashboard-Vorlage wählen. Überspringen
    geht, wiederholen jederzeit unter **Einstellungen → Hilfe & Info**.
 
 > [!IMPORTANT]
@@ -151,7 +152,7 @@ lässt sich das auf **Manuell** oder **Aus** stellen. Schritt für Schritt mit B
 - Verbindungen ins Internet entstehen durch Funktionen, die du einrichtest, durch Programme, die du schon nutzt
   (Anzeige der Nutzungslimits eines angemeldeten Claude Code oder Codex, mit einer winzigen Claude-Anfrage alle
   15 Minuten; Cover deiner Steam-Spiele), durch die Latenzmessung des Netzwerks (ein Ping an `1.1.1.1` alle
-  5 Sekunden) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar). Die vollständige Liste:
+  5 Sekunden, nur solange ein Ping angezeigt wird) und durch Update-Prüfung und -Download bei GitHub (etwa alle 12 Stunden, abschaltbar). Die vollständige Liste:
   [docs/PRIVACY.de.md](docs/PRIVACY.de.md).
 - Tokens und Schlüssel liegen in Windows DPAPI oder der Windows-Anmeldeinformationsverwaltung, nie im Profil, in
   Exporten, Logs oder Diagnoseberichten.
@@ -168,7 +169,8 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
   Skalierungen wurden erst an einem Aufbau ausprobiert. Die Oberfläche wird mit automatischen Tests in der echten
   Windows-App geprüft.
 - Einige Ecken der Oberfläche sind bekannt unrund, etwa die Musik-Insel, die oben auf Start-Seiten Widgets verdeckt.
-- Hochformat-Bildschirme werden skaliert statt neu angeordnet.
+- Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen sind neu und noch nicht an einem echten Hochformat-Panel bzw.
+  AMD-Prozessor ausprobiert.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
 - Releases sind nicht signiert.
 

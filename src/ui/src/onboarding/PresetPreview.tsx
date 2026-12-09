@@ -3,9 +3,10 @@
 // immediately because the preview inherits the app's theme variables.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useDeck } from "../DeckContext";
-import { WidgetGrid } from "../Grid";
+import { useOrientation, WidgetGrid } from "../Grid";
 import { widgetCatalog } from "../profile";
 import type { Page } from "../types";
+import { portraitLayout } from "../portrait";
 import { WidgetIcon } from "../widgets";
 import { presetPages, type Capability, type DashboardPreset } from "./presets";
 import { t } from "../i18n";
@@ -23,7 +24,12 @@ function useDashboardSize() {
 export function LivePreview({ pages, label }: { pages: Page[]; label: string }) {
   const { profile } = useDeck();
   const box = useRef<HTMLDivElement>(null);
-  const size = useDashboardSize();
+  const windowSize = useDashboardSize();
+  // A forced orientation that differs from this window (portrait chosen while the setup runs in landscape, for a
+  // panel that is rotated later) is previewed in its own shape.
+  const orientation = useOrientation(profile.settings.orientation);
+  const turned = (orientation === "portrait") !== (windowSize.h > windowSize.w * 1.05);
+  const size = turned ? { w: windowSize.h, h: windowSize.w } : windowSize;
   const [fit, setFit] = useState({ scale: .5, x: 0, y: 0 });
   const [index, setIndex] = useState(0);
   useLayoutEffect(() => {
@@ -43,7 +49,7 @@ export function LivePreview({ pages, label }: { pages: Page[]; label: string }) 
     <div ref={box} className="live-preview-box">
       <div className="live-preview-stage" inert style={{ width: size.w, height: size.h, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.scale})` }}>
         {page.widgets.length
-          ? <WidgetGrid key={page.id} page={page} editing={false} gap={profile.settings.gap} columns={profile.settings.columns} onLayout={noop} onConfigure={noop} onOpenWidget={noop} />
+          ? <WidgetGrid key={`${page.id}:${orientation}`} page={page} editing={false} gap={profile.settings.gap} columns={profile.settings.columns} orientation={orientation} onLayout={noop} onConfigure={noop} onOpenWidget={noop} />
           : <div className="live-preview-empty"><strong>{t("Leere Fläche")}</strong><span>{t("Du fügst Widgets selbst hinzu.")}</span></div>}
       </div>
     </div>
@@ -62,10 +68,17 @@ export function usePresetPages(preset: DashboardPreset | undefined, caps: Set<Ca
 
 /** Small schematic of a preset's first page, drawn from its data (positions, widget icons). */
 export function PresetSketch({ preset }: { preset: DashboardPreset }) {
+  const { profile } = useDeck();
+  const portrait = useOrientation(profile.settings.orientation) === "portrait";
   const slots = preset.pages[0];
-  return <span className="preset-sketch" aria-hidden="true">
-    {slots.length ? slots.map((slot, i) => <i key={i} style={{ gridColumn: `${slot.x + 1} / span ${slot.w}`, gridRow: `${slot.y + 1} / span ${slot.h}` }} title={widgetCatalog[slot.kind].name}>
-      <WidgetIcon kind={slot.kind} />
-    </i>) : <em />}
+  // In portrait the sketch shows the automatic portrait arrangement the page will get.
+  const places = portrait ? portraitLayout(slots.map((slot, i) => ({ id: String(i), kind: slot.kind, x: slot.x, y: slot.y, w: slot.w, h: slot.h, config: {} }))) : null;
+  return <span className={`preset-sketch ${portrait ? "portrait" : ""}`} aria-hidden="true">
+    {slots.length ? slots.map((slot, i) => {
+      const place = places ? places.get(String(i)) : slot;
+      return place && <i key={i} style={{ gridColumn: `${place.x + 1} / span ${place.w}`, gridRow: `${place.y + 1} / span ${place.h}` }} title={widgetCatalog[slot.kind].name}>
+        <WidgetIcon kind={slot.kind} />
+      </i>;
+    }) : <em />}
   </span>;
 }

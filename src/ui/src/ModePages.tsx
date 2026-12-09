@@ -13,6 +13,7 @@ import { RateGraph } from "./extraWidgets";
 import { CalendarWidget } from "./extraWidgets";
 import { GpuIcon } from "./DeckIcons";
 import { defaultSensorIds, graphicsTemperature, processorTemperature } from "./hardware";
+import { usePingDemand } from "./pingDemand";
 import {
   AgentBadge, ClockWidget, DiscordWidget, DndTile, GameCover, GuildBadge, LimitGauge, MicTile,
   OledWidget, readRecent, rememberRecent, stepLabel, VolumeTile, WeatherWidget, type LibraryGame, type RecentChannel,
@@ -117,6 +118,7 @@ function GamingPage() {
   const narrow = useNarrow();
   const options = profile.settings.pages ?? {};
   const stats = (options.gamingStats ?? defaultGamingStats).slice(0, narrow ? 5 : 6);
+  usePingDemand(stats.includes("ping"));
   const frames = running ? fps?.frames ?? [] : [];
   const vram = gpu ? sensors.find((s) => s.group === gpu.group && s.kind === "Load" && /memory/i.test(s.name))?.value ?? null : null;
   const degrees = (v: number | null | undefined) => v == null ? "—" : String(Math.round(v));

@@ -46,11 +46,16 @@ ways to install:
 
 | Option | What it does | Choose it if |
 | --- | --- | --- |
-| **For all users** (default) | Installs to `C:\Program Files\EmberDeck`. Windows asks once for administrator rights. Adds the small EmberDeck service that measures FPS in games and reads the CPU temperature on Intel processors. If the needed driver (PawnIO) is missing on an Intel PC, the setup downloads the official signed version and checks it (pre-selected; untick it under **Options**). | You want everything to work without further steps. |
+| **For all users** (default) | Installs to `C:\Program Files\EmberDeck`. Windows asks once for administrator rights. Adds the small EmberDeck service that measures FPS in games and reads the CPU temperature on Intel and AMD Ryzen processors. If the needed driver (PawnIO) is missing on such a PC, the setup downloads the official signed version and checks it (pre-selected; untick it under **Options**). | You want everything to work without further steps. |
 | **Just for me** (under **Options**) | Installs to your user folder without administrator rights. No service: the CPU temperature is not available, and FPS need a one-time unlock that takes effect after you sign in to Windows again. | You cannot or do not want to use administrator rights. |
 
 Under **Options** you can also pick the folder, add a desktop shortcut or autostart, and untick **Install updates
 automatically** if EmberDeck should only report new versions (see [Updating](#updating)).
+
+While it installs, **Cancel** (**Abbrechen**) stops the setup. A new installation can be cancelled until all files are
+copied, and the files copied so far are removed again. An update or repair can be cancelled until it starts replacing
+files, so the installed version stays complete. If something goes wrong, the setup ends on an error page with the reason,
+**Open log** and **Try again**.
 
 ## 3. First-run setup
 

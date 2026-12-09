@@ -21,6 +21,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Net.Http" />
+    <!-- Which processors the CPU temperature driver is offered for (same rule as the service). -->
+    <Compile Include="..\Shared\CpuSample.cs" Link="CpuSample.cs" />
     <Resource Include="..\EmberDeck\Assets\EmberDeck.ico" Link="EmberDeck.ico" />
   </ItemGroup>
   <ItemGroup Condition="'$(PayloadDir)' != ''">

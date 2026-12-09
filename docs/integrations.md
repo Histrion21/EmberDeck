@@ -148,10 +148,18 @@ FPS with 1 % and 0.1 % lows and frame time.
 
 EmberDeck reads load and temperatures through Windows and [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor).
 
-- **CPU package temperature** works on **Intel processors** with the installation for all users: the EmberDeck service
-  reads it through the PawnIO driver. If the driver is missing, the setup downloads the official signed version (2.2.0)
+- **CPU package temperature** works on **Intel processors** and on **AMD processors from Zen** (Ryzen, Threadripper,
+  EPYC; family 17h and later) with the installation for all users: the EmberDeck service reads it through the PawnIO
+  driver, on AMD from the same temperature register that Linux (`k10temp`) and LibreHardwareMonitor use. On the first
+  Ryzen 1000/2000 X models and Threadripper 1000/2000 the known offset is removed, so the value is the die temperature.
+  AMD support is new and not yet tried on a real AMD processor; please report wrong values. If the driver is missing, the setup downloads the official signed version (2.2.0)
   and checks it; this is pre-selected and can be unticked under **Optionen**. The driver stays installed when you remove
   EmberDeck because other hardware tools use it too.
-- On AMD processors and with the installation just for me, the CPU temperature is shown as unavailable, with the
+- On older AMD processors (before Zen) and with the installation just for me, the CPU temperature is shown as unavailable, with the
   reason in **Settings → Sensor status**.
-- GPU load, temperature and memory depend on the graphics driver. Values that are not available stay empty.
+- GPU load, temperature and memory depend on the graphics driver (AMD, NVIDIA and Intel are read without
+  administrator rights). Values that are not available stay empty. If the PC has an integrated GPU next to a graphics
+  card, the hardware widgets show the graphics card (the adapter with the most video memory); any other adapter can be
+  picked in the widget's settings.
+- **FPS** come from the graphics events of Windows (DXGI, Direct3D 9 and the kernel graphics driver, the same events
+  PresentMon reads), so they work the same with AMD, NVIDIA and Intel graphics.

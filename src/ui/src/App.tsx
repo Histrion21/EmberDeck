@@ -23,7 +23,7 @@ import {
 import { useDeck } from "./DeckContext";
 import { call, nativeAvailable, subscribe } from "./bridge";
 import { setHotkeyStatus } from "./hotkeys";
-import { WidgetGrid } from "./Grid";
+import { useOrientation, WidgetGrid } from "./Grid";
 import { Dialog, SettingsDialog, WidgetLibrary, WidgetSettings, backgroundPreviewEvent, type BackgroundPreview } from "./dialogs";
 import {Wallpaper, useImageColor} from "./Wallpaper";
 import {appearanceFor} from "./themes";
@@ -136,6 +136,7 @@ export default function App() {
   useEffect(() => { if (ready) rememberSplashChoices(profile.settings.splash !== false, profile.settings.reducedMotion); }, [ready, profile.settings.splash, profile.settings.reducedMotion]);
   // Text grows with the window's pixel size (see autoTextScale); the user's font size multiplies on top.
   const [textScale, setTextScale] = useState(() => autoTextScale(window.innerWidth, window.innerHeight));
+  const orientation = useOrientation(profile.settings.orientation);
   useEffect(() => {
     const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
     window.addEventListener("resize", update);
@@ -524,11 +525,14 @@ export default function App() {
         >
           {mode !== "standard" && !editing ? <ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /> : <>
           <WidgetGrid
-            key={`${mode}:${page.id}`}
+            // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
+            // one with the other column count ends in an endless collision loop inside GridStack.
+            key={`${mode}:${page.id}:${orientation}`}
             page={page}
             editing={editing}
             gap={profile.settings.gap}
             columns={profile.settings.columns}
+            orientation={orientation}
             onLayout={(widgets) =>
               update((p) => {
                 p.layouts[mode].find((x) => x.id === page.id)!.widgets =

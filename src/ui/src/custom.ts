@@ -47,6 +47,12 @@ export interface Block {
   rules?: Rule[];
 }
 export interface CustomWidget { layout: "row" | "column" | "grid"; columns?: number; blocks: Block[] }
+/** True when a block shows the ping, also inside a formula: only then does the host send latency checks. */
+export function usesPing(custom: CustomWidget) {
+  const ping = (source: DataSource | undefined): boolean => !!source && (source.kind === "network" ? source.field === "ping"
+    : source.kind === "formula" ? Object.values(source.vars ?? {}).some(ping) : false);
+  return custom.blocks.some((b) => ping(b.source));
+}
 export interface WidgetTemplate { id: string; name: string; custom: CustomWidget }
 /** Starting point of a new built widget: CPU ring with a warning colour, ping and a mute button. */
 export const sampleCustom = (): CustomWidget => ({ layout: "row", blocks: [

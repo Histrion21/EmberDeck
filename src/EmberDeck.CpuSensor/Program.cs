@@ -25,24 +25,67 @@ internal sealed class CpuSensorService : ServiceBase
         _frames = Task.Run(() => _frameService.ServeAsync(_stop.Token));
     }
 
+    private enum Vendor { Other, Intel, AmdZen }
+
+    /// <summary>Intel, or AMD from Zen (family 17h) on; both through the PawnIO driver's signed modules, as
+    /// LibreHardwareMonitor uses them.</summary>
+    private static Vendor Detect()
+    {
+        if (!X86Base.IsSupported) return Vendor.Other;
+        var vendor = X86Base.CpuId(0, 0);
+        if (vendor.Ebx == 0x756e6547 && vendor.Edx == 0x49656e69 && vendor.Ecx == 0x6c65746e) return Vendor.Intel; // GenuineIntel
+        if (vendor.Ebx == 0x68747541 && vendor.Edx == 0x69746e65 && vendor.Ecx == 0x444d4163) // AuthenticAMD
+        {
+            int eax = X86Base.CpuId(1, 0).Eax;
+            int family = (eax >> 8) & 0xF;
+            if (family == 0xF) family += (eax >> 20) & 0xFF;
+            return family >= 0x17 ? Vendor.AmdZen : Vendor.Other;
+        }
+        return Vendor.Other;
+    }
+
+    private static string? ProcessorName()
+    {
+        try
+        {
+            using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+            using var key = machine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
+            return (key?.GetValue("ProcessorNameString") as string)?.Trim();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return null; }
+    }
+
     private static async Task SampleAsync(RegistryKey readings, CancellationToken stop)
     {
         using (readings)
         {
-            IntelMsr? reader = null;
+            IntelMsr? intelReader = null;
+            AmdFamily17? amdReader = null;
             try
             {
-                var vendor = X86Base.IsSupported ? X86Base.CpuId(0, 0) : default;
-                bool intel = vendor.Ebx == 0x756e6547 && vendor.Edx == 0x49656e69 && vendor.Ecx == 0x6c65746e;
+                var vendor = Detect();
+                var model = vendor == Vendor.AmdZen ? ProcessorName() : null;
                 while (!stop.IsCancellationRequested)
                 {
                     int? temperature = null;
-                    if (intel)
+                    if (vendor == Vendor.Intel)
                     {
-                        reader ??= new IntelMsr();
-                        if (reader.ReadMsr(0x1A2, out ulong target) && reader.ReadMsr(0x1B1, out ulong thermal))
+                        intelReader ??= new IntelMsr();
+                        if (intelReader.ReadMsr(0x1A2, out ulong target) && intelReader.ReadMsr(0x1B1, out ulong thermal))
                             temperature = CpuSample.Decode(target, thermal);
-                        if (!temperature.HasValue) { reader.Close(); reader = null; }
+                        if (!temperature.HasValue) { intelReader.Close(); intelReader = null; }
+                    }
+                    else if (vendor == Vendor.AmdZen)
+                    {
+                        try
+                        {
+                            amdReader ??= new AmdFamily17();
+                            temperature = CpuSample.DecodeZen(amdReader.ReadSmn(CpuSample.ZenTemperatureRegister), model);
+                        }
+                        // Without PawnIO (or with a driver that refuses the module) there is simply no value; the
+                        // next round tries again with a fresh module, as for Intel.
+                        catch (Exception ex) when (ex is not OperationCanceledException) { temperature = null; }
+                        if (!temperature.HasValue) { amdReader?.Close(); amdReader = null; }
                     }
                     readings.SetValue(CpuSample.ValueName, CpuSample.Pack(DateTimeOffset.UtcNow.ToUnixTimeSeconds(), temperature), RegistryValueKind.QWord);
                     await Task.Delay(TimeSpan.FromSeconds(temperature.HasValue ? 2 : 5), stop);
@@ -51,7 +94,8 @@ internal sealed class CpuSensorService : ServiceBase
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
             finally
             {
-                reader?.Close();
+                intelReader?.Close();
+                amdReader?.Close();
                 readings.DeleteValue(CpuSample.ValueName, false);
             }
         }

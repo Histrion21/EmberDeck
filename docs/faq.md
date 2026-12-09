@@ -10,7 +10,8 @@ main screen if you just want to try it.
 
 **Which screens work best?**
 Small secondary panels from 7 to 10 inches, for example 1024 × 600, 1280 × 720, 1280 × 800 or 1920 × 1200, in landscape.
-Wide bar displays work too. Portrait panels are scaled rather than rearranged.
+Wide bar displays work too. Portrait panels get their own 6 × 12 arrangement of the Home pages (see
+[Portrait screens](user-guide.md#portrait-screens)).
 
 **Is there an English interface?**
 Yes. EmberDeck speaks English and German. The setup asks first (preselected from your Windows language), and you can
@@ -28,7 +29,7 @@ impact, choose a calm theme, reduce animations in **Appearance**, or use a drawn
 of the effect on frame rates has not been published yet.
 
 **Does EmberDeck send data anywhere?**
-Only for the features you use, plus a small network latency check (a ping to `1.1.1.1` every 5 seconds) and, unless you
+Only for the features you use, plus a small network latency check (a ping to `1.1.1.1` every 5 seconds while a ping is on screen) and, unless you
 turn it off, the update check on GitHub about every 12 hours and the download of new versions. The complete list is in
 [PRIVACY.md](PRIVACY.md).
 
@@ -36,8 +37,8 @@ turn it off, the update check on GitHub about every 12 hours and the download of
 The setup is not code-signed yet. See [SmartScreen](troubleshooting.md#windows-protected-your-pc-smartscreen).
 
 **Why does the setup need administrator rights?**
-Only for the installation *for all users*, which adds the small service that measures FPS and the Intel CPU
-temperature. EmberDeck itself always runs without administrator rights. Choose **Just for me** under **Options** to
+Only for the installation *for all users*, which adds the small service that measures FPS and the CPU
+temperature on Intel and AMD Ryzen processors. EmberDeck itself always runs without administrator rights. Choose **Just for me** under **Options** to
 install without them.
 
 **Can I use EmberDeck on several PCs or for several people?**

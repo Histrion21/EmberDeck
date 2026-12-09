@@ -6,6 +6,39 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Portrait layout for Home pages.** On a portrait screen the Home pages get their own 6 × 12 grid instead of the
+  landscape grid squeezed into the width. The arrangement is made automatically from the landscape layout (top row
+  first, half or full width); **Customise layout** in portrait changes only the portrait arrangement and never the
+  landscape one. Choose **Automatic**, **Landscape** or **Portrait** in the first-run setup (steps **Screen**,
+  **Design** and **Summary**) or under **Settings → Pages & profiles**, where **Rearrange portrait** starts the
+  automatic arrangement again.
+- **CPU temperature on AMD Ryzen.** The EmberDeck service now also reads the CPU temperature of AMD processors from
+  Zen (Ryzen, Threadripper and EPYC of family 17h and later) through the same signed PawnIO driver and the same
+  temperature register that Linux and LibreHardwareMonitor use. The setup offers the driver on these PCs as well.
+- **Cancelling the installation.** The installer shows **Cancel** while it installs. A new installation can be
+  cancelled until all files are copied; everything copied so far is removed again. An update or repair can be
+  cancelled until it starts replacing files, so the installed version always stays complete. A cancelled
+  installation ends on its own page with **Install again** and **Close**.
+
+### Changed
+
+- The network latency check (a ping to your router and to `1.1.1.1`) now only runs while a ping is on screen: the
+  **Network** widget, the ping tile of the Gaming view or a built widget with a ping value. Without one, EmberDeck
+  sends no pings.
+- On PCs with an integrated Radeon or Intel GPU next to a graphics card, the hardware widgets now show the graphics
+  card (the adapter with the most video memory) instead of the first adapter Windows lists.
+- First-run setup on small panels (800 × 480, 1024 × 600): in the **Dashboard** and **Design** steps the title moves
+  above the choices, so the live preview is about two and a half times as large.
+
+### Fixed
+
+- **Customise layout**: the title bar of the hardware widget no longer covers the CPU, GPU and RAM labels; the same
+  applies to **PC controls** and **Shortcuts**.
+- The installer's error page named the wrong reason for some Inno Setup exit codes (a cancelled installation was
+  reported as "Windows must restart").
+
 ## [0.18.0] - 2026-12-09
 
 ### Added

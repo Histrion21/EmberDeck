@@ -16,6 +16,7 @@ import {isHotkeyAction, validCombo} from "./hotkeys";
 import {isPowerAction} from "./power";
 import {markImportedAction, markImportedCustom, sampleCustom, validAction, validCustom, validTemplate} from "./custom";
 import {validOnboarding} from "./onboarding/validate";
+import {validPlacement} from "./portrait";
 import {isLanguage, localize, msg, t} from "./i18n";
 
 export const widgetCatalog: Record<
@@ -343,6 +344,8 @@ export function validateProfile(value: unknown): Profile {
         )
           throw new Error(msg("Ungültige Widget-Position oder -Größe."));
         ids.add(w.id);
+        // A broken portrait place is only a hint: the page is then arranged automatically again.
+        if (w.portrait !== undefined && !validPlacement(w.portrait, w)) delete w.portrait;
         const c = w.config;
         if (
           (c.title !== undefined &&
@@ -418,6 +421,7 @@ export function validateProfile(value: unknown): Profile {
     !finite(s.standbyAfter, 60, 86400) ||
     !finite(s.popupSeconds, 3, 60) ||
     ![6, 12].includes(s.columns) ||
+    (s.orientation !== undefined && !["auto", "landscape", "portrait"].includes(s.orientation)) ||
     typeof s.displayId !== "string" ||
     !Array.isArray(s.gameProcesses) ||
     s.gameProcesses.some((x) => typeof x !== "string") ||

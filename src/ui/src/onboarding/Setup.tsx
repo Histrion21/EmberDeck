@@ -201,7 +201,8 @@ function DisplayStep({ monitors }: { monitors: MonitorInfo[] }) {
       <button className="primary-button" disabled={!selected || busy} onClick={() => void apply(true)}><Monitor size={20} />{t("Auf diesem Bildschirm anzeigen")}</button>
       <button className="secondary-button" disabled={busy} onClick={() => void apply(false)}>{t("Als Fenster nutzen")}</button>
     </div>
-    {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat: Das Dashboard wird an die Breite angepasst. Am besten wirkt es im Querformat.")}</p>}
+    <OrientationChoice />
+    {monitors.find((m) => m.id === selected)?.portrait && <p className="setup-note">{t("Hochformat erkannt: Die Start-Seiten bekommen eine eigene Anordnung für hohe Bildschirme.")}</p>}
     {app?.touch && <p className="setup-note"><Hand size={18} />{t("Reagiert das Panel beim Antippen an der falschen Stelle?")}{" "}
       <button className="link-button" onClick={() => void run("system.open", { name: "touch" })}>{t("Touch dem Bildschirm zuordnen")}</button></p>}
   </div>;
@@ -254,6 +255,7 @@ function DesignStep({ preset }: { preset: DashboardPreset }) {
   const density = densities.find((x) => x.gap === s.gap && x.radius === s.radius)?.id;
   return <div className="design-step">
     <div className="design-controls">
+      <OrientationChoice />
       <div className="theme-chips" role="radiogroup" aria-label="Theme">
         {themePacks.map((pack) => <button key={pack.id} role="radio" aria-checked={d.pack.id === pack.id} className={d.pack.id === pack.id ? "active" : ""}
           onClick={() => update((p) => applyStyle(p.settings, pack.id, d.pack.id === pack.id ? d.scheme : pack.scheme))}>
@@ -270,6 +272,14 @@ function DesignStep({ preset }: { preset: DashboardPreset }) {
     </div>
     <LivePreview pages={pages} label={t("Vorschau mit deinem Design")} />
   </div>;
+}
+
+/** Raster of the Home pages: by screen shape, or fixed landscape / portrait (for a panel that is turned later). */
+function OrientationChoice() {
+  const { profile, update } = useDeck();
+  return <Segmented label={t("Ausrichtung")} value={profile.settings.orientation ?? "auto"}
+    options={[["auto", t("Automatisch")], ["landscape", t("Querformat")], ["portrait", t("Hochformat")]] as const}
+    onChange={(orientation) => update((p) => { if (orientation === "auto") delete p.settings.orientation; else p.settings.orientation = orientation; })} />;
 }
 
 function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T | undefined; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
@@ -387,6 +397,7 @@ function SummaryStep({ preset, chosen, path, onEdit }: { preset: DashboardPreset
     </div>)}</dl>
     {autostart !== null && <Toggle label={t("Mit Windows starten")} detail={t("Startet nur, wenn der gewählte Bildschirm angeschlossen ist.")} checked={autostart}
       onChange={async (enabled) => { if (await run("autostart.set", { enabled })) setAutostart(enabled); }} />}
+    <OrientationChoice />
     <UpdateModeChoice />
     <p className="setup-note"><Sparkles size={18} />{t("Danach bietet EmberDeck eine kurze Tour an (1–2 Minuten, jederzeit abbrechbar).")}</p>
   </div>;

@@ -96,6 +96,9 @@
 .preset-sketch i { display: grid; place-items: center; border-radius: 3px; background: color-mix(in srgb, var(--accent) 30%, #2a2530); overflow: hidden; }
 .preset-sketch i svg { width: 9px; height: 9px; color: #f3eff1; opacity: .8; }
 .preset-sketch em { grid-column: 1 / -1; grid-row: 1 / -1; border: 1px dashed #ffffff30; border-radius: 4px; }
+/* Portrait: the automatic 6 × 12 arrangement, as tall as the landscape sketch is wide. */
+.preset-sketch.portrait { grid-template-columns: repeat(6, 1fr); grid-template-rows: repeat(12, 1fr); width: 34px; aspect-ratio: 9 / 16; gap: 1px; padding: 2px; justify-self: center; }
+.preset-sketch.portrait i svg { width: 7px; height: 7px; }
 .preset-detail { min-height: 0; display: flex; flex-direction: column; }
 .setup-chip { min-height: 52px; padding: 0 18px; border-radius: 16px; background: #ffffff0a; border: 1px solid #ffffff20; font-weight: 600; }
 .setup-chip.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
@@ -165,6 +168,18 @@
   .preset-sketch { width: 60px; }
   .preset-list small { -webkit-line-clamp: 1; }
   .summary-step dl > div { min-height: 48px; }
+  /* Dashboard and design steps: the live preview needs the width. The title moves above (lead on one line) and the
+     choices get a narrower column, so the preview is about two and a half times as large as beside the text. */
+  .setup-body:is(.step-design, .step-preset) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
+  .setup-body:is(.step-design, .step-preset) .setup-text { flex-direction: row; align-items: baseline; gap: 12px; min-width: 0; }
+  .setup-body:is(.step-design, .step-preset) .setup-text h1 { flex: none; font-size: calc(19px * var(--font-scale)); }
+  .setup-body:is(.step-design, .step-preset) .setup-text p { min-width: 0; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .design-step { grid-template-columns: minmax(240px, .75fr) minmax(0, 1.5fr); gap: 12px; }
+  .preset-step { grid-template-columns: minmax(230px, .75fr) minmax(0, 1.5fr); gap: 12px; }
+  .design-controls { gap: 8px; }
+  .theme-chips { gap: 6px; }
+  .theme-chips button { font-size: calc(12px * var(--font-scale)); padding: 4px 4px 6px; gap: 4px; }
+  .setup-seg button { min-height: 44px; font-size: calc(13px * var(--font-scale)); }
 }
 @media (max-width: 720px), (orientation: portrait) {
   .setup-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 12px; }

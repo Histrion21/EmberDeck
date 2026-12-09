@@ -64,7 +64,8 @@ Windows sometimes assigns a touch panel to the main monitor. Choose **Help & inf
 - **Settings → Appearance → Display size** scales the whole interface from 100 % to 175 %, like
   Windows scaling. Text already grows with the resolution; small wide panels such as 1540 × 720 look best at 100 %.
 - **Font size** in the same place changes only the text.
-- Portrait panels are scaled, not rearranged. Use the panel in landscape if possible.
+- Portrait panels get their own arrangement of the Home pages. If the panel is rotated in Windows later, or EmberDeck
+  picks the wrong orientation, set it under **Settings → Pages & profiles → Orientation** (**Ausrichtung**).
 
 ## A widget shows no data
 
@@ -82,7 +83,7 @@ Windows sometimes assigns a touch panel to the main monitor. Choose **Help & inf
 
 | Reason | Fix |
 | --- | --- |
-| The PC has no Intel processor (the package temperature is only read on Intel CPUs) | None at the moment |
+| The processor is neither Intel nor AMD from Zen on (older AMD processors are not read) | None at the moment |
 | The PawnIO driver is missing | Run the setup again (for all users) and tick the PawnIO option, or install PawnIO from its official page |
 | EmberDeck is installed just for you, so there is no service | Reinstall for all users (uninstall first; your data stays) |
 | FPS are missing and **Enable** is offered (installation just for you) | Choose **Enable** and sign in to Windows again |
@@ -134,7 +135,7 @@ That is intended: while the panel is a secondary screen, EmberDeck hides the Win
 - Close EmberDeck if the setup cannot close it, then run the setup again.
 - The installation type cannot be switched during an update (for all users ↔ just for me). Uninstall first (keep the
   data), then install the other type.
-- If an update fails while copying files, simply run the setup again; it repairs the installation. Your data is never
+- An update can only be cancelled until it starts replacing files. If an update fails while copying files, simply run the setup again; it repairs the installation. Your data is never
   touched by an update.
 
 ## Restore my dashboards or start over

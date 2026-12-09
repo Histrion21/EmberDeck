@@ -97,6 +97,8 @@
         </Border>
         <TextBlock x:Name="StageText" Style="{StaticResource Body}" Margin="0,14,0,0" Text="Wird vorbereitet …" AutomationProperties.LiveSetting="Polite"/>
         <StackPanel x:Name="StageList" Margin="0,22,0,0"/>
+        <!-- Possible until the files are copied (a new installation) or until copying starts (an update). -->
+        <Button x:Name="CancelInstallButton" Style="{StaticResource Link}" HorizontalAlignment="Left" Margin="-10,6,0,0" Content="Abbrechen" Click="OnCancelInstall"/>
       </StackPanel>
 
       <!-- Done -->
@@ -115,6 +117,7 @@
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
         <TextBlock x:Name="ErrorTitle" Style="{StaticResource H1}" Text="Das hat nicht geklappt"/>
         <TextBlock x:Name="ErrorText" Grid.Row="1" Style="{StaticResource Body}" Margin="0,8,0,0"/>
+        <Button x:Name="ErrorCloseButton" Grid.Row="3" Style="{StaticResource Link}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Content="Schließen" Click="OnFinishClose"/>
         <WrapPanel Grid.Row="3" HorizontalAlignment="Right">
           <Button x:Name="LogButton" Style="{StaticResource Link}" Content="Protokoll öffnen" Click="OnLog" Margin="0,0,8,0"/>
           <Button x:Name="UserInstallButton" Style="{StaticResource Button}" Content="Nur für mich installieren" Click="OnUserInstall" Margin="0,0,8,0" Visibility="Collapsed"/>

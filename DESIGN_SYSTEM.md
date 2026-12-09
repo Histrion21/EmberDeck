@@ -42,7 +42,7 @@ Aus den Hexwerten berechnete WCAG-Kontraste auf `#242025`: Haupttext 14,94:1, Se
 ## Layout und Eingaben
 
 - Eine feste Leiste am unteren Rand enthält Ansichten, Mixer, KI-Center, Meldungen und Einstellungen. Ihre Position bleibt beim Ansichtswechsel gleich. In der Layoutbearbeitung stehen dort die Werkzeuge und Fertig.
-- Standardraster: 12 Spalten, 6 Zeilen. Zielauflösungen der visuellen Softwareprüfung: 1280 × 720, 1024 × 600, 800 × 480.
+- Standardraster: 12 Spalten, 6 Zeilen; im Hochformat 6 Spalten, 12 Zeilen mit eigener Anordnung (`portrait.ts`). Zielauflösungen der visuellen Softwareprüfung: 1280 × 720, 1024 × 600, 800 × 480.
 - Das Startraster hat zwei gleich hohe Reihen. Oben belegen Uhr, kompakte Wiedergabe und persönliche Shortcuts jeweils vier Spalten. Unten teilen sich Hardware und PC-Steuerung die zwölf Spalten. Die ersten zwei Shortcuts sind direkt erreichbar, Alle öffnet die vollständige Liste.
 - Medien zeigen nur die tatsächliche Windows-Mediensitzung. Kein Spotify-Logo, Albumcover, Titel oder Favoritenstatus wird ohne echte Daten vorgetäuscht. CPU-/GPU-Temperaturen und RAM-Größen erscheinen nur bei verfügbaren Messwerten.
 - Direkt unter Lautstärke liegen OLED-Schutz, Mikro stumm und Nicht stören. Das Mikrofon ist der Windows-Standardaufnahmeendpunkt. Der OLED-Schalter verwendet den expliziten Zielmonitor oder das einzige andere angeschlossene Display. Die bestehende Hardwarehelligkeitsabfrage liegt in den Monitoreinstellungen.

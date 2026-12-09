@@ -7,7 +7,8 @@ import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
 import { powerActionIds } from "./power";
 import { uid } from "./profile";
-import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, validCustom, validTemplate,
+import { usePingDemand } from "./pingDemand";
+import { actionLabel, applyRules, blockLabels, blockTypes, formatReading, markImportedCustom, readSource, usesPing, validCustom, validTemplate,
   type Action, type Block, type BlockType, type Context, type CustomWidget, type DataSource, type Rule } from "./custom";
 import { labels, msg, t } from "./i18n";
 
@@ -109,6 +110,7 @@ export function CustomWidgetView({ custom }: { custom: CustomWidget }) {
   const { snapshot, notifications, requests, profile } = useDeck();
   const [now, setNow] = useState(() => new Date());
   const usesTime = custom.blocks.some((b) => b.source?.kind === "time");
+  usePingDemand(usesPing(custom));
   useEffect(() => { if (!usesTime) return; const t = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(t); }, [usesTime]);
   const ctx: Context = { snapshot, notifications, pending: requests.filter((r) => !r.stale).length, dnd: profile.settings.dnd, now };
   // Graph history: one value per host update (about every 2 s), last 40.

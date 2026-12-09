@@ -105,7 +105,7 @@ export const enHost: Record<string, string> = {
   "Der CPU-Sensordienst liefert noch keinen Messwert. Das Windows-Setup richtet ihn automatisch ein.": "The CPU sensor service has no reading yet. The Windows setup sets it up automatically.",
   "Der letzte Wert des CPU-Sensordienstes ist veraltet.": "The last value of the CPU sensor service is out of date.",
   "Der veröffentlichte Wert des CPU-Sensordienstes ist nicht lesbar.": "The published value of the CPU sensor service cannot be read.",
-  "Die CPU-Temperatur misst der EmberDeck-Dienst derzeit nur bei Intel-Prozessoren.": "The EmberDeck service currently measures the CPU temperature only on Intel processors.",
+  "Die CPU-Temperatur misst der EmberDeck-Dienst bei Intel-Prozessoren und AMD Ryzen (ab Zen).": "The EmberDeck service measures the CPU temperature on Intel processors and AMD Ryzen (Zen and later).",
   "Für die CPU-Temperatur fehlt der Treiber PawnIO. Das EmberDeck-Setup installiert ihn mit: Setup erneut ausführen (Reparieren).": "The PawnIO driver for the CPU temperature is missing. The EmberDeck setup installs it: run the setup again (Repair).",
   "Der CPU-Sensordienst läuft. Der Treiber liefert noch keine gültige Package-Temperatur.": "The CPU sensor service is running. The driver delivers no valid package temperature yet.",
   "FPS braucht die Windows-Gruppe „Leistungsprotokollbenutzer“.": "FPS need the Windows group “Performance Log Users”.",

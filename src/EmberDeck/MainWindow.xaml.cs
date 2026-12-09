@@ -308,6 +308,7 @@ public partial class MainWindow : Window
                 "audio.default" => SetDefaultAudio(args),
                 "media.control" => await ControlMediaAsync(args),
                 "audio.spectrum" => SetSpectrum(args),
+                "network.ping" => SetPing(args),
                 "weather.search" => await _weather.SearchAsync(args["name"]?.GetValue<string>() ?? "", Loc.English ? "en" : "de"),
                 "weather.read" => await _weather.ReadAsync(args),
                 "shortcut.run" => await RunShortcutAsync(args),
@@ -558,6 +559,9 @@ public partial class MainWindow : Window
     private object FocusWindow(JsonNode args) { _windows.Focus(args["id"]!.GetValue<string>()); return true; }
     private object MoveWindowTo(JsonNode args) { _windows.MoveTo(args["id"]!.GetValue<string>(), args["monitorId"]!.GetValue<string>()); return true; }
     private object SetSpectrum(JsonNode args) { _spectrum.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
+    /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
+    /// without it EmberDeck sends no pings at all.</summary>
+    private object SetPing(JsonNode args) { _network.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
     private object Minimize() { WindowState = WindowState.Minimized; return true; }
     /// <summary>Hotkey: hide EmberDeck (minimise) or bring it back without stealing focus from a game.</summary>
     private object ToggleWindow() { if (WindowState == WindowState.Minimized) { ShowActivated = false; WindowState = WindowState.Normal; RestoreDisplay(); } else WindowState = WindowState.Minimized; return true; }

@@ -60,7 +60,7 @@ public sealed class InstallOptions
 }
 
 /// <summary>
-/// PawnIO: the signed driver through which the EmberDeck service reads the CPU temperature (Intel). Not shipped with
+/// PawnIO: the signed driver through which the EmberDeck service reads the CPU temperature (Intel, AMD Ryzen). Not shipped with
 /// EmberDeck: Setup downloads exactly this official release, checks size, SHA-256 and the Authenticode signer, keeps it
 /// locked and lets the elevated engine run it silently after checking the hash again (installer/EmberDeck.iss).
 /// </summary>
@@ -87,14 +87,15 @@ public static class PawnIoDriver
         return false;
     }
 
-    /// <summary>The service reads the package temperature of Intel processors only.</summary>
-    public static bool IntelCpu()
+    /// <summary>The service reads the package temperature of Intel processors and AMD Ryzen (Zen, family 17h, and
+    /// later); only there is the driver worth downloading.</summary>
+    public static bool SupportedCpu()
     {
         try
         {
             using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
             using var key = root.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-            return key?.GetValue("VendorIdentifier") as string == "GenuineIntel";
+            return EmberDeck.Services.CpuSample.Supported(key?.GetValue("VendorIdentifier") as string, key?.GetValue("Identifier") as string);
         }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException) { return false; }
     }
@@ -266,17 +267,37 @@ public static class Engine
         return Path.Combine(folder, "setup.log");
     }
 
-    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; }
+    public sealed class Result { public int ExitCode; public string LogPath = ""; public string? Error; public bool Cancelled; }
+
+    /// <summary>Asks a running installation to stop: before copying it ends without changes; while a new installation
+    /// copies, the engine rolls back what it copied (installer/EmberDeck.iss, CheckCancel).</summary>
+    public sealed class CancelSignal
+    {
+        internal string? File;
+        public bool Requested { get; private set; }
+        public void Request()
+        {
+            Requested = true;
+            try { if (File != null) System.IO.File.WriteAllText(File, "cancel"); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Exit codes of the Inno engine that mean "cancelled": 2 before, 5 during the installation, 7 when
+    /// PrepareToInstall stopped because a cancel was asked for.</summary>
+    public static bool IsCancelExit(int code, bool requested) => code is 2 or 5 || (requested && code == 7);
 
     /// <summary>
     /// Runs the Inno engine silently. Progress and stages come from the progress file the engine writes
     /// (see Report in installer/EmberDeck.iss). For all users the engine is started elevated (UAC).
     /// </summary>
-    public static async Task<Result> InstallAsync(PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token)
+    public static async Task<Result> InstallAsync(PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token, CancelSignal? cancel = null)
     {
         var engineLock = ExtractEngine(payload);
         var engine = engineLock.Name;
         var folder = Path.GetDirectoryName(engine)!;
+        cancel ??= new CancelSignal();
+        cancel.File = Path.Combine(folder, "cancel.txt");
+        if (cancel.Requested) cancel.Request();
         // PawnIO (CPU temperature) only for all users; without it, or offline, the installation simply goes on.
         FileStream? pawnIo = null;
         if (options.PawnIo && options.AllUsers && !payload.TestBuild && !PawnIoDriver.Installed())
@@ -284,7 +305,15 @@ public static class Engine
             progress.Report((-1, "driver-download"));
             pawnIo = await PawnIoDriver.DownloadAsync(token).ConfigureAwait(true);
         }
-        try { return await RunEngineAsync(engine, folder, payload, options, progress, token, pawnIo?.Name).ConfigureAwait(true); }
+        // Cancelled while the driver was downloading: the engine is not started at all.
+        if (cancel.Requested || token.IsCancellationRequested)
+        {
+            pawnIo?.Dispose();
+            engineLock.Dispose();
+            try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            return new Result { ExitCode = 2, Cancelled = true, Error = CancelledText(options.Update) };
+        }
+        try { return await RunEngineAsync(engine, folder, payload, options, progress, token, pawnIo?.Name, cancel).ConfigureAwait(true); }
         finally
         {
             // Released only after the engine has finished; then the temporary folders go.
@@ -299,12 +328,15 @@ public static class Engine
         }
     }
 
-    private static async Task<Result> RunEngineAsync(string engine, string folder, PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token, string? pawnIo)
+    private static async Task<Result> RunEngineAsync(string engine, string folder, PayloadInfo payload, InstallOptions options, IProgress<(int percent, string stage)> progress, CancellationToken token, string? pawnIo, CancelSignal cancel)
     {
         var log = NewLogPath();
         var progressFile = Path.Combine(folder, "progress.txt");
-        var args = new List<string> { "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/NOAPPRESTART=1",
-            $"/LOG=\"{log}\"", $"/PROGRESSFILE=\"{progressFile}\"", $"/DIR=\"{options.Directory}\"",
+        // /SILENT with an invisible Inno window (/HIDDENUI=1) instead of /VERYSILENT: only then does Inno honour a cancel
+        // and roll back. /CANCELFILE is how this window asks; /ALLOWCANCEL only for a new installation, because Inno
+        // does not restore files an update has already replaced.
+        var args = new List<string> { "/SILENT", "/HIDDENUI=1", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOAPPRESTART=1",
+            $"/LOG=\"{log}\"", $"/PROGRESSFILE=\"{progressFile}\"", $"/DIR=\"{options.Directory}\"", $"/CANCELFILE=\"{cancel.File}\"",
             // Messages from the engine and the uninstaller follow the language chosen in this window.
             "/LANG=" + L.InnoName };
         // An update keeps the earlier choices (Inno remembers them); a new installation passes the options.
@@ -312,23 +344,27 @@ public static class Engine
         if (!options.Update) args.Add($"/TASKS=\"{(options.DesktopIcon ? "desktopicon" : "")}\"");
         if (!payload.TestBuild) args.Add(options.AllUsers ? "/ALLUSERS" : "/CURRENTUSER");
         if (pawnIo != null) args.Add($"/PAWNIO=\"{pawnIo}\"");
+        if (!options.Update) args.Add("/ALLOWCANCEL=1");
         var start = new ProcessStartInfo(engine, string.Join(" ", args)) { UseShellExecute = true, WorkingDirectory = folder };
         if (options.AllUsers && !payload.TestBuild) start.Verb = "runas";
         Process process;
         try { process = Process.Start(start) ?? throw new InvalidOperationException(L.T("Setup konnte nicht gestartet werden.", "Setup could not be started.")); }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
+            if (cancel.Requested) return new Result { ExitCode = 2, LogPath = log, Cancelled = true, Error = CancelledText(options.Update) };
             return new Result { ExitCode = -1223, LogPath = log, Error = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”.") };
         }
         var read = 0;
         while (!process.HasExited)
         {
-            await Task.Delay(150, token).ConfigureAwait(true);
+            // Not cancellable through the token: once started, the engine finishes or rolls back by itself (CancelSignal).
+            await Task.Delay(150).ConfigureAwait(true);
             read = ReadProgress(progressFile, read, progress);
         }
         ReadProgress(progressFile, read, progress);
         var result = new Result { ExitCode = process.ExitCode, LogPath = log };
-        if (result.ExitCode != 0) result.Error = ErrorText(result.ExitCode, progressFile, log);
+        if (result.ExitCode != 0 && IsCancelExit(result.ExitCode, cancel.Requested)) { result.Cancelled = true; result.Error = CancelledText(options.Update); }
+        else if (result.ExitCode != 0) result.Error = ErrorText(result.ExitCode, progressFile, log);
         return result;
     }
 
@@ -340,6 +376,7 @@ public static class Engine
         foreach (var line in lines.Skip(alreadyRead))
         {
             if (line.StartsWith("progress ") && int.TryParse(line.Substring(9), out var p)) progress.Report((p, "copying"));
+            else if (line == "cancelled") progress.Report((-1, "cancelling"));
             else if (line.StartsWith("stage ")) progress.Report((-1, line.Substring(6)));
             else if (line == "done") progress.Report((100, "done"));
         }
@@ -360,13 +397,18 @@ public static class Engine
         return code switch
         {
             1 => L.T("Setup konnte nicht starten.", "Setup could not start."),
-            2 => L.T("Die Installation wurde abgebrochen.", "The installation was cancelled."),
+            // Inno Setup exit codes: 2/5 cancelled, 3/4 fatal error, 7 preparation stopped, 8 restart needed.
+            2 or 5 => L.T("Die Installation wurde abgebrochen.", "The installation was cancelled."),
             3 or 4 => L.T("Bei der Installation ist ein Fehler aufgetreten. Es wurde nichts Unvollständiges zurückgelassen, soweit Windows das zulässt.", "An error occurred during installation. Nothing incomplete was left behind, as far as Windows allows."),
-            5 => L.T("Windows muss neu gestartet werden, bevor EmberDeck installiert werden kann.", "Windows must restart before EmberDeck can be installed."),
-            8 => L.T("Die Installation konnte nicht vorbereitet werden.", "The installation could not be prepared."),
+            7 => L.T("Die Installation konnte nicht vorbereitet werden.", "The installation could not be prepared."),
+            8 => L.T("Windows muss neu gestartet werden, bevor EmberDeck installiert werden kann.", "Windows must restart before EmberDeck can be installed."),
             _ => L.T($"Die Installation endete mit Code {code}.", $"The installation ended with code {code}."),
         } + (File.Exists(log) ? L.T(" Einzelheiten stehen im Protokoll.", " Details are in the log.") : "");
     }
+
+    public static string CancelledText(bool update) => update
+        ? L.T("Das Update wurde abgebrochen, bevor Dateien ersetzt wurden. Die installierte Version bleibt unverändert.", "The update was cancelled before any file was replaced. The installed version stays as it was.")
+        : L.T("Es wurde nichts installiert; bereits kopierte Dateien wurden wieder entfernt. Du kannst die Installation jederzeit erneut starten.", "Nothing was installed; files that had already been copied were removed again. You can start the installation again at any time.");
 
     /// <summary>Same entry EmberDeck writes itself: starts with Windows, only when the panel is connected.</summary>
     public static void SetAutostart(string directory)

@@ -277,6 +277,8 @@ test("first-run setup", async () => {
   await page.locator(".setup-next").click();
   await page.waitForTimeout(1500);
   await shot("setup-design");
+  // The same step on a small 7" panel: the preview gets the width (title above).
+  await viewport(800, 480); await page.waitForTimeout(1200); await shot("setup-design-800x480"); await viewport(1280, 720);
   if (wanted("setup-connections")) {
     // A copy without Home Assistant and Discord: the Connections step with the opened Discord guide.
     await page.evaluate(() => (window as any).__showcaseSetFresh(true));
@@ -311,6 +313,8 @@ test("panel sizes", async () => {
   await useProfile(demoProfile("balanced"));
   await page.waitForTimeout(5000);
   for (const [w, h] of [[1024, 600], [800, 480]]) { await viewport(w, h); await page.waitForTimeout(1200); await shot(`overview-${w}x${h}`); }
+  // Portrait panel: the Home page in its own 6 × 12 raster, arranged automatically from the landscape layout.
+  await viewport(600, 1024); await page.waitForTimeout(9000); await shot("overview-portrait-600x1024"); // graphs restart with the new raster
   await viewport(1280, 720);
 });
 
