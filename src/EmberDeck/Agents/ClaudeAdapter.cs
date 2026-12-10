@@ -27,19 +27,19 @@ public sealed class ClaudeAdapter : IDisposable
     public ClaudeAdapter(RequestBroker broker, NotificationCenter notifications) : this(broker, notifications, ObservationPipe) { }
     internal ClaudeAdapter(RequestBroker broker, NotificationCenter notifications, string observationPipe)
     {
-        _broker = broker; _telemetry = new(notifications);
+        _broker = broker; _telemetry = new(notifications); PersoClaudeSessions.Load(_telemetry.Sessions); // Perso: sessions kept across restarts
         _ = ListenAsync(_pipe, false); _ = ListenAsync(observationPipe, true);
     }
     public JsonNode Snapshot()
     {
-        lock (_gate) return JsonOptions.Node(new
+        lock (_gate) { PersoClaudeSessions.Save(_telemetry.Sessions); return JsonOptions.Node(new // Perso: save, see PersoClaudeSessions.cs
         {
             installed = FindExecutable() != null, auth = _auth?.DeepClone(), account = _account?.DeepClone(),
             status = _observationEnabled ? "Lokale Hooks eingerichtet" : _auth?["loggedIn"]?.GetValue<bool>() == true ? "CLI angemeldet" : "CLI nicht angemeldet",
             integration = "local-cli-hooks-statusline", observationEnabled = _observationEnabled, statusLineEnabled = _statusLineEnabled,
             telemetryAt = _telemetry.UpdatedAt, limits = _telemetry.CurrentLimits(), limitsAt = _telemetry.LimitsAt,
             sessions = _telemetry.Sessions.Values.OrderByDescending(x => x["updatedAt"]?.GetValue<DateTimeOffset>() ?? x["startedAt"]?.GetValue<DateTimeOffset>()).Select(x => x.DeepClone()).ToArray()
-        });
+        }); }
     }
     public async Task<JsonNode> ConfigureObservationAsync(bool enabled)
     {
