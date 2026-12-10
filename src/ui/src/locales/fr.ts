@@ -12,7 +12,7 @@ export const fr: Record<string, string> = {
   " · trifft gerade zu": " · s'applique en ce moment",
   " (du)": " (toi)",
   " Bei einer Installation für alle Benutzer fragt Windows dabei um Erlaubnis.": " Pour une installation pour tous les utilisateurs, Windows demande l'autorisation.",
-  " Claude-Limits werden beim Start, alle 15 Minuten und mit „Aktualisieren“ über eine Mini-Anfrage der CLI gelesen und bei jeder EmberDeck-Sitzung mitgeliefert.": " Les limites de Claude sont lues au démarrage, toutes les 15 minutes et avec « Actualiser » via une mini-requête du CLI, et sont fournies avec chaque session EmberDeck.",
+  " Claude-Limits werden beim Start, alle 15 Minuten und mit „Aktualisieren“ über eine Mini-Anfrage der CLI gelesen und bei jeder EmberDeck-Sitzung mitgeliefert.": " Les limites de Claude sont lues au démarrage, toutes les 5 minutes et avec « Actualiser » via une mini-requête du CLI, et sont fournies avec chaque session EmberDeck.",
   " löschen": " supprimer",
   " Mit http:// geht er unverschlüsselt durchs Netzwerk; https:// verwenden, wenn Home Assistant es anbietet.": " Avec http://, il circule en clair sur le réseau ; utilise https:// si Home Assistant le propose.",
   " und ": " et ",

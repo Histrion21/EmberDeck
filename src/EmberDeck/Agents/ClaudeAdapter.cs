@@ -282,7 +282,8 @@ public sealed class ClaudeAdapter : IDisposable
     {
         // A --data-dir test copy (tests, showcase) never spends the person's Claude usage on this request.
         if (AppPaths.TestCopy) return false;
-        if (!force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromMinutes(15)) return false;
+        // Perso: every 5 minutes instead of 15 (about 1.6k Haiku tokens per probe).
+        if (!force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromMinutes(5)) return false;
         if (force && DateTimeOffset.UtcNow - _limitsProbe < TimeSpan.FromSeconds(30)) return false;
         if (Interlocked.Exchange(ref _probing, 1) == 1) return false;
         var mcp = Path.Combine(AppPaths.Root, "claude-limits-mcp.json");
