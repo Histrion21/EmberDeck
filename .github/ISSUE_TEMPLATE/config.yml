@@ -6,6 +6,9 @@ contact_links:
   - name: Questions and help
     url: https://github.com/morty8170/EmberDeck/discussions
     about: Ask how something works or share your setup. / Fragen und Austausch.
+  - name: Community chat on Discord
+    url: https://discord.gg/T2rCt2Tjvh
+    about: Help forum, setups, ideas with voting and the Beta Lab (optional). / Hilfe, Setups und Ideen, auch auf Deutsch.
   - name: Documentation
     url: https://github.com/morty8170/EmberDeck/tree/main/docs
     about: Getting started, user guide, integrations, troubleshooting and FAQ.

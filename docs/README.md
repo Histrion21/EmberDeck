@@ -15,5 +15,8 @@
 
 EmberDeck speaks English and German. The guides quote the labels of the English interface; the pictures show it too.
 
+Questions, setups and ideas: the optional [EmberDeck community on Discord](https://discord.gg/T2rCt2Tjvh) (English and
+German).
+
 Project files: [README](../README.md) · [Deutsch](../README.de.md) · [Changelog](../CHANGELOG.md) ·
 [Security](../SECURITY.md) · [Contributing](../CONTRIBUTING.md) · [Third-party notices](../THIRD_PARTY_NOTICES.md)

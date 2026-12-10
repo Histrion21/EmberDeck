@@ -1,0 +1,80 @@
+# Announces published releases in the EmberDeck Discord: stable releases in #announcements (pinging the opt-in
+# "Release Pings" role), pre-releases in the Beta Lab (#beta-builds).
+# No checkout, no third-party actions, no GITHUB_TOKEN permissions. The release text is read from the event file by
+# Node as data (never interpolated into a shell). Nothing runs for forks or pull requests: only `release: published`.
+# Repository secrets: DISCORD_RELEASE_WEBHOOK (required), DISCORD_BETA_WEBHOOK (optional).
+# Repository variable: DISCORD_RELEASE_ROLE (role id of "Release Pings", optional).
+name: discord-release
+on:
+  release:
+    types: [published]
+permissions: {}
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Post to Discord
+        env:
+          WEBHOOK_STABLE: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          WEBHOOK_BETA: ${{ secrets.DISCORD_BETA_WEBHOOK }}
+          ROLE_ID: ${{ vars.DISCORD_RELEASE_ROLE }}
+        run: |
+          node - <<'EOF'
+          const fs = require("fs");
+          const { release, repository } = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, "utf8"));
+          const beta = !!release.prerelease;
+          const hook = beta ? process.env.WEBHOOK_BETA : process.env.WEBHOOK_STABLE;
+          if (!hook) { console.log(beta ? "No beta webhook configured, skipping." : "No release webhook configured, skipping."); process.exit(0); }
+          const version = String(release.tag_name || "").replace(/^v/, "");
+          const role = /^\d{17,20}$/.test(process.env.ROLE_ID || "") && !beta ? process.env.ROLE_ID : null;
+
+          // Release notes: the "What's new" section, hard-wrapped lines joined, headings one level smaller.
+          let body = String(release.body || "").replace(/\r/g, "").replace(/<!--[\s\S]*?-->/g, "");
+          const m = body.match(/## What's new\n([\s\S]*?)(\n## |$)/);
+          if (m) body = m[1];
+          const lines = [];
+          for (const line of body.split("\n")) {
+            if (/^\s{2,}\S/.test(line) && lines.length && lines[lines.length - 1].trim()) lines[lines.length - 1] += " " + line.trim();
+            else lines.push(line.replace(/^#{2,4} /, "### "));
+          }
+          let notes = lines.join("\n").replace(/\n{3,}/g, "\n\n").trim();
+          const LIMIT = 2600;
+          if (notes.length > LIMIT) {
+            const cut = notes.lastIndexOf("\n", LIMIT);
+            notes = notes.slice(0, cut > 0 ? cut : LIMIT) + "\n\n*… more in the full release notes.*";
+          }
+          if (!notes) notes = "See the release notes on GitHub.";
+
+          const when = Math.floor(new Date(release.published_at || Date.now()).getTime() / 1000);
+          const head = [
+            role ? `<@&${role}>` : null,
+            beta ? `# 🧪 EmberDeck ${version} - test build` : `# EmberDeck ${version} is out`,
+            beta
+              ? `Pre-release from <t:${when}:D>. It can contain bugs - feedback welcome in the Beta Lab.`
+              : `Released <t:${when}:D> · updates install by themselves, or download the setup below.`,
+          ].filter(Boolean).join("\n");
+          const payload = {
+            username: beta ? "EmberDeck Beta" : "EmberDeck Releases",
+            flags: 1 << 15,
+            allowed_mentions: { parse: [], roles: role ? [role] : [] },
+            components: [{
+              type: 17, accent_color: beta ? 0xd63d8f : 0xff7a59,
+              components: [
+                { type: 10, content: head },
+                { type: 14, divider: true, spacing: 1 },
+                { type: 10, content: notes },
+                { type: 1, components: [
+                  { type: 2, style: 5, label: "Release notes", emoji: { name: "📝" }, url: release.html_url },
+                  { type: 2, style: 5, label: beta ? "Get the test build" : "Download", emoji: { name: "📦" }, url: beta ? release.html_url : `${repository.html_url}/releases/latest` },
+                ] },
+              ],
+            }],
+          };
+          (async () => {
+            const res = await fetch(`${hook}?wait=true&with_components=true`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+            if (!res.ok) { console.error(`Discord answered ${res.status}: ${(await res.text()).slice(0, 500)}`); process.exit(1); }
+            const msg = await res.json();
+            console.log(`Posted ${beta ? "pre-release" : "release"} ${version} (message ${msg.id}).`);
+          })();
+          EOF

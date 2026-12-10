@@ -20,6 +20,7 @@
   <a href="docs/getting-started.md">Erste Schritte</a> ·
   <a href="docs/README.md">Dokumentation</a> ·
   <a href="../../issues/new/choose">Problem melden</a> ·
+  <a href="https://discord.gg/T2rCt2Tjvh">Community auf Discord</a> ·
   <a href="README.md">English</a>
 </p>
 
@@ -27,6 +28,7 @@
   <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/morty8170/EmberDeck?include_prereleases&label=release&color=ff7a59" alt="Aktuelle Version"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-3a2f40" alt="Windows 10 und 11, 64 Bit">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3a2f40" alt="MIT-Lizenz"></a>
+  <a href="https://discord.gg/T2rCt2Tjvh"><img src="https://img.shields.io/badge/Discord-Community-5865F2?logo=discord&logoColor=white" alt="EmberDeck-Community auf Discord"></a>
   <a href="../../actions/workflows/build.yml"><img src="https://github.com/morty8170/EmberDeck/actions/workflows/build.yml/badge.svg" alt="Build-Status"></a>
 </p>
 

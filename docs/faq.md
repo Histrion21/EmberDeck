@@ -73,3 +73,8 @@ CPU temperature is not available, and FPS need a one-time unlock. There is no po
 **How can I help?**
 Report bugs and ideas as issues, help with testing on different panels, or contribute code: see
 [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+**Where can I ask questions or show my setup?**
+In the optional [EmberDeck community on Discord](https://discord.gg/T2rCt2Tjvh) (English and German): help forum,
+bug reports, feature requests with voting, setup showcase and a Beta Lab for test builds. You do not need Discord to
+use EmberDeck or to report problems; GitHub issues work the same.

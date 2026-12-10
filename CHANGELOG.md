@@ -6,6 +6,12 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- Official [EmberDeck community on Discord](https://discord.gg/T2rCt2Tjvh) (optional, English and German): help forum,
+  bug reports, feature requests with voting, setup showcase and a Beta Lab. Linked from both READMEs, the docs, the FAQ
+  and the issue chooser. Published releases are announced there automatically.
+
 ## [0.22.0] - 2026-12-10
 
 ### Added
