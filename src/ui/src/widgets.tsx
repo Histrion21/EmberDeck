@@ -926,7 +926,7 @@ export function AgentWidget({ widget, onOpen }: { widget: Widget; onOpen?: () =>
   const pending = requests.filter(r => !r.stale && r.agent === (provider === "codex" ? "Codex" : "Claude Code"));
   const path = session?.cwd.split(/[\\/]/).filter(Boolean).at(-1);
   return <div className="development-card">
-    <div className="development-status"><AgentBadge session={session}/><span>{path || state.status}</span></div>
+    <div className="development-status"><AgentBadge session={session}/><span>{path || t(state.status)}</span></div>
     <div className="development-task">
       <small>{session ? t("Aktuelle Sitzung") : t("Arbeitsbereich")}</small>
       <h3>{session?.title || t("Bereit für deine nächste Aufgabe")}</h3>
