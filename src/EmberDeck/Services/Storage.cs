@@ -23,7 +23,10 @@ public static class AppPaths
     public static bool Isolated => !string.Equals(Path.GetFullPath(Root), Path.GetFullPath(DefaultRoot), StringComparison.OrdinalIgnoreCase);
     /// <summary>A copy started with --data-dir (tests, showcase pictures, trying things out), not a portable copy.
     /// Such a copy sends no requests that use the person's AI subscriptions.</summary>
-    public static bool TestCopy => Isolated && !Portable;
+    public static bool TestCopy => Isolated && !Portable && !Perso;
+    /// <summary>Perso: started with --perso, the everyday personal build. Own data folder and no auto-update like a
+    /// test copy, but the Claude limits request is allowed.</summary>
+    public static bool Perso { get; private set; }
     public static string FilePath(string name) { Directory.CreateDirectory(Root); return Path.Combine(Root, name); }
     /// <summary>
     /// Chooses the data folder once at start-up, before anything reads or writes data: --data-dir=&lt;path&gt;
@@ -31,6 +34,7 @@ public static class AppPaths
     /// </summary>
     public static void Configure(IEnumerable<string> args, string baseDirectory)
     {
+        Perso = args.Contains("--perso");
         var explicitDir = args.FirstOrDefault(a => a.StartsWith("--data-dir=", StringComparison.Ordinal))?["--data-dir=".Length..].Trim('"');
         if (!string.IsNullOrWhiteSpace(explicitDir)) { Root = Path.GetFullPath(explicitDir); Portable = false; return; }
         if (File.Exists(Path.Combine(baseDirectory, PortableMarker))) { Root = Path.Combine(baseDirectory, "data"); Portable = true; return; }
