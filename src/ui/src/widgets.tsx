@@ -47,6 +47,7 @@ import {
   Check,
   EyeOff,
   X,
+  ListChecks,
 } from "lucide-react";
 import { appKey, mixerAppNames, mixerApps } from "./mixer";
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
@@ -82,6 +83,7 @@ import type {
   WidgetKind,
 } from "./types";
 import { language, locale, t } from "./i18n";
+import { RecentTasksWidget } from "./RecentTasksWidget";
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -107,6 +109,7 @@ const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: num
   micmute: Mic,
   dnd: BellOff,
   power: Power,
+  recenttasks: ListChecks, // Perso
   custom: Blocks,
 };
 export function WidgetIcon({ kind }: { kind: WidgetKind }) {
@@ -1380,5 +1383,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
       return <WindowsWidget />;
     case "notifications":
       return <NotificationsWidget onOpen={onOpen} />;
+    case "recenttasks": // Perso
+      return <RecentTasksWidget onOpen={onOpen} />;
   }
 }

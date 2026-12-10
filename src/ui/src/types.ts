@@ -48,6 +48,7 @@ export type WidgetKind =
   | "micmute"
   | "dnd"
   | "power"
+  | "recenttasks" // Perso
   | "custom";
 export const controlTiles = ["volume", "oled", "mic", "dnd", "lock", "sleep", "restart", "shutdown"] as const;
 export type ControlTile = (typeof controlTiles)[number];

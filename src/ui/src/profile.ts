@@ -19,6 +19,7 @@ import {validOnboarding} from "./onboarding/validate";
 import {validPlacement} from "./portrait";
 import {validMixerList} from "./mixer";
 import {isLanguage, localize, msg, t} from "./i18n";
+import { localizePersoWidgets, persoWidgetSpecs } from "./persoWidgetSpecs";
 
 export const widgetCatalog: Record<
   WidgetKind,
@@ -138,9 +139,11 @@ export const widgetCatalog: Record<
   micmute: { name: msg("Mikro stumm"), description: msg("Windows-Mikrofon mit einem Tipp stumm schalten."), minW: 2, minH: 2, w: 2, h: 2 },
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Mitteilungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
   custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
+  recenttasks: persoWidgetSpecs.recenttasks, // Perso: persoWidgetSpecs.ts
   power: { name: msg("PC-Aktionen"), description: msg("Sperren, Energiesparen, Neustart, Herunterfahren: als Gruppe oder einzelne Kachel."), minW: 2, minH: 2, w: 4, h: 2 },
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description"]);
+localizePersoWidgets(widgetCatalog);
 export const uid = () => crypto.randomUUID();
 export function newWidget(kind: WidgetKind, x = 0, y = 0): Widget {
   const spec = widgetCatalog[kind];

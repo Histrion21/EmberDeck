@@ -1,0 +1,31 @@
+// Perso: catalog entries (size and texts) of the widgets added in this fork. Pure data, no UI, so profile.ts can
+// import it. Texts are written here in all three languages so the official catalogs stay untouched.
+import { language } from "./i18n";
+
+export const say = (de: string, en: string, fr: string) => {
+  const current = language();
+  return current === "fr" ? fr : current === "en" ? en : de;
+};
+
+const texts = {
+  recenttasks: {
+    name: () => say("Letzte Aufgaben", "Recent tasks", "Tâches récentes"),
+    description: () => say(
+      "Die letzten Sitzungen von Claude Code und Codex; ein Tipp öffnet das KI-Center.",
+      "The latest Claude Code and Codex sessions; a tap opens the AI center.",
+      "Les dernières sessions Claude Code et Codex ; un appui ouvre le centre IA.",
+    ),
+  },
+};
+
+export const persoWidgetSpecs = {
+  recenttasks: { name: "", description: "", minW: 3, minH: 2, w: 4, h: 6 },
+};
+
+/** Call after the official catalog was localized: the texts follow the current language on every read. */
+export function localizePersoWidgets(catalog: Record<keyof typeof texts, { name: string; description: string }>) {
+  for (const [kind, entry] of Object.entries(texts) as [keyof typeof texts, (typeof texts)[keyof typeof texts]][]) {
+    Object.defineProperty(catalog[kind], "name", { enumerable: true, configurable: true, get: entry.name });
+    Object.defineProperty(catalog[kind], "description", { enumerable: true, configurable: true, get: entry.description });
+  }
+}

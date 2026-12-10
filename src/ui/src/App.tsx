@@ -600,7 +600,7 @@ export default function App() {
                 if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
                 setAudioFrom(kind === "mixer" ? widget.id : null);
                 const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
-                  discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
+                  discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", recenttasks: "agents", audiodevices: "audio",
                   volume: "audio", controls: "audio" } as const;
                 if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
               }}
