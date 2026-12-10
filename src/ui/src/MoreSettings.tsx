@@ -7,6 +7,7 @@ import { comboFromEvent, comboLabel, defaultHotkeys, hotkeyActions, hotkeyStatus
 import { validateProfile } from "./profile";
 import { gamingStats, modeLabels, modes, type GamingStat, type PageOptions, type Profile } from "./types";
 import { defaultGamingStats } from "./ModePages";
+import { CustomViewSettings } from "./customViews";
 import { labels, locale, msg, t } from "./i18n";
 const statLabels: Record<GamingStat, string> = labels({ fps: msg("FPS"), frametime: msg("Frametime"), cpu: msg("CPU-Last"), gpu: msg("GPU-Last"), ram: msg("RAM"), ping: msg("Ping"), cputemp: msg("CPU-Temperatur"), gputemp: msg("GPU-Temperatur"), vram: msg("VRAM") });
 
@@ -158,6 +159,7 @@ export function PageSettings() {
   const monitor = snapshot.monitors.find((m) => m.deviceName === snapshot.dashboardDeviceName);
   const brightness = profile.settings.viewBrightness ?? {};
   return <>
+    <CustomViewSettings />
     <h3>Gaming</h3>
     <p className="muted">{t("Bis zu sechs Werte über dem Artwork, in dieser Reihenfolge.")}</p>
     <div className="stat-picker">

@@ -47,6 +47,7 @@ import "./onboarding/setup.css";
 import {GlassSurface} from "./GlassSurface";
 import {MediaWidget, ShortcutsWidget} from "./widgets";
 import {ModePage} from "./ModePages";
+import { isFreeLayout } from "./customViews";
 import {
   AgentCenter,
   AudioDialog,
@@ -188,6 +189,8 @@ export default function App() {
   // in standby and with reduced motion; a hidden window does not render at all.
   const wallpaperPaused = mode === "gaming" || mode === "standby" || !!snapshot.game || profile.settings.reducedMotion;
   const pages = profile.layouts[mode];
+  // Perso: Start, or a view switched to a free layout (customViews.tsx), shows and edits its own grid.
+  const freeLayout = isFreeLayout(profile, mode);
   const safePageIndex = Math.min(pageIndex, pages.length - 1);
   const page = pages[safePageIndex];
   const goToPage = (index: number) => {
@@ -575,7 +578,7 @@ export default function App() {
             if (Date.now() - swallowTap.current < 450) { event.preventDefault(); event.stopPropagation(); swallowTap.current = 0; }
           }}
         >
-          {mode !== "standard" && !editing ? <ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /> : <>
+          {!freeLayout && !editing ? <ModePage mode={mode} onOpen={(next) => setPanel(next as Panel)} /> : <>
           <WidgetGrid
             // A new raster (landscape 12 × 6 ↔ portrait 6 × 12) needs a fresh GridStack instance: reusing the old
             // one with the other column count ends in an endless collision loop inside GridStack.
@@ -623,7 +626,7 @@ export default function App() {
         </main>
         {/* With more than one page: small dots between the dashboard and the dock (in the space of the dock's
             margin, so nothing moves). The current page is a short line. Swiping is the main way to switch. */}
-        {pages.length>1&&(mode==="standard"||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
+        {pages.length>1&&(freeLayout||editing)&&<div className="page-dots" role="group" aria-label={t("Seiten")}>
           {pages.map((item,index)=><button key={item.id} className={index===safePageIndex?"active":""} aria-label={t("Seite {v}: {name}", { v: index+1, name: item.name })} aria-current={index===safePageIndex?"page":undefined} onClick={()=>goToPage(index)}/>)}
         </div>}
           <GlassSurface className="top-actions deck-dock glass-container" role="navigation" aria-label={t("Hauptaktionen")} data-tour="dock">
@@ -672,7 +675,7 @@ export default function App() {
             onRerunSetup={() => void startRerun()} />}
           actions={
             <div className="settings-actions">
-              <button onClick={() => { setPanel(null); if (mode !== "standard") selectMode("standard"); setEditing(true); }}><Pencil/>{t("Layout anpassen")}</button>
+              <button onClick={() => { setPanel(null); if (!freeLayout) selectMode("standard"); setEditing(true); }}><Pencil/>{t("Layout anpassen")}</button>
               <button onClick={() => setPanel("hardware")}><Activity/>{t("Sensorstatus")}</button>
               <button onClick={() => void run("window.minimize")}><Minimize2/>{t("Minimieren")}</button>
               <button onClick={() => void run("window.close")}><X/>{t("EmberDeck beenden")}</button>
