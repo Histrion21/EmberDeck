@@ -512,7 +512,15 @@ public partial class MainWindow : Window
     private async Task<object> ConnectCodexAsync() { await _codex.ProbeAsync(); return _codex.Snapshot(); }
     private async Task<object> InterruptAsync(JsonNode args) { await _codex.InterruptAsync(args["sessionId"]!.GetValue<string>()); return true; }
     private async Task<object> ArchiveCodexAsync(JsonNode args) { await _codex.ArchiveAsync(args["sessionId"]!.GetValue<string>()); return true; }
-    private async Task<object> RefreshAgentsAsync() { await _codex.ProbeAsync(); await _claude.RefreshAsync(); await _claude.ProbeLimitsAsync(force: true); return true; }
+    // Perso: Claude is refreshed even when Codex fails (e.g. not installed); the Codex error is still reported afterwards.
+    private async Task<object> RefreshAgentsAsync()
+    {
+        Exception? codexError = null;
+        try { await _codex.ProbeAsync(); } catch (Exception ex) { codexError = ex; }
+        await _claude.RefreshAsync(); await _claude.ProbeLimitsAsync(force: true);
+        if (codexError != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(codexError);
+        return true;
+    }
     private async Task<object> AnswerAsync(JsonNode args) { await _requests.AnswerAsync(args["key"]!.GetValue<string>(), args["sessionId"]!.GetValue<string>(), args["connectionId"]!.GetValue<string>(), args); return true; }
     private object DismissStale() { _requests.DismissStale(); return true; }
     private object MarkNotifications() { _notifications.MarkRead(); return true; }
