@@ -22,8 +22,12 @@ export const persoWidgetSpecs = {
   recenttasks: { name: "", description: "", minW: 3, minH: 2, w: 4, h: 6 },
 };
 
+/** Perso size limits for official widgets: the clock fits in one row (time only, the date hides when too small). */
+const officialMinimums: Record<string, { minW?: number; minH?: number }> = { clock: { minH: 1 } };
+
 /** Call after the official catalog was localized: the texts follow the current language on every read. */
-export function localizePersoWidgets(catalog: Record<keyof typeof texts, { name: string; description: string }>) {
+export function localizePersoWidgets(catalog: Record<keyof typeof texts, { name: string; description: string }> & Record<string, { minW: number; minH: number }>) {
+  for (const [kind, limits] of Object.entries(officialMinimums)) if (catalog[kind]) Object.assign(catalog[kind], limits);
   for (const [kind, entry] of Object.entries(texts) as [keyof typeof texts, (typeof texts)[keyof typeof texts]][]) {
     Object.defineProperty(catalog[kind], "name", { enumerable: true, configurable: true, get: entry.name });
     Object.defineProperty(catalog[kind], "description", { enumerable: true, configurable: true, get: entry.description });

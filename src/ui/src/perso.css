@@ -1,0 +1,8 @@
+/* Perso styles (fork only), kept out of styles.css to avoid merge conflicts. */
+
+/* Clock one grid row high (see persoWidgetSpecs.ts): only the time, no date, less padding. */
+@container (max-height: 110px) {
+  .clock-content { padding: 4px 12px; }
+  .clock-content p { display: none; }
+  .clock-digits { font-size: calc(clamp(32px, 60cqh, 64px) * var(--font-scale)); line-height: 1; }
+}

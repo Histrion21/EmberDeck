@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Bot } from "lucide-react";
 import { useDeck } from "./DeckContext";
 import { t } from "./i18n";
+import "./perso.css";
 import { AgentBadge } from "./widgets";
 
 export function RecentTasksWidget({ onOpen }: { onOpen?: () => void }) {
