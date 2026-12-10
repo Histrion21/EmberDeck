@@ -10,6 +10,7 @@ export const frHost: Record<string, string> = {
   "Aufgabe beendet": "Tâche terminée",
   "Lokale Hooks eingerichtet": "Hooks locaux configurés",
   "CLI nicht angemeldet": "CLI non connecté",
+  "CLI angemeldet": "CLI connecté",
   "Discord wird geprüft.": "Vérification de Discord.",
   "Systemklänge": "Sons système",
   "Spiel": "Jeu",
