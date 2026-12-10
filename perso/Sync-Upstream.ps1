@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
   Récupère la dernière version officielle d'EmberDeck, la fusionne dans la branche perso, puis recompile.
 

@@ -1,4 +1,4 @@
-# Lance ta version perso d'EmberDeck avec un dossier de données séparé (C:\Dev\EmberDeck-devdata).
+﻿# Lance ta version perso d'EmberDeck avec un dossier de données séparé (C:\Dev\EmberDeck-devdata).
 # Ce mode ne touche pas à ton installation officielle et ne déclenche jamais de mise à jour automatique.
 param([string]$DataDir = 'C:\Dev\EmberDeck-devdata')
 
