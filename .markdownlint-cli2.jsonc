@@ -15,6 +15,8 @@
     "MD034": false
   },
   "globs": ["**/*.md"],
+  // Files git ignores (local work folders) are never published, so they are not checked either.
+  "gitignore": true,
   "ignores": [
     "**/node_modules/**", "artifacts/**", ".tools/**", ".claude/**", ".agents/**", "graphify-out/**", "src/**", "scripts/**",
     ".github/**", "AGENTS.md", "ARCHITECTURE.md", "BUGS.md", "CLAUDE.md", "DESIGN_SYSTEM.md", "HANDOFF.md",
