@@ -2,7 +2,8 @@ import type {Sensor} from "./types";
 
 const cpuTemperature = (sensor: Sensor) => sensor.kind === "Temperature" && /^\/(intelcpu|amdcpu)\//.test(sensor.id) && !/distance|tjmax/i.test(sensor.name);
 export function processorTemperature(sensors: Sensor[]) {
-  const candidates=sensors.filter(s=>cpuTemperature(s)&&s.value!==null);
+  // Perso: 0 °C means the sensor is not readable (no PawnIO driver / sensor service), not a real temperature.
+  const candidates=sensors.filter(s=>cpuTemperature(s)&&s.value!==null&&s.value>0);
   return candidates.find(s=>/package|tctl|tdie/i.test(s.name)) ?? candidates.find(s=>/core max|core average/i.test(s.name)) ?? candidates[0];
 }
 export function graphicsTemperature(sensors: Sensor[],group: string) {

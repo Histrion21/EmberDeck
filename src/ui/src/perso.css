@@ -49,3 +49,8 @@
 .perso-git-last { color: var(--muted); font-size: calc(12px * var(--font-scale)); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .perso-git-empty { display: flex; flex-direction: column; gap: 4px; font-size: calc(13px * var(--font-scale)); }
 .perso-git-empty small { overflow-wrap: anywhere; opacity: .7; }
+
+/* Hardware widget in "values and bars": also show the temperature (CPU, GPU) and the RAM detail under the value,
+   as the "history" display does (styles.css only shows them there). */
+.default-sensors:not(.graphs) .sensor-detail { display: block; margin: -2px 0 6px; color: #c4cfdf; font-size: calc(13px * var(--font-scale)); }
+.default-sensors:not(.graphs) .sensor-issue { display: block; margin: -2px 0 4px; min-height: 0; padding: 0; }
