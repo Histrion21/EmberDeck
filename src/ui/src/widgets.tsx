@@ -56,6 +56,8 @@ import { AudioDevicesWidget, CalendarWidget, HomeControlsWidget, NetworkWidget, 
 import { openGuidePage as openGuide } from "./GuidePage";
 
 import {processorTemperature,graphicsTemperature,defaultSensorIds} from "./hardware";
+import { persoVramId, persoVramSensor } from "./persoVram";
+import { PersoVramDetail } from "./PersoWidgets";
 import { forecastStart } from './weather';
 import { fitVoiceGrid, type VoiceLayout } from "./voice";
 export const stepLabel = (step: string | undefined) =>
@@ -436,6 +438,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           value: null,
         },
     );
+    if (!preferred?.length) { const vram = persoVramSensor(snapshot.sensors, defaults[1]); if (vram) selected.push(vram); } // Perso
     setSensors(selected);
     for (const sensor of selected)
       if (sensor.value !== null) {
@@ -494,6 +497,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           {category === "CPU" && temperature?.value == null && <button className="sensor-issue" onClick={onOpen}>{t("Temperatur fehlt · Details")}</button>}
           {temperature?.value != null && <span className="sensor-detail">{temperature.value.toLocaleString(locale(), {maximumFractionDigits: 0})} °C{/hot.?spot/i.test(temperature.name)?" · Hotspot":""}</span>}
           {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail ram" title={`${ramUsed.toFixed(1)} / ${Math.round(ramTotal)} ${t("GB")}`}>{ramUsed.toFixed(1)}<span className="ram-total"> / {Math.round(ramTotal)}</span> {t("GB")}</span>}
+          {sensor.id === persoVramId && <PersoVramDetail sensors={snapshot.sensors} gpuId={sensors[1]?.id ?? ""} />}
           {widget.config.display === "graph" ? (
             <Sparkline values={samples.current[sensor.id] ?? []} />
           ) : widget.config.display !== "numbers" && sensor.unit === "%" ? (

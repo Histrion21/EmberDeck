@@ -12,6 +12,8 @@ import { TodoWidget } from "./TodoWidget";
 import { ClaudeDayWidget } from "./ClaudeDay";
 import { GitFolderSetting, GitStatusWidget } from "./GitStatusWidget";
 import "./perso.css";
+import { t } from "./i18n";
+import { videoMemory } from "./persoVram";
 
 export const persoWidgetIcons: Record<PersoWidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   recenttasks: ListChecks,
@@ -36,4 +38,12 @@ export function PersoWidgetContent({ widget, onOpen }: { widget: Widget; onOpen?
 export function PersoWidgetSettings({ kind, draft, setDraft }: { kind: string; draft: WidgetConfig; setDraft: (config: WidgetConfig) => void }) {
   if (kind === "gitstatus") return <GitFolderSetting draft={draft} setDraft={setDraft} />;
   return null;
+}
+
+/** "7.2 / 16 Go" under the VRAM bar of the hardware widget (same look as the RAM detail). */
+export function PersoVramDetail({sensors, gpuId}: {sensors: import("./types").Sensor[]; gpuId: string}) {
+  const memory = videoMemory(sensors, gpuId);
+  if (!memory) return null;
+  const used = memory.used / 1024, total = Math.round(memory.total / 1024);
+  return <span className="sensor-detail ram" title={`${used.toFixed(1)} / ${total} ${t("GB")}`}>{used.toFixed(1)}<span className="ram-total"> / {total}</span> {t("GB")}</span>;
 }

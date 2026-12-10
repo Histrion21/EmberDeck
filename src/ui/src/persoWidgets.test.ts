@@ -50,3 +50,14 @@ describe("perso widgets", () => {
     expect([tomorrow.workedMs, Object.keys(tomorrow.sessions)]).toEqual([0, ["s3"]]);
   });
 });
+
+import { persoVramSensor } from "./persoVram";
+describe("perso VRAM row", () => {
+  const s = (id: string, name: string, value: number, unit = "MB") => ({ id, name, group: "RTX", kind: "SmallData", unit, value });
+  it("reads used / total of the GPU's own adapter", () => {
+    const row = persoVramSensor([s("/gpu-nvidia/0/smalldata/1", "GPU Memory Used", 4096), s("/gpu-nvidia/0/smalldata/2", "GPU Memory Total", 16384),
+      s("/gpu-amd/1/smalldata/1", "D3D Dedicated Memory Used", 100)], "/gpu-nvidia/0/load/0");
+    expect(row?.value).toBe(25);
+  });
+  it("is absent without memory values", () => expect(persoVramSensor([], "/gpu-nvidia/0/load/0")).toBeUndefined());
+});
