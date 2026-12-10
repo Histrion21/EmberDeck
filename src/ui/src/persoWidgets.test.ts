@@ -10,6 +10,12 @@ describe("perso widgets", () => {
     setLanguage("en");
     expect(widgetCatalog.recenttasks.name).toBe("Recent tasks");
   });
+  it("offers a small clock, 2 by 1 by default", () => {
+    setLanguage("fr");
+    expect(widgetCatalog.miniclock.name).toBe("Petite horloge");
+    const widget = newWidget("miniclock");
+    expect([widget.w, widget.h]).toEqual([2, 1]);
+  });
   it("keeps a Recent tasks widget through profile validation", () => {
     const profile = defaultProfile();
     profile.layouts.development[0].widgets = [newWidget("recenttasks", 8, 0)];

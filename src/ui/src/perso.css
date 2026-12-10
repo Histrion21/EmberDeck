@@ -6,3 +6,11 @@
   .clock-content p { display: none; }
   .clock-digits { font-size: calc(clamp(32px, 60cqh, 64px) * var(--font-scale)); line-height: 1; }
 }
+
+/* Small clock (perso widget "miniclock"): same look as the official clock (styles.css, [data-widget-kind="clock"]). */
+[data-widget-kind="miniclock"] .widget { background: linear-gradient(180deg, #493141, #83423f 45%, #ce7951 72%, #39303b); }
+[data-widget-kind="miniclock"] .widget-body { padding: 0; }
+.grid-stack:not(.editing) [data-widget-kind="miniclock"] .widget-drag-handle { position: absolute; inset: 0 0 auto; opacity: 0; height: 24px; z-index: 2; }
+.reduce-transparency [data-widget-kind="miniclock"] .widget { background: #30252b; }
+@media (prefers-reduced-transparency: reduce) { [data-widget-kind="miniclock"] .widget { background: #30252b; } }
+@media (forced-colors: active) { [data-widget-kind="miniclock"] .widget { background: Canvas; border: 1px solid CanvasText; } }

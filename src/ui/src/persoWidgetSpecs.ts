@@ -8,6 +8,14 @@ export const say = (de: string, en: string, fr: string) => {
 };
 
 const texts = {
+  miniclock: {
+    name: () => say("Kleine Uhr", "Small clock", "Petite horloge"),
+    description: () => say(
+      "Uhrzeit und Datum auf kleinem Raum.",
+      "Time and date in a small space.",
+      "L'heure et la date dans un petit espace.",
+    ),
+  },
   recenttasks: {
     name: () => say("Letzte Aufgaben", "Recent tasks", "Tâches récentes"),
     description: () => say(
@@ -20,6 +28,7 @@ const texts = {
 
 export const persoWidgetSpecs = {
   recenttasks: { name: "", description: "", minW: 3, minH: 2, w: 4, h: 6 },
+  miniclock: { name: "", description: "", minW: 2, minH: 1, w: 2, h: 1 },
 };
 
 /** Perso size limits for official widgets: the clock fits in one row (time only, the date hides when too small). */

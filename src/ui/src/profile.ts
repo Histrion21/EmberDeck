@@ -140,6 +140,7 @@ export const widgetCatalog: Record<
   dnd: { name: msg("Nicht stören"), description: msg("Pop-up-Mitteilungen mit einem Tipp pausieren."), minW: 2, minH: 2, w: 2, h: 2 },
   custom: { name: msg("Eigenes Widget"), description: msg("Im Baukasten zusammenstellen: Werte, Ringe, Verläufe, Knöpfe und Schalter mit eigenen Daten."), minW: 2, minH: 2, w: 4, h: 2 },
   recenttasks: persoWidgetSpecs.recenttasks, // Perso: persoWidgetSpecs.ts
+  miniclock: persoWidgetSpecs.miniclock,
   power: { name: msg("PC-Aktionen"), description: msg("Sperren, Energiesparen, Neustart, Herunterfahren: als Gruppe oder einzelne Kachel."), minW: 2, minH: 2, w: 4, h: 2 },
 };
 for (const entry of Object.values(widgetCatalog)) localize(entry, ["name", "description"]);

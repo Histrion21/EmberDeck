@@ -110,6 +110,7 @@ const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: num
   dnd: BellOff,
   power: Power,
   recenttasks: ListChecks, // Perso
+  miniclock: Clock3, // Perso
   custom: Blocks,
 };
 export function WidgetIcon({ kind }: { kind: WidgetKind }) {
@@ -1383,6 +1384,8 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
       return <WindowsWidget />;
     case "notifications":
       return <NotificationsWidget onOpen={onOpen} />;
+    case "miniclock": // Perso: the clock, smaller by default
+      return <ClockWidget widget={widget} />;
     case "recenttasks": // Perso
       return <RecentTasksWidget onOpen={onOpen} />;
   }

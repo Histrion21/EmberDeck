@@ -484,7 +484,7 @@ export function WidgetSettings({
           </div>
         </>
       )}
-      {widget.kind === "clock" && <>
+      {(widget.kind === "clock" || widget.kind === "miniclock") && <>
         <Toggle label={t("Sekunden anzeigen")} checked={draft.showSeconds ?? false} onChange={(showSeconds) => setDraft({ ...draft, showSeconds })} />
         <Toggle label={t("Datum anzeigen")} checked={draft.showDate ?? true} onChange={(showDate) => setDraft({ ...draft, showDate })} />
       </>}
