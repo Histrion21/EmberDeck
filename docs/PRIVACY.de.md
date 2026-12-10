@@ -57,7 +57,7 @@ Zusätzlich schreibt EmberDeck nur mit deiner Zustimmung außerhalb des Datenord
 | Deine Home-Assistant-Instanz (eingetragene Adresse) | Home Assistant verbunden | Token, Abfragen von Zuständen und Ereignissen, Umschalten von Entitäten. Bei `http://` unverschlüsselt im lokalen Netz (die Oberfläche weist darauf hin) |
 | `1.1.1.1` (Cloudflare, ICMP-Ping) und dein Router | alle 5 Sekunden, nur solange ein Ping angezeigt wird (Netzwerk-Widget, Ping-Kachel der Gaming-Ansicht oder ein gebautes Widget mit Ping-Wert); sonst nie | ein Ping ohne Inhalt; misst Latenz und Paketverlust |
 | `api.open-meteo.com`, `geocoding-api.open-meteo.com` | Wetter-Widget | gewählter Ort bzw. Koordinaten |
-| `discord.com` (OAuth) und Discord Desktop (lokale Pipe) | Discord eingerichtet | Client-ID und -Secret für den Zugang; Steuerbefehle nur lokal an Discord |
+| `discord.com` (OAuth) und Discord Desktop (lokale Pipe) | Discord eingerichtet | Client-ID und -Secret für den Zugang; Steuerbefehle nur lokal an Discord. Außerdem fragt EmberDeck die Discord-App nach deiner Serverliste, nur um auf dem PC zu sehen, ob du schon auf dem EmberDeck-Community-Server bist; im Profil bleibt nur, dass die Einladung erledigt ist |
 | `cdn.discordapp.com` | Discord-Symbole | Abruf öffentlicher Bilder |
 | `www.steamgriddb.com` | Spielebibliothek, nur mit eigenem Schlüssel | Spiel-IDs, SteamGridDB-Schlüssel; Abruf von Covern |
 | `cdn.cloudflare.steamstatic.com` | Spielebibliothek (Steam-Spiele) | Steam-App-IDs; Abruf öffentlicher Cover |

@@ -123,6 +123,7 @@ public sealed class SafetyTests : IDisposable
     [InlineData("guide-steamgriddb", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.md#games-and-fps")]
     [InlineData("guide-steamgriddb-de", "https://github.com/morty8170/EmberDeck/blob/main/docs/integrations.de.md#steamgriddb-spielcover")]
     [InlineData("steamgriddb-api", "https://www.steamgriddb.com/profile/preferences/api")]
+    [InlineData("community", "https://discord.gg/pysEp7V2RD")]
     public void InterfaceOpensOnlyFixedWebPages(string name, string url) => Assert.Equal(url, LauncherService.WebTarget(name));
     [Theory]
     [InlineData("https://attacker.example/")]

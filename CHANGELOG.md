@@ -6,6 +6,14 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **The Discord community in the app.** **Settings → Help & info → Community** and the guide pages for the optional
+  integrations open the optional EmberDeck server on Discord. A few days after the setup, a small card offers it once:
+  **Go to the Discord server** or **I'm already in** ends it, **Later** brings it back one last time after two weeks.
+  With the optional Discord connection set up, EmberDeck checks on your PC whether your account is already on the
+  server and then never shows the card; nothing is sent anywhere for this.
+
 ## [0.22.1] - 2026-12-10
 
 ### Added

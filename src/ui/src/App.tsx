@@ -39,6 +39,7 @@ import {Tour, type TourRun} from "./onboarding/Tour";
 import {HelpPanel} from "./onboarding/HelpPanel";
 import {chapterById, chaptersFor, firstTour, type TourAction} from "./onboarding/tourChapters";
 import {needsSetup, showWhatsNew} from "./onboarding/state";
+import {communityDone, communityLater, communityOfferDue, communityProgress} from "./onboarding/community";
 import {releaseFor} from "./onboarding/whatsNew";
 import {AutoUpdateCard, UpdateScreen, updateAvailable, updateModeOf} from "./onboarding/Updates";
 import {LoadErrorDialog} from "./onboarding/Recovery";
@@ -313,6 +314,23 @@ export default function App() {
     else update((p) => { p.settings.onboarding = { ...p.settings.onboarding, setup: "done", step: undefined, rerun: undefined, apply: undefined }; });
   };
   const markSeen = () => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, seenVersion: version }; });
+  // Invitation to the community server (onboarding/community.ts): once, days after the setup, never to a member, and
+  // never in a session that already showed the setup, the tour or what's new; at the earliest two minutes after start.
+  const community = profile.settings.onboarding?.community;
+  const discordMember = snapshot.discord?.community;
+  const [startedAt] = useState(Date.now);
+  const [busySession, setBusySession] = useState(false);
+  useEffect(() => { if (setupOpen || tourRun || hint !== null) setBusySession(true); }, [setupOpen, tourRun, hint]);
+  useEffect(() => {
+    if (!ready || loadError || setupOpen || editing) return;
+    const next = communityProgress(community, Date.now(), discordMember);
+    if (next) update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: next }; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, loadError, setupOpen, editing, community?.since, community?.done, discordMember]);
+  const now = Date.now();
+  const communityNotice = calm && !autoUpdate && !updateNotice && !busySession && now - startedAt > 120_000
+    && communityOfferDue(profile.settings.onboarding, now, discordMember);
+  const setCommunity = (change: typeof communityDone) => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, community: change(p.settings.onboarding?.community) }; });
   const openSettings = (tab: string) => { setSettingsTab(tab); setPanel("settings"); };
   // Widgets and dialogs ask for a settings section (e.g. the Home Assistant guide) through a window event.
   useEffect(() => {
@@ -769,6 +787,16 @@ export default function App() {
           {snapshot.update!.canInstall
             ? <button className="primary-button" onClick={() => void run("update.install")}>{t("Jetzt aktualisieren")}</button>
             : <button className="primary-button" onClick={() => void run("update.page")}>{t("Auf GitHub ansehen")}</button>}
+        </div>
+      </div>}
+      {communityNotice && <div className="hint-card" role="dialog" aria-label={t("EmberDeck-Community auf Discord")}>
+        <h2><DiscordLogo size={20} />{t("Komm in die EmberDeck-Community")}</h2>
+        <p>{t("Auf dem EmberDeck-Server bei Discord stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen. Der Link bleibt unter Einstellungen → Hilfe & Info.")}</p>
+        <div className="hint-card-actions">
+          <button className="secondary-button" onClick={() => { const last = community?.later !== undefined; setCommunity((c) => communityLater(c, Date.now())); if (!last) toast(t("EmberDeck fragt in zwei Wochen noch ein letztes Mal.")); }}>
+            {community?.later !== undefined ? t("Nein, danke") : t("Später")}</button>
+          <button className="secondary-button" onClick={() => setCommunity(communityDone)}>{t("Bin schon dabei")}</button>
+          <button className="primary-button" onClick={() => { setCommunity(communityDone); void run("system.open", { name: "community" }); }}>{t("Zum Discord-Server")}</button>
         </div>
       </div>}
       {tourRun && <Tour run={tourRun} onAction={tourAction} onMove={setTourRun}

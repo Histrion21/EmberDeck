@@ -2,6 +2,13 @@
 import { interests, setupSteps, type Onboarding } from "../types";
 
 const chapterIds = /^[a-z]{2,20}$/;
+const time = (v: unknown) => v === undefined || (typeof v === "number" && Number.isFinite(v) && v >= 0);
+function validCommunity(value: unknown) {
+  if (value === undefined) return true;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const c = value as Record<string, unknown>;
+  return time(c.since) && time(c.later) && (c.done === undefined || typeof c.done === "boolean");
+}
 /** Shape check used by validateProfile. */
 export function validOnboarding(value: unknown): value is Onboarding | undefined {
   if (value === undefined) return true;
@@ -9,7 +16,8 @@ export function validOnboarding(value: unknown): value is Onboarding | undefined
   const o = value as Record<string, unknown>;
   const tour = o.tour as Record<string, unknown> | undefined;
   const resume = tour?.resume as Record<string, unknown> | undefined;
-  return (o.setup === undefined || o.setup === "done" || o.setup === "skipped")
+  return validCommunity(o.community)
+    && (o.setup === undefined || o.setup === "done" || o.setup === "skipped")
     && (o.step === undefined || (setupSteps as readonly unknown[]).includes(o.step))
     && (o.path === undefined || o.path === "quick" || o.path === "custom")
     && (o.rerun === undefined || typeof o.rerun === "boolean")

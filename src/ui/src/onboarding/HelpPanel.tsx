@@ -1,8 +1,9 @@
-// "Hilfe & Info" in the settings: setup and tour again, single tour chapters, what's new, a check of every
-// connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
+// "Hilfe & Info" in the settings: setup and tour again, single tour chapters, the community server, what's new, a
+// check of every connection with the place to fix it, backup-first resets, the diagnostic report and facts about this copy.
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, FileDown, FolderOpen, Play, RotateCcw, Wand2 } from "lucide-react";
 import { useDeck } from "../DeckContext";
+import { DiscordLogo } from "../DeckIcons";
 import { applyStyle } from "../themes";
 import type { Profile } from "../types";
 import { applyPreset, capabilitiesFrom, presetById } from "./presets";
@@ -71,6 +72,14 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
       {chapters.map((c) => <button key={c.id} onClick={() => onStartTour([c.id])}>
         <strong>{c.name}</strong><small>{c.summary}</small>{done.has(c.id) && <CheckCircle2 size={18} aria-label={t("angesehen")} />}
       </button>)}
+    </div>
+    <div className="section-divider" />
+    <h3>{t("Community")}</h3>
+    <p className="muted">{snapshot.discord?.community
+      ? t("Du bist schon auf dem EmberDeck-Server bei Discord. Dort stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen.")
+      : t("Fragen, Ideen oder ein Fehler? Auf dem EmberDeck-Server bei Discord kannst du direkt mitreden, und neue Versionen werden dort angekündigt.")}</p>
+    <div className="help-actions">
+      <button className="secondary-button" onClick={() => void run("system.open", { name: "community" })}><DiscordLogo size={18} />{t("Discord-Server öffnen")}</button>
     </div>
     <div className="section-divider" />
     <h3>{t("Neu in Version")}{" "}{latest.version}</h3>

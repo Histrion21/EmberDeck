@@ -137,6 +137,7 @@ export function GuidePage({ topic, onClose }: { topic: GuidePageTopic; onClose: 
       <p className="guide-note"><small>{t(notes[topic])}</small></p>
       <div className="button-row">
         <button className="secondary-button" onClick={() => web(browserGuide)}><BookOpen size={16} />{t("Ausführliche Anleitung im Browser")}<ExternalLink size={16} /></button>
+        <button className="secondary-button" onClick={() => web("community")}><DiscordLogo size={16} />{t("Hilfe auf dem Discord-Server")}<ExternalLink size={16} /></button>
         <button className="primary-button" onClick={onClose}>{connected ? t("Fertig") : t("Später")}</button>
       </div>
     </div>

@@ -202,6 +202,10 @@ Fehlerberichte und Ideen sind willkommen: [Issue öffnen](../../issues/new/choos
 Tokens, Adressen oder persönliche Daten. EmberDeck wird von einer Person in der Freizeit gepflegt; Antworten können
 dauern. Für Code-Beiträge: [CONTRIBUTING.md](CONTRIBUTING.md) und [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
+Fragen und Setups passen auch in die freiwillige [EmberDeck-Community auf Discord](https://discord.gg/T2rCt2Tjvh). Die
+App verlinkt sie unter **Einstellungen → Hilfe & Info → Community** und bietet sie einmal von selbst an, nie wenn sie
+sieht, dass du schon Mitglied bist ([Details](docs/user-guide.md#community), Englisch).
+
 ## Lizenz und Dank
 
 EmberDeck steht unter der [MIT-Lizenz](LICENSE). Es baut auf .NET, WPF und WebView2, React, TypeScript, GridStack,

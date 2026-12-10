@@ -140,5 +140,15 @@ public sealed class HardwareTests : IDisposable
     [InlineData("../123")]
     public void DiscordRejectsNonNumericChannelIds(string id) =>
         Assert.Throws<InvalidDataException>(() => DiscordConnection.Snowflake(JsonValue.Create(id)));
+    [Theory]
+    [InlineData("""{"guilds":[{"id":"100","name":"A"},{"id":"1580582861747261584","name":"EmberDeck"}]}""", true)]
+    [InlineData("""{"guilds":[{"id":"100","name":"A"}]}""", false)]
+    [InlineData("""{"guilds":[{"id":1580582861747261584}]}""", false)]
+    [InlineData("""{"guilds":[]}""", false)]
+    [InlineData("""{}""", false)]
+    public void CommunityMembershipComesFromDiscordsServerList(string json, bool member) =>
+        Assert.Equal(member, DiscordConnection.IsCommunityMember(JsonNode.Parse(json)));
+    [Fact]
+    public void CommunityMembershipIsUnknownWithoutAnswer() => Assert.False(DiscordConnection.IsCommunityMember(null));
     public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
 }

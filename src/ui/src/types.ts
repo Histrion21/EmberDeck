@@ -312,6 +312,16 @@ export interface Onboarding {
   tour?: { done: string[]; dismissed?: boolean; resume?: { chapter: string; step: number } };
   /** Version whose "what's new" was shown. */
   seenVersion?: string;
+  /** Invitation to the community server (see community.ts): times in ms since 1970. */
+  community?: CommunityOffer;
+}
+export interface CommunityOffer {
+  /** First start with the invitation after the setup; it waits a few days from here. */
+  since?: number;
+  /** "Später" once: shown again at the earliest from this time, and only this one more time. */
+  later?: number;
+  /** Joined, already a member or declined: never offered by itself again (the link stays in Hilfe & Info). */
+  done?: boolean;
 }
 export interface Sensor {
   id: string;
@@ -433,6 +443,8 @@ export interface DiscordState {
   user?: {id: string; username: string; global_name?: string; avatar?: string | null; avatarData?: string | null};
   voice?: {id: string; name: string; guild_id?: string; voice_states?: DiscordVoiceMember[]};
   audio?: {mute: boolean; deaf: boolean; input?: {volume: number}; output?: {volume: number}};
+  /** Whether the signed-in account is on the EmberDeck community server (checked locally by the host); null = unknown. */
+  community?: boolean | null;
 }
 export interface Game { id: string; title: string; source: string; process: string; artwork?: string }
 export interface Place { id: number; name: string; latitude: number; longitude: number; admin1?: string; country?: string }

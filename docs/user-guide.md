@@ -263,6 +263,18 @@ completely.
 
 What the check sends is described in the [privacy notes](PRIVACY.md#update-check).
 
+## Community
+
+**Settings → Help & info → Community → Open the Discord server** opens the optional EmberDeck server on Discord in
+your browser; the guide pages for the integrations have the same link (**Help on the Discord server**). A few days
+after the setup, a small card offers it once by itself:
+
+- **Go to the Discord server** or **I'm already in**: the card never comes back.
+- **Later**: it comes back one last time after two weeks; then it says **No, thanks** instead of **Later**.
+- With the optional [Discord connection](integrations.md#discord) set up, EmberDeck sees on your PC whether your
+  account is already on the server. Then the card never appears and **Help & info** says you are already there.
+  Nothing is sent anywhere for this.
+
 ## Settings overview
 
 The search field at the top of the settings finds any setting, also with typos, without umlauts and with other words
@@ -285,6 +297,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
 | Security & compatibility | Which EmberDeck parts Windows blocks (confirmed or suspected), Smart App Control and SmartScreen state, code signature, Windows Security, diagnostic report ([details](windows-security.md)) |
-| Help & info | Tour, setup, what's new (summary and every change), updates, connection check, diagnostic report, reset, data folder, licences |
+| Help & info | Tour, setup, community server on Discord, what's new (summary and every change), updates, connection check, diagnostic report, reset, data folder, licences |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

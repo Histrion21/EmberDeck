@@ -197,6 +197,10 @@ Bug reports and ideas are welcome: [open an issue](../../issues/new/choose) and 
 and personal data. EmberDeck is maintained by one person in their spare time, so answers can take a while. Code
 contributions: [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
+Questions and setups also fit the optional [EmberDeck community on Discord](https://discord.gg/T2rCt2Tjvh). The app
+links it under **Settings → Help & info → Community** and offers it once by itself, never when it sees that you are
+already a member ([details](docs/user-guide.md#community)).
+
 ## License and credits
 
 EmberDeck is released under the [MIT License](LICENSE). It builds on .NET, WPF and WebView2, React, TypeScript,

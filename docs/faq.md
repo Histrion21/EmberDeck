@@ -76,5 +76,11 @@ Report bugs and ideas as issues, help with testing on different panels, or contr
 
 **Where can I ask questions or show my setup?**
 In the optional [EmberDeck community on Discord](https://discord.gg/T2rCt2Tjvh) (English and German): help forum,
-bug reports, feature requests with voting, setup showcase and a Beta Lab for test builds. You do not need Discord to
-use EmberDeck or to report problems; GitHub issues work the same.
+bug reports, feature requests with voting, setup showcase and a Beta Lab for test builds. In the app, the link is
+under **Settings → Help & info → Community**. You do not need Discord to use EmberDeck or to report problems; GitHub
+issues work the same.
+
+**Why does EmberDeck show a card about Discord?**
+It offers the community server once, a few days after the setup, and one last time two weeks after **Later**.
+**I'm already in** or **Go to the Discord server** ends it for good. With the optional Discord connection, EmberDeck
+sees on your PC that you are already a member and never shows it. Details: [user guide](user-guide.md#community).

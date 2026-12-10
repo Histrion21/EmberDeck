@@ -26,6 +26,11 @@ public sealed partial class DiscordConnection : IDisposable
     // Voice channel the speaking and voice-state events are subscribed for.
     private static readonly string[] ChannelEvents = ["SPEAKING_START", "SPEAKING_STOP", "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE"];
     private string? _subscribedChannel;
+    // The official EmberDeck community server. Compared only here with the server list Discord already reports over
+    // the local connection, so the dashboard does not invite someone who is already a member; nothing is sent anywhere.
+    internal const string CommunityGuild = "1580582861747261584";
+    private bool? _community;
+    private DateTimeOffset _communityChecked;
     private readonly HashSet<string> _speaking = [];
     private readonly Lock _speakingLock = new();
 
@@ -53,7 +58,8 @@ public sealed partial class DiscordConnection : IDisposable
             var audio = await RequestAsync("GET_VOICE_SETTINGS", new { });
             await FollowChannelAsync(voice?["id"]?.GetValue<string>());
             await AddAvatarsAsync(voice);
-            _state = JsonOptions.Node(new { ready = true, user = SelfWithAvatar(), voice, audio, message = (string?)null });
+            await CheckCommunityAsync();
+            _state = JsonOptions.Node(new { ready = true, user = SelfWithAvatar(), voice, audio, community = _community, message = (string?)null });
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or InvalidDataException or HttpRequestException or JsonException)
         {
@@ -108,6 +114,20 @@ public sealed partial class DiscordConnection : IDisposable
         try { foreach (var evt in ChannelEvents) await RequestAsync("SUBSCRIBE", new { channel_id = channel }, evt); }
         catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }
     }
+
+    // Once per connection, and again every 10 minutes while not a member (someone may join in between). A refused or
+    // slow answer only leaves the membership unknown; it never breaks the voice connection.
+    private async Task CheckCommunityAsync()
+    {
+        if (_community == true || DateTimeOffset.UtcNow - _communityChecked < TimeSpan.FromMinutes(10)) return;
+        _communityChecked = DateTimeOffset.UtcNow;
+        try { _community = IsCommunityMember(await RequestAsync("GET_GUILDS", new { })); }
+        catch (Exception ex) when (ex is InvalidDataException or TimeoutException) { Log.Error("discord-guilds", ex); }
+    }
+
+    /// <summary>True when Discord's server list (GET_GUILDS) contains the EmberDeck community server.</summary>
+    internal static bool IsCommunityMember(JsonNode? data) =>
+        data?["guilds"] is JsonArray guilds && guilds.Any(g => g?["id"] is JsonValue id && id.TryGetValue<string>(out var value) && value == CommunityGuild);
 
     private void ClearSpeaking()
     {
@@ -357,6 +377,8 @@ public sealed partial class DiscordConnection : IDisposable
             _ = ReadLoopAsync(pipe);
             var auth = await RequestAsync("AUTHENTICATE", new { access_token = _token });
             _user = auth?["user"]?.DeepClone();
+            // Another Discord account may be signed in now: ask for its server list again.
+            _community = null; _communityChecked = default;
             _subscribedChannel = null; ClearSpeaking();
             try { await RequestAsync("SUBSCRIBE", new { }, "VOICE_CHANNEL_SELECT"); }
             catch (InvalidDataException ex) { Log.Error("discord-subscribe", ex); }

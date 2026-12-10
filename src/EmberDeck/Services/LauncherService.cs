@@ -123,7 +123,8 @@ public static class LauncherService
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
     /// <summary>Fixed web pages the interface may open in the default browser: the setup guides for the optional
-    /// integrations (English or German) and the Discord Developer Portal. Only these names, never a URL from the interface.</summary>
+    /// integrations (English or German), the Discord Developer Portal and the invite to the EmberDeck community server.
+    /// Only these names, never a URL from the interface.</summary>
     internal static string? WebTarget(string name) => name switch
     {
         "guide-ha" => Guide("integrations.md", "home-assistant"),
@@ -136,6 +137,8 @@ public static class LauncherService
         "guide-security-de" => Guide("windows-security.de.md", "intelligente-app-steuerung"),
         "discord-portal" => "https://discord.com/developers/applications",
         "steamgriddb-api" => "https://www.steamgriddb.com/profile/preferences/api",
+        // Permanent invite (never expires, no use limit) made for the app, so the server statistics show joins from here.
+        "community" => "https://discord.gg/pysEp7V2RD",
         _ => null,
     };
     private static string Guide(string file, string anchor) => $"https://github.com/{UpdateService.Repository}/blob/main/docs/{file}#{anchor}";

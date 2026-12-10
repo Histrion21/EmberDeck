@@ -1666,4 +1666,16 @@ export const en: Record<string, string> = {
   "So findest du die Einstellung:": "This is where to find the setting:",
   "Wichtig vor dem Ausschalten:": "Important before turning it off:",
   "Das senkt den Schutz für alle Programme auf diesem PC, nicht nur für EmberDeck. EmberDeck braucht keinen ausgeschalteten Schutz, um grundsätzlich zu funktionieren.": "It lowers the protection for every program on this PC, not just for EmberDeck. EmberDeck does not need the protection turned off to work in general.",
+  // Community server on Discord (Hilfe & Info, guide pages, the one-time invitation)
+  "Community": "Community",
+  "Du bist schon auf dem EmberDeck-Server bei Discord. Dort stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen.": "You are already on the EmberDeck server on Discord. That is where you ask questions, share ideas, report bugs and hear about new versions.",
+  "Fragen, Ideen oder ein Fehler? Auf dem EmberDeck-Server bei Discord kannst du direkt mitreden, und neue Versionen werden dort angekündigt.": "Questions, ideas or a bug? On the EmberDeck server on Discord you can join the conversation, and new versions are announced there.",
+  "Discord-Server öffnen": "Open the Discord server",
+  "Hilfe auf dem Discord-Server": "Help on the Discord server",
+  "EmberDeck-Community auf Discord": "EmberDeck community on Discord",
+  "Komm in die EmberDeck-Community": "Join the EmberDeck community",
+  "Auf dem EmberDeck-Server bei Discord stellst du Fragen, teilst Ideen, meldest Fehler und erfährst von neuen Versionen. Der Link bleibt unter Einstellungen → Hilfe & Info.": "On the EmberDeck server on Discord you can ask questions, share ideas, report bugs and hear about new versions. The link stays under Settings → Help & info.",
+  "EmberDeck fragt in zwei Wochen noch ein letztes Mal.": "EmberDeck will ask one last time in two weeks.",
+  "Bin schon dabei": "I'm already in",
+  "Zum Discord-Server": "Go to the Discord server",
 };
