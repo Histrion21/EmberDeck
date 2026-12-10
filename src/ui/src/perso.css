@@ -14,3 +14,8 @@
 .reduce-transparency [data-widget-kind="miniclock"] .widget { background: #30252b; }
 @media (prefers-reduced-transparency: reduce) { [data-widget-kind="miniclock"] .widget { background: #30252b; } }
 @media (forced-colors: active) { [data-widget-kind="miniclock"] .widget { background: Canvas; border: 1px solid CanvasText; } }
+
+/* Per-clock style (ClockStyle.tsx): the font comes through --clock-font, set on the frame. */
+.perso-clock { height: 100%; }
+.perso-clock.has-color .clock-content .clock-digits { color: var(--perso-clock-color); }
+.perso-clock.has-weight .clock-content .clock-digits { font-weight: var(--perso-clock-weight); }

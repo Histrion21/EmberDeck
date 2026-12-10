@@ -62,6 +62,7 @@ import {
 import { defaultControlTiles, GameCover, WidgetIcon, type LibraryGame } from "./widgets";
 import {GlassSurface} from "./GlassSurface";
 import { BackgroundSources, LookSettings, ThemeSettings } from "./ThemeSettings";
+import { ClockStyleSettings } from "./ClockStyle";
 import { cardStyleLabels, cardStyles } from "./themes";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "./MoreSettings";
 import { powerActions } from "./PowerWidget";
@@ -487,6 +488,7 @@ export function WidgetSettings({
       {(widget.kind === "clock" || widget.kind === "miniclock") && <>
         <Toggle label={t("Sekunden anzeigen")} checked={draft.showSeconds ?? false} onChange={(showSeconds) => setDraft({ ...draft, showSeconds })} />
         <Toggle label={t("Datum anzeigen")} checked={draft.showDate ?? true} onChange={(showDate) => setDraft({ ...draft, showDate })} />
+        <ClockStyleSettings draft={draft} setDraft={setDraft} />
       </>}
       {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
         options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}

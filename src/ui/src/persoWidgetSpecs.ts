@@ -1,6 +1,8 @@
 // Perso: catalog entries (size and texts) of the widgets added in this fork. Pure data, no UI, so profile.ts can
 // import it. Texts are written here in all three languages so the official catalogs stay untouched.
 import { language } from "./i18n";
+import { validColor, validFont } from "./themes";
+import type { WidgetConfig } from "./types";
 
 export const say = (de: string, en: string, fr: string) => {
   const current = language();
@@ -41,4 +43,21 @@ export function localizePersoWidgets(catalog: Record<keyof typeof texts, { name:
     Object.defineProperty(catalog[kind], "name", { enumerable: true, configurable: true, get: entry.name });
     Object.defineProperty(catalog[kind], "description", { enumerable: true, configurable: true, get: entry.description });
   }
+}
+
+// Perso: own style of each clock widget (UI in ClockStyle.tsx).
+export interface ClockStyle { font?: string; color?: string; weight?: number }
+const weights = [300, 500, 700, 900] as const;
+export type WithClockStyle = WidgetConfig & { persoClock?: unknown };
+
+/** The valid part of a widget's clock style. */
+export function clockStyle(config: WidgetConfig): ClockStyle {
+  const value = (config as WithClockStyle).persoClock;
+  if (!value || typeof value !== "object") return {};
+  const { font, color, weight } = value as Record<string, unknown>;
+  return {
+    ...(typeof font === "string" && validFont(font) ? { font } : {}),
+    ...(validColor(color) ? { color: color as string } : {}),
+    ...(typeof weight === "number" && (weights as readonly number[]).includes(weight) ? { weight } : {}),
+  };
 }

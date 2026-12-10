@@ -84,6 +84,7 @@ import type {
 } from "./types";
 import { language, locale, t } from "./i18n";
 import { RecentTasksWidget } from "./RecentTasksWidget";
+import { ClockStyleFrame } from "./ClockStyle";
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -1339,7 +1340,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "game":
       return <GameWidget />;
     case "clock":
-      return <ClockWidget widget={widget} />;
+      return <ClockStyleFrame widget={widget}><ClockWidget widget={widget} /></ClockStyleFrame>;
     case "weather":
       return <WeatherWidget />;
     case "sensors":
@@ -1385,7 +1386,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
     case "notifications":
       return <NotificationsWidget onOpen={onOpen} />;
     case "miniclock": // Perso: the clock, smaller by default
-      return <ClockWidget widget={widget} />;
+      return <ClockStyleFrame widget={widget}><ClockWidget widget={widget} /></ClockStyleFrame>;
     case "recenttasks": // Perso
       return <RecentTasksWidget onOpen={onOpen} />;
   }
