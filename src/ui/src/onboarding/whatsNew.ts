@@ -12,6 +12,32 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.21.1", [
+    "Der OLED-Schutz funktioniert wieder, auch wenn die Intelligente App-Steuerung von Windows eingeschaltet ist: Der schwarze Bildschirm läuft jetzt in EmberDeck selbst statt in einem zweiten Programm.",
+    "Blockiert Windows einen Programmstart (zum Beispiel über eine Starter-Kachel oder beim Update), sagt EmberDeck das jetzt verständlich statt mit der rohen Windows-Meldung.",
+  ], [
+    "OLED protection works again when Windows Smart App Control is on: the black screen now runs inside EmberDeck itself instead of in a second program.",
+    "When Windows blocks a program from starting (for example from a shortcut tile or during an update), EmberDeck now says so in plain words instead of Windows' raw message.",
+  ], {
+    de: {
+      changed: [
+        "Blockiert Windows einen Programmstart (Intelligente App-Steuerung, App Control for Business oder AppLocker), erklären Dashboard, Update und Setup das in verständlichen Worten statt mit der rohen Windows-Meldung.",
+      ],
+      fixed: [
+        "Der OLED-Schutz startet kein zweites EmberDeck mehr. Bei eingeschalteter Intelligenter App-Steuerung konnte Windows diesen zweiten Start verweigern („Eine Anwendungssteuerungsrichtlinie hat diese Datei blockiert“), und der Monitor blieb hell. Klicken, Esc, der Notfall-Hotkey und die Sicherheitsabschaltung nach fünf Sekunden funktionieren wie bisher.",
+        "Der Hinweis auf dem schwarzen Bildschirm nennt jetzt den gewählten Notfall-Hotkey, und ein schon belegter Hotkey wird gemeldet, statt dass der Schutz still nicht startet.",
+      ],
+    },
+    en: {
+      changed: [
+        "When Windows blocks a program from starting (Smart App Control, App Control for Business or AppLocker), the dashboard, the update and the setup now explain it in plain words instead of showing Windows' raw message.",
+      ],
+      fixed: [
+        "OLED protection no longer starts a second copy of EmberDeck. With Smart App Control on, Windows could refuse that second start (“An Application Control policy has blocked this file”) and the monitor stayed lit. Click, Esc, the emergency hotkey and the five-second safety stop work as before.",
+        "The hint on the black screen now names the emergency hotkey you chose, and a hotkey that is already taken is reported instead of the protection silently not starting.",
+      ],
+    },
+  }),
   release("0.21.0", [
     "Sperren, Energiesparen, Neu starten und Herunterfahren fragen jetzt überall vorher nach, auch in der Menüleiste; ein versehentlicher Doppeltipp kann nichts mehr auslösen.",
     "EmberDeck läuft im Infobereich neben der Uhr statt in der Taskleiste. Ein Klick auf das Symbol zeigt oder versteckt das Deck.",
