@@ -12,6 +12,38 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.22.0", [
+    "Neu unter Einstellungen → Sicherheit & Kompatibilität: EmberDeck zeigt, ob Windows einzelne Teile blockiert, etwa durch die Intelligente App-Steuerung, und ob das bestätigt oder nur vermutet ist.",
+    "Mit einer Anleitung und einer Taste, die direkt die richtige Seite der Windows-Sicherheit öffnet. EmberDeck selbst ändert nie eine Windows-Sicherheitseinstellung.",
+    "Das Setup erklärt eine eingeschaltete Intelligente App-Steuerung vor der Installation; installieren kannst du trotzdem.",
+  ], [
+    "New under Settings → Security & compatibility: EmberDeck shows whether Windows blocks any of its parts, for example through Smart App Control, and whether that is confirmed or only suspected.",
+    "With a guide and a button that opens the right page in Windows Security. EmberDeck itself never changes a Windows security setting.",
+    "The setup explains Smart App Control before installing if it is on; you can install anyway.",
+  ], {
+    de: {
+      added: [
+        "Einstellungen → Sicherheit & Kompatibilität zeigt, welche EmberDeck-Teile Windows wirklich blockiert (EmberDeck starten, CPU-Sensordienst, Deinstallation und nach einem echten Versuch Update-Installer, Bibliotheken oder Programme aus Kacheln) und ob das bestätigt oder nur vermutet ist. Dazu der Zustand von Intelligenter App-Steuerung und SmartScreen, die Code-Signatur, eine Anleitung, „Windows-Sicherheit öffnen“, „Erneut prüfen“ und ein Diagnosebericht.",
+        "Ein nachweislich blockierter Teil bekommt einen Eintrag in der Mitteilungszentrale (Quelle „Windows“, ohne Pop-up), der von selbst verschwindet, wenn der Teil wieder geht. Ein blockierter Programmstart oder ein blockiertes Update bietet „Details“; „Hilfe & Info“ zeigt den Windows-Schutz bei den Verbindungen.",
+        "Das Setup prüft die Intelligente App-Steuerung: Ist sie ein, zeigt „Installieren“ zuerst einen kurzen Hinweis, dazu eine eigene Anleitung; „Trotzdem installieren“ fragt einmal nach und installiert dann.",
+        "Neue Anleitung „Windows-Sicherheit und EmberDeck“ (Deutsch und Englisch).",
+      ],
+      changed: [
+        "Das Release kann alle Programmdateien, den Dienst, Installer, Deinstaller und Setup mit einem Code-Signing-Zertifikat signieren und prüft jede Signatur. Das bleibt aus, bis ein Zertifikat da ist.",
+      ],
+    },
+    en: {
+      added: [
+        "Settings → Security & compatibility shows which EmberDeck parts Windows actually blocks (starting EmberDeck, the CPU sensor service, uninstalling, and after a real attempt the update installer, libraries or programs from tiles) and whether that is confirmed or only suspected. Also the state of Smart App Control and SmartScreen, the code signature, a guide, “Open Windows Security”, “Check again” and a diagnostic report.",
+        "A part proven blocked gets one notice in the notification centre (source “Windows”, no pop-up) that disappears by itself when the part works again. A blocked program start or update offers “Details”; Help & info lists Windows protection among the connections.",
+        "The setup checks Smart App Control: if it is on, Install first shows a short note with a separate guide; Install anyway asks once and then installs.",
+        "New guide “Windows security and EmberDeck” (English and German).",
+      ],
+      changed: [
+        "The release can sign every program file, the service, installer, uninstaller and setup with a code-signing certificate and checks each signature. It stays off until a certificate exists.",
+      ],
+    },
+  }),
   release("0.21.1", [
     "Der OLED-Schutz funktioniert wieder, auch wenn die Intelligente App-Steuerung von Windows eingeschaltet ist: Der schwarze Bildschirm läuft jetzt in EmberDeck selbst statt in einem zweiten Programm.",
     "Blockiert Windows einen Programmstart (zum Beispiel über eine Starter-Kachel oder beim Update), sagt EmberDeck das jetzt verständlich statt mit der rohen Windows-Meldung.",
