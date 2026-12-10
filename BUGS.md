@@ -25,6 +25,8 @@
 
 ## Fixed
 
+- Unreleased: A window that opened while OLED protection was on (for example a Windows error message) appeared above
+  the black screen and stayed there; the black screen now moves back in front within half a second.
 - Unreleased: OLED protection failed with "An Application Control policy has blocked this file" when Smart App
   Control refused the second `EmberDeck.exe` it started; the black screen now runs inside EmberDeck itself, and the app
   no longer starts any of its own files.

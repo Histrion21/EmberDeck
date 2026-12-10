@@ -12,6 +12,22 @@ const release = (version: string, de: string[], en: string[], details?: { de: Re
     get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.22.1", [
+    "Der OLED-Schutz bleibt vorne: Fenster, die später aufgehen, etwa eine Windows-Fehlermeldung, verdecken den schwarzen Bildschirm nicht mehr.",
+  ], [
+    "OLED protection stays in front: windows that open later, such as a Windows error message, no longer cover the black screen.",
+  ], {
+    de: {
+      fixed: [
+        "Ein Fenster, das bei aktivem OLED-Schutz aufging, etwa eine Windows-Fehlermeldung („git.exe – Application Error“) oder der Dialog eines anderen Programms, lag über dem schwarzen Bildschirm und blieb dort. Jetzt kommt der schwarze Bildschirm innerhalb einer halben Sekunde wieder nach vorne, ohne den Fokus zu nehmen.",
+      ],
+    },
+    en: {
+      fixed: [
+        "A window that opened while OLED protection was on, such as a Windows error message (“git.exe - Application Error”) or another program's dialog, appeared above the black screen and stayed there. The black screen now moves back in front within half a second, without taking the focus.",
+      ],
+    },
+  }),
   release("0.22.0", [
     "Neu unter Einstellungen → Sicherheit & Kompatibilität: EmberDeck zeigt, ob Windows einzelne Teile blockiert, etwa durch die Intelligente App-Steuerung, und ob das bestätigt oder nur vermutet ist.",
     "Mit einer Anleitung und einer Taste, die direkt die richtige Seite der Windows-Sicherheit öffnet. EmberDeck selbst ändert nie eine Windows-Sicherheitseinstellung.",

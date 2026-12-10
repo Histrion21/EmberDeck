@@ -226,9 +226,10 @@ completely.
   Click or tap the black screen, press <kbd>Esc</kbd> or the emergency hotkey
   <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> to end it. The black screen says so when it starts and
   whenever the mouse moves, and while it runs the deck shows **End OLED protection** (**OLED-Schutz beenden**) above
-  the menu bar, whatever widgets are on the page. Removing the widget that started it ends it as well. If EmberDeck
-  closes, the black screen goes with it; if EmberDeck stops responding, the black screen disappears by itself after
-  five seconds. EmberDeck never blacks out the only active screen.
+  the menu bar, whatever widgets are on the page. Removing the widget that started it ends it as well. Windows that
+  open later, such as error messages, cannot cover the black screen: it moves back in front within half a second. If
+  EmberDeck closes, the black screen goes with it; if EmberDeck stops responding, the black screen disappears by itself
+  after five seconds. EmberDeck never blacks out the only active screen.
 
 ## Profiles, backups and resetting
 

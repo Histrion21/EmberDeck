@@ -169,7 +169,7 @@ internal sealed class OledOverlay : Window
     private readonly bool _exitOnInput;
     private readonly OledHeartbeat _heartbeat;
     private uint _lastInput;
-    private IntPtr _hotkeyWindow;
+    private IntPtr _hotkeyWindow, _handle;
     private readonly System.Windows.Controls.TextBlock _hint;
     private DateTime _hintUntil = DateTime.UtcNow.AddSeconds(10);
     private System.Windows.Point? _lastMouse;
@@ -204,7 +204,8 @@ internal sealed class OledOverlay : Window
             var showHint = DateTime.UtcNow < _hintUntil;
             _hint.Visibility = showHint ? Visibility.Visible : Visibility.Hidden;
             Cursor = showHint ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
-            if (_heartbeat.Lost || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && LastInputTime() != _lastInput)) Close();
+            if (_heartbeat.Lost || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && LastInputTime() != _lastInput)) { Close(); return; }
+            KeepOnTop();
         };
         KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
         Closed += (_, _) => { _timer.Stop(); if (_hotkeyWindow != IntPtr.Zero) UnregisterHotKey(_hotkeyWindow, HotkeyId); _hotkeyWindow = IntPtr.Zero; };
@@ -221,12 +222,23 @@ internal sealed class OledOverlay : Window
         if (RegisterHotKey(handle, HotkeyId, 0x4007, key)) _hotkeyWindow = handle;
         else throw new InvalidOperationException($"Der Notfall-Hotkey Strg + Alt + Umschalt + {(char)key} ist schon belegt. Wähle in den Einstellungen der OLED-Kachel einen anderen Buchstaben.");
         MonitorService.Place(this, monitor);
+        _handle = handle;
         _lastInput = LastInputTime();
         _timer.Start();
     }
 
+    /// <summary>Windows puts every newly shown always-on-top window above the ones already there, so an error box
+    /// ("git.exe - Application Error") or another program's dialog would otherwise stay visible on the protected screen.
+    /// Each tick moves the black window back to the top of that layer, without taking focus.</summary>
+    private void KeepOnTop()
+    {
+        // HWND_TOPMOST; SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
+        if (_handle != IntPtr.Zero) SetWindowPos(_handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010 | 0x0200);
+    }
+
     private static uint LastInputTime() { var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input); return input.Time; }
     [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr handle, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hwnd, int id);

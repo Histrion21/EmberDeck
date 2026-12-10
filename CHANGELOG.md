@@ -12,6 +12,12 @@ behaviour; a patch version (0.x.y) only fixes things.
   bug reports, feature requests with voting, setup showcase and a Beta Lab. Linked from both READMEs, the docs, the FAQ
   and the issue chooser. Published releases are announced there automatically.
 
+### Fixed
+
+- **OLED protection** now stays in front. A window that opened later, such as a Windows error message ("git.exe -
+  Application Error") or another program's dialog, appeared above the black screen and stayed there. The black screen
+  now moves back in front within half a second, without taking the focus.
+
 ## [0.22.0] - 2026-12-10
 
 ### Added
