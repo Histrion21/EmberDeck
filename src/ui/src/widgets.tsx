@@ -81,7 +81,7 @@ import type {
   Widget,
   WidgetKind,
 } from "./types";
-import { locale, t } from "./i18n";
+import { language, locale, t } from "./i18n";
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -887,7 +887,7 @@ export function RateLimit({
       <div className="meter"><span style={{ width: `${used}%` }} /></div>
       {reset && (
         <small>
-          {t("Reset")}{" "}{sameDay ? "um " : ""}
+          {t("Reset")}{" "}{sameDay ? ({ de: "um ", en: "at ", fr: "à " } as const)[language()] : ""}
           {reset.toLocaleString(locale(), sameDay ? { hour: "2-digit", minute: "2-digit" } : { weekday: "short", hour: "2-digit", minute: "2-digit" })}
         </small>
       )}

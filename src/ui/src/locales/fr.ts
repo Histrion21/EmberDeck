@@ -1073,7 +1073,7 @@ export const fr: Record<string, string> = {
   "Regenschauer": "Averses",
   "Reihenfolge und Regeln": "Ordre et règles",
   "Reines Schwarz, schont OLED-Panels.": "Noir pur, ménage les écrans OLED.",
-  "Reset": "Réinitialiser",
+  "Reset": "Réinitialisation",
   "Ring": "Anneau",
   "Rückgängig": "Annuler",
   "Ruhezustand": "Mettre en veille prolongée",
