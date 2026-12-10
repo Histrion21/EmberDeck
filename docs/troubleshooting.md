@@ -15,6 +15,7 @@ direct way to the fix for several of them.
 - [A token, key or secret is rejected](#a-token-key-or-secret-is-rejected)
 - [The screen stays black (OLED protection)](#the-screen-stays-black-oled-protection)
 - [The taskbar disappeared from the panel](#the-taskbar-disappeared-from-the-panel)
+- [EmberDeck is not in the taskbar](#emberdeck-is-not-in-the-taskbar)
 - [Updating does not work](#updating-does-not-work)
 - [Restore my dashboards or start over](#restore-my-dashboards-or-start-over)
 - [Reporting a problem](#reporting-a-problem)
@@ -41,8 +42,9 @@ Windows, so do not switch it off just for EmberDeck. A signed build may follow l
   [download it from Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/)).
 - **Nothing happens at sign-in:** autostart only opens EmberDeck when the chosen panel is connected, and waits up to
   30 seconds for Windows to find it. Connect the panel and start EmberDeck from the Start menu.
-- **It is already running:** EmberDeck runs once per data folder. Look for its window on the panel, or use your
-  show/hide hotkey if you set one.
+- **It is already running:** EmberDeck runs once per data folder and lives in the notification area next to the clock
+  (perhaps under **Show hidden icons**), not in the taskbar. Click its icon, or start EmberDeck again from the Start
+  menu: both bring the running deck back. A show/hide hotkey works as well, if you set one.
 - **Still nothing:** open `%LOCALAPPDATA%\EmberDeck\emberdeck.log`. It contains only error types and areas, no
   personal content, and helps when you [report a problem](#reporting-a-problem).
 
@@ -125,6 +127,13 @@ ends it:
 
 That is intended: while the panel is a secondary screen, EmberDeck hides the Windows taskbar on it. Turn it off in
 **Settings → Windows & monitor**. Turning it off and uninstalling EmberDeck restore your previous Windows setting.
+
+## EmberDeck is not in the taskbar
+
+Since 0.21.0 EmberDeck runs from the notification area next to the clock instead of the taskbar. Windows may put new
+icons under **Show hidden icons** (the small arrow); drag the EmberDeck icon next to the clock to keep it visible.
+Click it to show or hide the deck. For a taskbar button as before, turn on **Also show in the taskbar**
+(**Auch in der Taskleiste anzeigen**) under **Settings → Windows & monitor**.
 
 ## Updating does not work
 

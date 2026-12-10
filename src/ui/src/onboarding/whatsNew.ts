@@ -3,11 +3,65 @@
 // `items` returns the list in the interface language.
 import { language } from "../i18n";
 
-export interface Release { version: string; de: string[]; en: string[]; readonly items: string[] }
-const release = (version: string, de: string[], en: string[]): Release =>
-  ({ version, de, en, get items() { return language() === "en" ? this.en : this.de; } });
+// `details` (from 0.20.0 on) is the full list for Hilfe & Info, grouped like the changelog: new, changed, fixed.
+export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: string[] }
+export interface Release { version: string; de: string[]; en: string[]; details?: { de: ReleaseDetails; en: ReleaseDetails };
+  readonly items: string[]; readonly sections: ReleaseDetails | undefined }
+const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }): Release =>
+  ({ version, de, en, details, get items() { return language() === "en" ? this.en : this.de; },
+    get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
 
 export const releases: Release[] = [
+  release("0.21.0", [
+    "Sperren, Energiesparen, Neu starten und Herunterfahren fragen jetzt überall vorher nach, auch in der Menüleiste; ein versehentlicher Doppeltipp kann nichts mehr auslösen.",
+    "EmberDeck läuft im Infobereich neben der Uhr statt in der Taskleiste. Ein Klick auf das Symbol zeigt oder versteckt das Deck.",
+    "Der große Mixer zeigt nur die Apps, die du im Mixer-Widget ausgewählt hast; die Hardwarewerte sind in jeder Widgetgröße groß und werden nicht mehr abgeschnitten.",
+  ], [
+    "Lock, sleep, restart and shut down now ask first everywhere, also in the menu bar; an accidental double tap can no longer trigger anything.",
+    "EmberDeck runs in the notification area next to the clock instead of the taskbar. Clicking its icon shows or hides the deck.",
+    "The large mixer shows only the apps chosen in the mixer widget; the hardware values are large in every widget size and no longer cut off.",
+  ], {
+    de: {
+      added: [
+        "EmberDeck läuft im Infobereich neben der Uhr (eventuell unter „Ausgeblendete Symbole“) statt mit einer Schaltfläche in der Taskleiste. Ein Klick auf das Symbol zeigt oder versteckt das Deck, das Menü des Symbols bietet „EmberDeck anzeigen“ und „EmberDeck beenden“.",
+        "Wer die Taskleisten-Schaltfläche behalten möchte: Einstellungen → Windows & Monitor → „Auch in der Taskleiste anzeigen“.",
+        "EmberDeck erneut starten (Startmenü, Desktop) holt ein verstecktes Deck zurück, statt nichts zu tun.",
+        "Im großen Mixer zeigt „Alle Apps zeigen“ bei Bedarf auch die ausgeblendeten Apps.",
+      ],
+      changed: [
+        "Sperren, Energiesparen, Ruhezustand, Abmelden, Neu starten und Herunterfahren fragen immer vorher nach: in der Menüleiste, im Widget „PC-Aktionen“, in der PC-Steuerung und bei Bausteinen aus dem Widget-Baukasten. Nur „Bildschirme aus“ läuft sofort (jede Eingabe weckt sie).",
+        "Die Bestätigung lässt sich erst nach einem kurzen Moment drücken, und „Abbrechen“ ist vorausgewählt. So kann ein doppelter Tipp auf die Schaltfläche nichts mehr auslösen. Der globale Hotkey zum Sperren bleibt sofort (wie Win+L).",
+        "Hardware-Widget: Werte, Temperatur und Speicher richten sich nach dem Platz jeder einzelnen CPU-, GPU- und RAM-Karte und sind dadurch in jeder Widgetgröße groß. Die Temperatur darf in eine zweite Zeile umbrechen, statt abgeschnitten zu werden. Auch die Listenansicht mit eigenen Sensoren hat größere Werte.",
+        "Neuigkeiten in Hilfe & Info sind ausführlicher: neben der Kurzfassung alle Änderungen, sortiert nach Neu, Geändert und Behoben.",
+        "Die festen Ansichten (Gaming, Medien, Entwicklung, Discord Stream, Standby) nutzen die etwas größere Schrift aus 0.20 jetzt ebenfalls durchgehend.",
+      ],
+      fixed: [
+        "Die Rückfrage vor Herunterfahren, Neustart und Co. ist gegen schnelle Doppeltipps abgesichert: Ein zweiter Tipp kann sie weder bestätigen noch unbemerkt wieder schließen.",
+        "Das Mixer-Widget zeigte bei „+2“ im großen Mixer alle Apps, auch die im Widget abgewählten.",
+        "Das Discord-Logo für Server ohne eigenes Logo saß in der Kanalliste nicht in der Mitte.",
+      ],
+    },
+    en: {
+      added: [
+        "EmberDeck runs in the notification area next to the clock (perhaps under “Show hidden icons”) instead of with a taskbar button. Clicking the icon shows or hides the deck; its menu offers “Show EmberDeck” and “Quit EmberDeck”.",
+        "To keep the taskbar button: Settings → Windows & monitor → “Also show in the taskbar”.",
+        "Starting EmberDeck again (Start menu, desktop) brings a hidden deck back instead of doing nothing.",
+        "In the large mixer, “Show all apps” shows the hidden apps as well when you need them.",
+      ],
+      changed: [
+        "Lock, sleep, hibernate, sign out, restart and shut down always ask first: in the menu bar, in the PC actions widget, in the PC controls and in blocks from the widget builder. Only “Screens off” runs at once (any input wakes them).",
+        "The confirm button only works after a short moment and Cancel is preselected, so a double tap on the button can no longer trigger anything. The global lock hotkey stays immediate (like Win+L).",
+        "Hardware widget: values, temperature and memory follow the space of each CPU, GPU and RAM card, so they are large in every widget size. The temperature may wrap onto a second line instead of being cut off. The list layout with your own sensors has larger values too.",
+        "What's new in Help & info is more detailed: besides the summary, every change, sorted into new, changed and fixed.",
+        "The fixed views (Gaming, Media, Development, Discord Stream, Standby) now use the slightly larger text from 0.20 throughout as well.",
+      ],
+      fixed: [
+        "The question before shutting down, restarting and the like is protected against quick double taps: a second tap can neither confirm it nor close it again unseen.",
+        "With “+2” on the mixer widget, the large mixer showed every app, including those deselected in the widget.",
+        "The Discord logo for servers without their own logo was off-centre in the channel list.",
+      ],
+    },
+  }),
   release("0.20.0", [
     "Suche in den Einstellungen und in der Widget-Bibliothek, auch bei Tippfehlern; eigene Anleitungsseiten für Discord, Home Assistant und SteamGridDB.",
     "Theme-Editor für eigene Farben von Karten, Fenstern, Partikeln und Farbton; eigene Akzentfarben merken; PC-Steuerung mit frei wählbaren Kacheln; Power-Aktionen in der Leiste.",
@@ -16,7 +70,70 @@ export const releases: Release[] = [
     "Search in the settings and the widget library, also with typos; guide pages for Discord, Home Assistant and SteamGridDB.",
     "Theme editor for your own colours of cards, windows, particles and tint; keep your own accent colours; PC controls with your choice of tiles; PC actions in the menu bar.",
     "Updates without a setup window, and EmberDeck comes back without administrator rights (Discord connects again). The automatic view switch is now off by default.",
-  ]),
+  ], {
+    de: {
+      added: [
+        "Suche in den Einstellungen: findet jede Einstellung, auch mit Tippfehlern, ohne Umlaute und mit anderen Wörtern auf Deutsch und Englisch. Ein Treffer öffnet den Bereich und hebt die Einstellung hervor.",
+        "Widget-Bibliothek alphabetisch und mit Suchfeld, das auch die Beschreibungen durchsucht.",
+        "Eigene Anleitungsseiten für Discord, Home Assistant und SteamGridDB mit nummerierten Schritten, den Eingabefeldern direkt beim passenden Schritt und dem Live-Status.",
+        "Theme-Editor (Einstellungen → Themes → Eigenes Theme): eigene Farben für Karten, Fenster und Menüleiste, Partikel und den Farbton der ganzen Oberfläche, über jedem Theme.",
+        "„Farbe merken“ legt eine mit dem Farbrad gewählte Akzentfarbe zu den Farbpunkten.",
+        "PC-Steuerung mit frei wählbaren Kacheln (Lautstärke, OLED-Schutz, Mikro stumm, Nicht stören, Sperren, Energiesparen, Neu starten, Herunterfahren); die Kacheln füllen die Karte.",
+        "Sperren, Energiesparen, Neu starten und Herunterfahren lassen sich einzeln in die Menüleiste legen.",
+        "Mixer-Widget zeigt standardmäßig nur, was man regelt (Ausgabe, Spiel, Sprachchat, Musik, Browser, was gerade spielt, Mikrofon); das Zahnrad blendet einzelne Apps ein oder aus, „+N“ öffnet den großen Mixer, das Mausrad ändert die Lautstärke.",
+        "Update-Bildschirm in der App statt eines Setup-Fensters.",
+        "Passende Symbole in Fenstern: die spielende App bei Medien, das Serverlogo bei Discord.",
+      ],
+      changed: [
+        "Der automatische Ansichtswechsel ist standardmäßig aus und wird in der Einrichtung erklärt; für bestehende Profile wurde er einmalig ausgeschaltet.",
+        "Etwas größere Schrift überall; Temperatur- und Speicherwerte im Hardware-Widget deutlich größer.",
+        "„Anleitung und Einrichtung“ in Widgets ohne Verbindung ist eine große, hervorgehobene Schaltfläche.",
+        "Der Musik-Visualizer nutzt die Farben des Albumcovers.",
+        "Die Monitorhelligkeit folgt dem Regler live.",
+        "Albumcover (vor allem Spotify) erscheinen etwa eine Sekunde nach dem Titelwechsel statt nach bis zu 15 Sekunden.",
+        "Widget-Einstellungen: die eigenen Optionen des Widgets zuerst; Entfernen, Duplizieren und Übernehmen bleiben unten sichtbar.",
+      ],
+      fixed: [
+        "Nach einem automatischen Update startete EmberDeck mit Adminrechten neu, und Discord verweigerte die Verbindung, bis EmberDeck von Hand neu gestartet wurde.",
+        "Versehentlich eingeschalteter OLED-Schutz konnte einen Bildschirm ohne sichtbaren Rückweg schwarz lassen. Jetzt erklärt der schwarze Bildschirm den Ausweg, das Deck zeigt „OLED-Schutz beenden“, und Entfernen des Widgets beendet ihn.",
+        "Ein Widget an eine Stelle ohne Platz zu ziehen meldete nur einen Fehler; jetzt springt das Layout zurück, das Widget wird rot markiert und eine Meldung sagt warum.",
+        "Das Mixer-Widget zeigte am Rand einen halb abgeschnittenen Regler.",
+        "In kleinen Discord-Widgets fehlte der Weg zur Einrichtung.",
+        "Die Akzentfarbpunkte waren in den Einstellungen oval.",
+      ],
+    },
+    en: {
+      added: [
+        "Search in the settings: finds every setting, also with typos, without umlauts and with other words in German and English. A hit opens its section and highlights the setting.",
+        "Widget library in alphabetical order with a search field that also searches the descriptions.",
+        "Guide pages for Discord, Home Assistant and SteamGridDB with numbered steps, the fields right at the step where they are needed and the live status.",
+        "Theme editor (Settings → Themes → Own theme): your own colours for cards, windows and the menu bar, the particles and the tint of the whole interface, on top of any theme.",
+        "“Keep this colour” adds an accent colour picked with the colour wheel to the colour dots.",
+        "PC controls with your choice of tiles (volume, OLED protection, mute mic, do not disturb, lock, sleep, restart, shut down); the tiles fill the card.",
+        "Lock, sleep, restart and shut down can be added to the menu bar one by one.",
+        "The mixer widget shows only what you adjust by default (output, game, voice chat, music, browsers, whatever is playing, microphone); the gear shows or hides single apps, “+N” opens the large mixer, the mouse wheel changes the volume.",
+        "Update screen in the app instead of a setup window.",
+        "Fitting symbols in windows: the playing app for media, the server logo for Discord.",
+      ],
+      changed: [
+        "The automatic view switch is off by default and explained in the setup; it was switched off once for existing profiles.",
+        "Slightly larger text everywhere; the temperature and memory values in the hardware widget are much larger.",
+        "“Guide and setup” in widgets without their connection is a large, highlighted button.",
+        "The music visualizer uses the colours of the album cover.",
+        "Monitor brightness follows the slider live.",
+        "Album covers (Spotify in particular) appear about a second after a track change instead of after up to 15 seconds.",
+        "Widget settings: the widget's own options first; Remove, Duplicate and Apply stay visible at the bottom.",
+      ],
+      fixed: [
+        "After an automatic update EmberDeck restarted with administrator rights, and Discord refused the connection until EmberDeck was restarted by hand.",
+        "OLED protection switched on by accident could leave a screen black with no visible way back. Now the black screen explains the way out, the deck shows “End OLED protection”, and removing the widget ends it.",
+        "Dragging a widget to a place without room only reported an error; now the layout goes back, the widget is marked red and a message says why.",
+        "The mixer widget showed a strip cut in half at its edge.",
+        "In small Discord widgets the way to the setup was missing.",
+        "Accent colour dots were oval in the settings.",
+      ],
+    },
+  }),
   release("0.19.0", [
     "Hochformat: Auf hohen Bildschirmen bekommen die Start-Seiten eine eigene Anordnung, die du unabhängig vom Querformat anpassen kannst. Die Ausrichtung wählst du in der Einrichtung oder unter Einstellungen → Seiten & Profile.",
     "CPU-Temperatur jetzt auch bei AMD Ryzen, und neben einer integrierten Grafik zeigt EmberDeck die richtige Grafikkarte.",

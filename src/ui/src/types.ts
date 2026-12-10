@@ -213,6 +213,8 @@ export interface Profile {
     reducedMotion: boolean;
     /** No Windows taskbar on the panel while it is a secondary display (missing = on; host TaskbarService). */
     hideTaskbar?: boolean;
+  /** Also show a taskbar button; by default EmberDeck runs from the notification area only. */
+  taskbarButton?: boolean;
     /** Startup animation of the logo (missing = on). */
     splash?: boolean;
     displayId: string;

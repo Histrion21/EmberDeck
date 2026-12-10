@@ -3249,7 +3249,7 @@ summary { min-height: 56px; display: flex; align-items: center; cursor: pointer;
 .discord-servers .status-dot { position: absolute; top: 9px; right: 9px; }
 .discord-channel-list { display: flex; flex-direction: column; gap: 7px; }
 .discord-channel-list > button { min-height: 60px; padding: 8px 14px; display: flex; align-items: center; gap: 12px; text-align: left; background: #ffffff0a; border: 1px solid #ffffff15; border-radius: 15px; }
-.discord-channel-list > button > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.discord-channel-list > button > span:not(.server-initials) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .discord-channel-list strong { font-size: calc(15px * var(--font-scale)); font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .discord-channel-list small { font-size: calc(12px * var(--font-scale)); color: var(--muted); }
 .discord-channel-list > button.active { border-color: #8fd9a8a0; background: #3fae6a1f; opacity: 1; }
@@ -4706,3 +4706,47 @@ button.cw-block small { color: #d9ccd4; }
 .server-initials.stock { background: #5865f2; color: #fff; }.widget-heading .app-logo, .widget-heading .server-logo { width: 18px; height: 18px; border-radius: 5px; object-fit: cover; flex: none; }
 .discord-avatar .server-initials { width: 100%; height: 100%; border-radius: inherit; }/* Strip names: hyphenate long words (Mikrofon, Microphone) instead of breaking them anywhere. */
 .app .mix-name .mix-title { overflow-wrap: normal; word-break: normal; hyphens: auto; -webkit-hyphens: auto; }
+/* Confirmation: the confirm button waits a moment (see ConfirmActions). */
+.power-confirm button[data-armed="false"] { opacity: .5; cursor: default; }
+.power-confirm button[data-armed="true"] { transition: opacity .25s ease; }
+
+.mixer-all-toggle { margin: 6px auto 0; display: block; }
+
+/* Hardware widget, 0.20.1: sizes follow the space of each CPU/GPU/RAM card (its own container), so the values are
+   large in every widget size and never cut off; temperature and memory sit under the value over the full card width
+   and may wrap onto a second line instead of being cut. The list layout (own sensors) gets larger values as well. */
+.app .widget .default-sensors.graphs { align-content: stretch; }
+.app .widget .default-sensors.graphs .sensor-row { container: sensor-row / size; min-height: 0; }
+.app .widget .default-sensors.graphs .sensor-caption strong { font-size: calc(clamp(24px, min(26cqi, 24cqh), 52px) * var(--font-scale)); }
+.app .widget .default-sensors.graphs .sensor-caption > span { font-size: calc(clamp(13px, min(10cqi, 9cqh), 19px) * var(--font-scale)); }
+.app .widget .default-sensors.graphs .sensor-detail { margin-left: 0; margin-top: 6px; font-size: calc(clamp(13px, min(12.5cqi, 11cqh), 24px) * var(--font-scale));
+  white-space: normal; overflow: hidden; text-overflow: clip; line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.app .widget .default-sensors.graphs .sensor-detail.ram { white-space: nowrap; display: block; font-size: calc(clamp(12px, min(11.5cqi, 11cqh), 24px) * var(--font-scale)); }
+.app .widget .default-sensors.graphs .sensor-issue { margin-left: 0; font-size: calc(clamp(12px, 8cqi, 16px) * var(--font-scale)); }
+.app .widget .sensor-list:not(.default-sensors) .sensor-caption { font-size: calc(clamp(13px, 3.4cqi, 17px) * var(--font-scale)); }
+.app .widget .sensor-list:not(.default-sensors) .sensor-caption strong { font-size: calc(clamp(21px, 6cqi, 32px) * var(--font-scale)); }
+.app .widget .sensor-list:not(.default-sensors) .sensor-caption strong small { font-size: .55em; }
+@container deck-widget (max-height: 175px) {
+  .app .widget .default-sensors.graphs .sensor-caption strong { font-size: calc(clamp(22px, min(22cqi, 26cqh), 40px) * var(--font-scale)); }
+  .app .widget .default-sensors.graphs .sensor-detail { margin-top: 2px; -webkit-line-clamp: 1; font-size: calc(clamp(12px, min(11cqi, 12cqh), 20px) * var(--font-scale)); }
+}
+
+/* Discord logo for servers without their own: always centred in its badge, whatever list it sits in. */
+.server-initials.server-initials { display: grid; place-items: center; flex: none; padding: 0; line-height: 0; }
+.server-initials > svg { display: block; margin: auto; }
+
+.release-details { margin: 6px 0 4px; }
+.release-details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; }
+.release-details h4 { margin: 10px 0 4px; }
+
+/* Very narrow CPU/GPU/RAM cards: the memory line shows only what is in use (the total is in the tooltip). */
+@container sensor-row (max-width: 125px) { .app .widget .default-sensors.graphs .sensor-detail .ram-total { display: none; } }
+
+/* Fixed views (0.21): secondary text (temperatures, FPS lows, reset times, status lines) as readable as the hardware
+   widget's, sized by each card (cards are size containers). */
+.app .mode-page .mode-card .stat-label { font-size: calc(clamp(14px, min(6cqw, 9cqh), 20px) * var(--font-scale)); }
+.app .mode-page .stat-detail { font-size: calc(clamp(14px, min(6.5cqw, 9cqh), 22px) * var(--font-scale)); font-weight: 600; color: #e6dbe1; }
+.app .mode-page .limit-text > span { font-size: calc(clamp(14px, 4cqw, 20px) * var(--font-scale)); }
+.app .mode-page .limit-text small { font-size: calc(clamp(13px, 3.4cqw, 17px) * var(--font-scale)); color: #cfc4ca; }
+.app .mode-page .standby-line { font-size: calc(clamp(14px, 4.4cqw, 19px) * var(--font-scale)); }
+.app .mode-page .standby-info .stat-label { font-size: calc(clamp(15px, 4.8cqw, 20px) * var(--font-scale)); }

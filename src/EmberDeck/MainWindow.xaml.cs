@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private readonly NetworkService _network = new();
     private readonly WindowService _windows = new();
     private readonly UpdateService _updates = new();
+    private TrayService? _tray;
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;
     private readonly ClaudeAdapter _claude;
@@ -64,6 +65,8 @@ public partial class MainWindow : Window
         _ha.ControlsChanged += () => Dispatcher.BeginInvoke(() => { var controls = _ha.ControlsSnapshot(); _snapshot["haControls"] = controls.DeepClone(); Emit("patch", new JsonObject { ["haControls"] = controls }); });
         _updates.Changed += () => Dispatcher.BeginInvoke(() => { var update = _updates.Snapshot(); _snapshot["update"] = update.DeepClone(); Emit("patch", new JsonObject { ["update"] = update }); });
         Loaded += async (_, _) => await InitializeAsync();
+        ShowInTaskbar = TaskbarButton;
+        _tray = new TrayService(() => ToggleWindow(), () => ShowDeck(true), () => Close());
         // Installers and Windows Update close apps through the Restart Manager (WM_QUERYENDSESSION /
         // WM_ENDSESSION with ENDSESSION_CLOSEAPP). WPF does not exit on that by itself.
         SourceInitialized += (_, _) =>
@@ -79,7 +82,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _closed = true; _timer.Stop(); _spectrum.Dispose(); SystemEvents.DisplaySettingsChanged -= DisplayChanged; SystemEvents.PowerModeChanged -= PowerChanged;
-            _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose();
+            _oled.Dispose(); _discord.Restore(); _discordConnection.Dispose(); _cursorGuard.Dispose(); _fps.Dispose(); _hotkeys.Clear(); _codex.Dispose(); _claude.Dispose(); _ha.Dispose(); _games.Dispose(); _updates.Dispose(); _tray?.Dispose(); _showWait?.Unregister(null); _showSignal?.Dispose();
             if (!_polling) _hardware.Dispose(); Browser.Dispose();
         };
     }
@@ -374,7 +377,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { Log.Error("command", ex); Respond(id, null, ex.Message); }
     }
-    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _slots.DailyBackup(json); return true; }
+    private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _slots.DailyBackup(json); return true; }
     /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>
     private static string[] Fonts() => System.Windows.Media.Fonts.SystemFontFamilies.Select(f => f.Source).Where(n => n.Length is > 0 and <= 100 && n.IndexOfAny(['"', '\'', ';', '{', '}', '<', '>', '(', ')', '\\']) < 0).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToArray();
     private object ExportTheme(JsonNode node)
@@ -507,10 +510,10 @@ public partial class MainWindow : Window
             var id = settings["displayId"]?.GetValue<string>() ?? "";
             if (!MonitorService.Read().Any(m => m.Id == id))
             {
-                if (!_panelMissing) { _panelMissing = true; WindowState = WindowState.Minimized; }
+                if (!_panelMissing) { _panelMissing = true; HideDeck(); }
                 return;
             }
-            if (_panelMissing) { _panelMissing = false; ShowActivated = false; WindowState = WindowState.Normal; }
+            if (_panelMissing) { _panelMissing = false; ShowActivated = false; Reveal(); }
             ApplyDisplay(JsonOptions.Node(new { id, fullscreen = true }));
             ApplyTaskbar();
         }
@@ -570,9 +573,30 @@ public partial class MainWindow : Window
     /// <summary>The interface shows a ping (network widget, gaming ping tile, built widget) and renews this request;
     /// without it EmberDeck sends no pings at all.</summary>
     private object SetPing(JsonNode args) { _network.Request(args["enabled"]?.GetValue<bool>() == true); return true; }
-    private object Minimize() { WindowState = WindowState.Minimized; return true; }
-    /// <summary>Hotkey: hide EmberDeck (minimise) or bring it back without stealing focus from a game.</summary>
-    private object ToggleWindow() { if (WindowState == WindowState.Minimized) { ShowActivated = false; WindowState = WindowState.Normal; RestoreDisplay(); } else WindowState = WindowState.Minimized; return true; }
+    private object Minimize() { HideDeck(); return true; }
+    /// <summary>Hotkey and notification-area icon: hide EmberDeck or bring it back without stealing focus from a game.</summary>
+    private object ToggleWindow() { if (DeckHidden) ShowDeck(false); else HideDeck(); return true; }
+    /// <summary>Setting "Auch in der Taskleiste anzeigen" (default off): EmberDeck lives in the notification area.</summary>
+    private bool TaskbarButton => _profile?["settings"]?["taskbarButton"]?.GetValue<bool>() == true;
+    private bool DeckHidden => !IsVisible || WindowState == WindowState.Minimized;
+    /// <summary>Without a taskbar button a minimised window would shrink to a small bar above the taskbar, so it is
+    /// hidden instead; the notification-area icon, the hotkey or starting EmberDeck again bring it back.</summary>
+    private void HideDeck() { if (TaskbarButton) WindowState = WindowState.Minimized; else Hide(); }
+    private void Reveal() { if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; }
+    public void ShowDeck(bool activate)
+    {
+        ShowActivated = activate; Reveal(); RestoreDisplay();
+        if (activate) Activate();
+    }
+    private EventWaitHandle? _showSignal;
+    private RegisteredWaitHandle? _showWait;
+    /// <summary>Starting EmberDeck while it already runs (Start menu, desktop) brings the running deck back.</summary>
+    public void ListenForShow(string name)
+    {
+        _showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, name, out var created);
+        if (!created) { _showSignal.Dispose(); _showSignal = null; return; }
+        _showWait = ThreadPool.RegisterWaitForSingleObject(_showSignal, (_, _) => Dispatcher.BeginInvoke(() => { if (!_closed) ShowDeck(true); }), null, Timeout.Infinite, false);
+    }
     private object DragWindow() { try { DragMove(); } catch (InvalidOperationException) { } return true; }
     private object CloseWindow() { Close(); return true; }
     private void DisplayChanged(object? sender, EventArgs e) => Dispatcher.BeginInvoke(() => { _oled.Stop(); RestoreDisplay(); Emit("monitors", MonitorService.Read()); });

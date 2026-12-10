@@ -53,6 +53,7 @@ import {
   NotificationCenterDialog,
   RequestDialog,
 } from "./AgentDialogs";
+import { mixerSelection } from "./mixer";
 import { dockLabels, dockPowerItems, modeLabels, modes, type Mode } from "./types";
 import { powerActions, usePowerTiles } from "./PowerWidget";
 import { detectMode, nextMode, type ModeState } from "./modes";
@@ -142,6 +143,10 @@ export default function App() {
   const orientation = useOrientation(profile.settings.orientation);
   // PC actions in the menu bar (optional entries) ask first like the tiles do.
   const { start: startPower, dialog: powerDialog } = usePowerTiles();
+  // The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the first one).
+  const [audioFrom, setAudioFrom] = useState<string | null>(null);
+  const startPowerRef = useRef(startPower);
+  startPowerRef.current = startPower;
   useEffect(() => {
     const update = () => setTextScale(autoTextScale(window.innerWidth, window.innerHeight));
     window.addEventListener("resize", update);
@@ -388,7 +393,11 @@ export default function App() {
   useEffect(() => subscribe<{ action: string }>("hotkey", ({ action }) => onHotkey.current(action)), []);
   // Buttons from the widget builder and long presses run the same actions as the hotkeys.
   useEffect(() => {
-    const listener = (event: Event) => onHotkey.current((event as CustomEvent<string>).detail);
+    // A tap on the deck locks only after the confirmation (the global hotkey stays immediate, like Win+L).
+    const listener = (event: Event) => {
+      const action = (event as CustomEvent<string>).detail;
+      if (action === "lock") startPowerRef.current("lock"); else onHotkey.current(action);
+    };
     window.addEventListener("emberdeck:action", listener);
     return () => window.removeEventListener("emberdeck:action", listener);
   }, []);
@@ -567,6 +576,7 @@ export default function App() {
               onOpenWidget={widget => {
                 const kind = widget.kind;
                 if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
+                setAudioFrom(kind === "mixer" ? widget.id : null);
                 const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
                   discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", audiodevices: "audio",
                   volume: "audio", controls: "audio" } as const;
@@ -659,7 +669,8 @@ export default function App() {
         />
       )}
       {(panel === "agents" || panel === "claude") && <AgentCenter initialProvider={panel === "claude" ? "claude" : "codex"} onClose={() => setPanel(null)} />}
-      {panel === "audio" && <AudioDialog onClose={() => setPanel(null)} />}
+      {panel === "audio" && <AudioDialog onClose={() => { setPanel(null); setAudioFrom(null); }}
+        selection={mixerSelection(Object.values(profile.layouts).flat().flatMap((pg) => pg.widgets), page.widgets, audioFrom)} />}
       {panel === "discord" && <DiscordDialog onClose={() => setPanel(null)} />}
       {panel === "notifications" && (
         <NotificationCenterDialog

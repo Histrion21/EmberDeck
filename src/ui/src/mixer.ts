@@ -2,7 +2,7 @@
 // tools, wallpaper engines and driver helpers. "smart" (default) keeps the mixer to what people adjust: the running
 // game, voice chat, music players, browsers and anything else that is playing right now, minus known background
 // tools. Apps can be pinned or hidden from the widget itself (gear button); "all" shows every session.
-import type { AudioSession } from "./types";
+import type { AudioSession, Widget } from "./types";
 
 export type MixerMode = "smart" | "all";
 export interface MixerFilter { mode?: MixerMode; pinned?: string[]; hidden?: string[] }
@@ -39,3 +39,8 @@ export function mixerAppNames(sessions: AudioSession[]): string[] {
 }
 
 export const validMixerList = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 60 && v.every((x) => typeof x === "string" && x.length > 0 && x.length <= 80));
+
+/** Whose app choice the large mixer uses: the mixer widget it was opened from, else one on the current page, else any. */
+export function mixerSelection(all: Widget[], page: Widget[], from: string | null): Widget | undefined {
+  return all.find((w) => w.kind === "mixer" && w.id === from) ?? page.find((w) => w.kind === "mixer") ?? all.find((w) => w.kind === "mixer");
+}

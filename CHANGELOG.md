@@ -6,6 +6,37 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **EmberDeck runs from the notification area.** Instead of a taskbar button, EmberDeck has an icon next to the clock
+  (Windows may put it under **Show hidden icons**). Clicking it shows or hides the deck; its menu offers **Show
+  EmberDeck** and **Quit EmberDeck**. **Minimise** and the show/hide hotkey hide the deck there too. To keep the
+  taskbar button, turn on **Settings → Windows & monitor → Also show in the taskbar**.
+- Starting EmberDeck while it already runs (Start menu, desktop) brings the running deck back instead of doing
+  nothing.
+- **Show all apps** in the large mixer shows the apps that are hidden in the mixer widget.
+- **Help & info** lists every change of a version, sorted into new, changed and fixed, below the short summary.
+
+### Changed
+
+- **Lock, sleep, hibernate, sign out, restart and shut down always ask first**: in the menu bar, the **PC actions**
+  widget, the **PC controls** and buttons from the widget builder. Locking used to run at once; now it asks too. The
+  confirm button only works after a short moment and **Cancel** is preselected, and a tap next to the question only
+  closes it after a moment, so a double tap can neither confirm nor make the question vanish unseen. Only **Screens
+  off** runs at once; a global lock hotkey stays immediate (like Win+L).
+- The large mixer shows the app choice of the mixer widget it was opened from (from the menu bar: the mixer widget on
+  the current page).
+- **Hardware** widget: values, temperatures and memory size themselves to each CPU, GPU and RAM card, so they are
+  large in small widgets too, and the temperature wraps instead of being cut off. In very narrow cards the memory line
+  shows only the memory in use. The list layout with your own sensors has larger values as well.
+- The fixed views use larger secondary text: temperatures and FPS lows in the Gaming view, reset times in the
+  Development view and the status lines in the Standby view.
+
+### Fixed
+
+- The Discord logo of servers without their own logo was off-centre in the server and channel list.
+- With **+N** on the mixer widget, the large mixer showed every app, including those hidden in the widget.
+
 ## [0.20.0] - 2026-12-09
 
 ### Added

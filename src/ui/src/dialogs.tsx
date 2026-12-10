@@ -114,6 +114,7 @@ export function Dialog({
   const root = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const opened = useRef(performance.now());
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     root.current?.focus();
@@ -167,7 +168,9 @@ export function Dialog({
     <div
       className="dialog-backdrop"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        // A tap on the backdrop closes, but not in the first moment: the second tap of a double tap on the button
+        // that opened the dialog would otherwise close it again before anyone sees it.
+        if (event.target === event.currentTarget && performance.now() - opened.current > 450) onClose();
       }}
     >
       <GlassSurface
@@ -564,6 +567,26 @@ export function WidgetSettings({
   );
 }
 /** Touch replacement for short <select>s: large chips in a radiogroup. */
+/** Cancel / confirm row of a confirmation dialog. The confirm button only becomes active after a moment, so a double
+ *  tap on the button that opened the dialog (touch screens report those easily) cannot confirm by accident; Cancel
+ *  has the focus. */
+export function ConfirmActions({ label, danger = false, onCancel, onConfirm, armMs = 900 }: {
+  label: string; danger?: boolean; onCancel: () => void; onConfirm: () => void; armMs?: number;
+}) {
+  const [armed, setArmed] = useState(armMs <= 0);
+  const cancel = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const focus = window.setTimeout(() => cancel.current?.focus(), 0);
+    const arm = window.setTimeout(() => setArmed(true), armMs);
+    return () => { window.clearTimeout(focus); window.clearTimeout(arm); };
+  }, [armMs]);
+  return <div className="power-confirm">
+    <button ref={cancel} className="secondary-button" onClick={onCancel}>{t("Abbrechen")}</button>
+    <button className={`primary-button ${danger ? "danger" : ""}`} data-armed={armed} aria-disabled={!armed}
+      onClick={() => { if (armed) onConfirm(); }}>{label}</button>
+  </div>;
+}
+
 export function ChoiceChips<T extends string | number>({ label, value, options, onChange, columns }: {
   label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; columns?: number;
 }) {
@@ -955,6 +978,11 @@ export function SettingsDialog({
                 <Monitor size={16} />
                 {t("Monitorzuordnung übernehmen")}</button>
               <Toggle
+                checked={profile.settings.taskbarButton ?? false}
+                onChange={(value) => setting("taskbarButton", value)}
+                label={t("Auch in der Taskleiste anzeigen")}
+                detail={t("EmberDeck läuft im Infobereich neben der Uhr (eventuell unter „Ausgeblendete Symbole“). Ein Klick auf das Symbol zeigt oder versteckt das Deck. Eingeschaltet bekommt EmberDeck zusätzlich eine Schaltfläche in der Taskleiste.")}
+              />              <Toggle
                 checked={profile.settings.keepCursor ?? true}
                 onChange={(value) => setting("keepCursor", value)}
                 label={t("Mauszeiger bleibt auf dem Hauptmonitor")}

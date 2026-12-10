@@ -16,7 +16,7 @@ import {
 import { useDeck } from "./DeckContext";
 import { ChoiceChips, ChoiceList, Dialog, Toggle } from "./dialogs";
 import { AgentBadge, MixerWidget, RateLimit, DiscordWidget, DiscordServerIcon } from "./widgets";
-import type { PendingRequest } from "./types";
+import type { PendingRequest, Widget } from "./types";
 import { SourceIcon, SwipeToDelete, relativeTime } from "./NotificationBanner";
 import { locale, t } from "./i18n";
 
@@ -642,7 +642,8 @@ export function NotificationCenterDialog({
     </Dialog>
   );
 }
-export function AudioDialog({ onClose }: { onClose: () => void }) {
+export function AudioDialog({ onClose, selection }: { onClose: () => void; selection?: Widget }) {
+  const [everything, setEverything] = useState(false);
   return (
     <Dialog
       icon={<SlidersVertical size={24} />}
@@ -651,7 +652,9 @@ export function AudioDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       wide
     >
-      <MixerWidget devices />
+      <MixerWidget devices selection={everything ? undefined : selection} />
+      {selection && <button className="text-button mixer-all-toggle" aria-pressed={everything} onClick={() => setEverything((v) => !v)}>
+        {everything ? t("Nur die Auswahl des Widgets zeigen") : t("Alle Apps zeigen")}</button>}
     </Dialog>
   );
 }

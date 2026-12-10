@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mixerAppNames, mixerApps } from "./mixer";
+import { mixerAppNames, mixerApps, mixerSelection } from "./mixer";
 import { fitTiles } from "./tiles";
 import { defaultProfile, validateProfile } from "./profile";
 import { validColors } from "./themes";
-import type { AudioSession } from "./types";
+import type { AudioSession, Widget } from "./types";
 
 const session = (name: string, playing = false): AudioSession => ({ id: name, deviceId: "d", name, pid: 1, volume: .5, mute: false, playing } as AudioSession);
 
@@ -54,5 +54,20 @@ describe("profile changes of 0.19.1", () => {
     const q = defaultProfile();
     q.layouts.standard[0].widgets[0].config.controlTiles = ["volume", "volume"];
     expect(() => validateProfile(structuredClone(q))).toThrow();
+  });
+});
+
+describe("large mixer follows the widget's app choice (0.21)", () => {
+  const mixer = (id: string, hidden?: string[]) => ({ id, kind: "mixer", x: 0, y: 0, w: 4, h: 3, config: { mixerHidden: hidden } } as Widget);
+  const a = mixer("a", ["Browser"]), b = mixer("b", ["Spotify"]);
+  it("uses the widget it was opened from, else one on the page, else any", () => {
+    expect(mixerSelection([a, b], [b], "a")).toBe(a);
+    expect(mixerSelection([a, b], [b], null)).toBe(b);
+    expect(mixerSelection([a, b], [], null)).toBe(a);
+    expect(mixerSelection([], [], null)).toBeUndefined();
+  });
+  it("hides the deselected apps in the large mixer", () => {
+    const shown = mixerApps([session("Browser", true), session("Spotify")], { mode: "all", hidden: a.config.mixerHidden }).shown.map((s) => s.name);
+    expect(shown).toEqual(["Spotify"]);
   });
 });

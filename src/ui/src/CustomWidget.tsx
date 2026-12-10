@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Copy, Download, ImagePlus, Plus, Save, Trash2, Upload, X } from "lucide-react";
 import { useDeck } from "./DeckContext";
-import { ChoiceChips, Dialog } from "./dialogs";
+import { ChoiceChips, ConfirmActions, Dialog } from "./dialogs";
 import { RateGraph } from "./extraWidgets";
 import { hotkeyActions, type HotkeyAction } from "./hotkeys";
 import { powerActionIds } from "./power";
@@ -15,7 +15,7 @@ import { labels, msg, t } from "./i18n";
 export const deckActionEvent = "emberdeck:action";
 
 const powerTitles: Record<string, string> = labels({ lock: msg("Sperren"), sleep: msg("Energiesparen"), displayoff: msg("Bildschirme aus"), hibernate: msg("Ruhezustand"), logoff: msg("Abmelden"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
-const confirmPower = new Set(["sleep", "hibernate", "logoff", "restart", "shutdown"]);
+const confirmPower = new Set(["lock", "sleep", "hibernate", "logoff", "restart", "shutdown"]);
 
 /** Runs an action of a block (or a widget's long press). Returns a power action that still needs confirmation. */
 export function useActionRunner() {
@@ -51,10 +51,8 @@ export function useActionRunner() {
     }
   };
   const dialog = ask && <Dialog title={ask.title} subtitle={ask.subtitle} onClose={() => setAsk(null)}>
-    <div className="power-confirm">
-      <button className="secondary-button" onClick={() => setAsk(null)}>{t("Abbrechen")}</button>
-      <button className={`primary-button ${ask.danger ? "danger" : ""}`} onClick={() => { const a = ask; setAsk(null); a.go(); }}>{ask.label}</button>
-    </div>
+    <ConfirmActions label={ask.label} danger={ask.danger} onCancel={() => setAsk(null)} onConfirm={() => { const a = ask; setAsk(null); a.go(); }} />
+
   </Dialog>;
   return { execute, dialog };
 }

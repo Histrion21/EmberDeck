@@ -27,12 +27,18 @@ public partial class App : Application
         // One instance per data folder: a portable copy or a test run with --data-dir may run beside the normal one.
         var mutexName = AppPaths.Isolated ? "Local\\EmberDeck.Desktop." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(AppPaths.Root.ToLowerInvariant())))[..16] : "Local\\EmberDeck.Desktop";
         _instance = new Mutex(true, mutexName, out var created);
-        if (!created) { Shutdown(); return; }
+        if (!created)
+        {
+            // Already running (perhaps hidden in the notification area): bring that deck back instead of doing nothing.
+            try { if (EventWaitHandle.TryOpenExisting(mutexName + ".Show", out var show)) using (show) show.Set(); }
+            catch (Exception ex) { Log.Error("show-running", ex); }
+            Shutdown(); return;
+        }
         if (!AppPaths.Isolated) LauncherService.MigrateAutostart();
         // Started by Windows sign-in: only on the configured panel. If it is missing (unplugged, switched
         // off), wait a little for Windows to detect it, otherwise stay closed.
         if (e.Args.Contains(LauncherService.AutostartArgument) && !await PanelPresentAsync()) { Shutdown(); return; }
-        MainWindow = new MainWindow(e.Args); MainWindow.Show();
+        var main = new MainWindow(e.Args); MainWindow = main; main.ListenForShow(mutexName + ".Show"); main.Show();
     }
     private static async Task<bool> PanelPresentAsync()
     {

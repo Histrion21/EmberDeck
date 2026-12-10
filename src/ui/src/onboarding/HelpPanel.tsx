@@ -8,7 +8,7 @@ import type { Profile } from "../types";
 import { applyPreset, capabilitiesFrom, presetById } from "./presets";
 import { firstRunProfile } from "./state";
 import { chaptersFor } from "./tourChapters";
-import { releases } from "./whatsNew";
+import { releases, type Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
 import { language, locale, t } from "../i18n";
 
@@ -71,8 +71,9 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
     <div className="section-divider" />
     <h3>{t("Neu in Version")}{" "}{latest.version}</h3>
     <ul className="whats-new">{latest.items.map((item) => <li key={item}>{item}</li>)}</ul>
+    <ReleaseSections release={latest} />
     {releases.length > 1 && <button className="link-button" onClick={() => setShowAll(!showAll)}>{showAll ? t("Ältere Versionen ausblenden") : t("Ältere Versionen zeigen")}</button>}
-    {showAll && releases.filter((r) => r !== latest).map((r) => <div key={r.version}><h4>{t("Version")}{" "}{r.version}</h4><ul className="whats-new">{r.items.map((i) => <li key={i}>{i}</li>)}</ul></div>)}
+    {showAll && releases.filter((r) => r !== latest).map((r) => <div key={r.version}><h4>{t("Version")}{" "}{r.version}</h4><ul className="whats-new">{r.items.map((i) => <li key={i}>{i}</li>)}</ul><ReleaseSections release={r} /></div>)}
     <div className="section-divider" />
     <UpdatesSection />
     <div className="section-divider" />
@@ -119,4 +120,15 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
     <p className="muted">{t("EmberDeck sendet keine Nutzungsdaten. Netzwerkzugriffe gibt es nur für eingerichtete Funktionen (Wetter, Home Assistant, Netzwerk-Ping, Spielecover) und für die Update-Prüfung bei GitHub (abschaltbar).")}</p>
     <button className="link-button" onClick={() => update((p) => { p.settings.onboarding = { ...p.settings.onboarding, tour: { done: [], dismissed: false } }; })}>{t("Tour-Fortschritt zurücksetzen")}</button>
   </>;
+}
+
+/** The full list of a release (folded): new, changed, fixed. */
+function ReleaseSections({ release }: { release: Release }) {
+  const s = release.sections;
+  if (!s) return null;
+  const groups = [[t("Neu"), s.added], [t("Geändert"), s.changed], [t("Behoben"), s.fixed]] as const;
+  return <details className="release-details">
+    <summary>{t("Alle Änderungen in {version}", { version: release.version })}</summary>
+    {groups.map(([title, items]) => items?.length ? <div key={title}><h4>{title}</h4><ul className="whats-new">{items.map((i) => <li key={i}>{i}</li>)}</ul></div> : null)}
+  </details>;
 }

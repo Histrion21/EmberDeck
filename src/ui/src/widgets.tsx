@@ -490,7 +490,7 @@ function SensorWidget({ widget, onOpen }: { widget: Widget; onOpen?: () => void 
           </div>
           {category === "CPU" && temperature?.value == null && <button className="sensor-issue" onClick={onOpen}>{t("Temperatur fehlt · Details")}</button>}
           {temperature?.value != null && <span className="sensor-detail">{temperature.value.toLocaleString(locale(), {maximumFractionDigits: 0})} °C{/hot.?spot/i.test(temperature.name)?" · Hotspot":""}</span>}
-          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail">{ramUsed.toFixed(1)} / {Math.round(ramTotal)} {" "}{t("GB")}</span>}
+          {category === "RAM" && ramUsed != null && ramTotal != null && <span className="sensor-detail ram" title={`${ramUsed.toFixed(1)} / ${Math.round(ramTotal)} ${t("GB")}`}>{ramUsed.toFixed(1)}<span className="ram-total"> / {Math.round(ramTotal)}</span> {t("GB")}</span>}
           {widget.config.display === "graph" ? (
             <Sparkline values={samples.current[sensor.id] ?? []} />
           ) : widget.config.display !== "numbers" && sensor.unit === "%" ? (
@@ -698,6 +698,7 @@ export function MixerWidget({
   devices = false,
   widget,
   onOpen,
+  selection,
 }: {
   discordOnly?: boolean;
   /** Device switcher (only in the Mixer pop-up; the widget stays focused on volumes). */
@@ -705,6 +706,8 @@ export function MixerWidget({
   /** Set for the dashboard widget: its app choice and fitting the card. */
   widget?: Widget;
   onOpen?: () => void;
+  /** Large mixer: use the app choice of this mixer widget (without fitting or the chooser). */
+  selection?: Widget;
 }) {
   const { snapshot, run } = useDeck();
   const [choosing, setChoosing] = useState(false);
@@ -732,7 +735,8 @@ export function MixerWidget({
   const output = snapshot.audio?.devices.find((d) => d.active && d.flow === "Render");
   const mic = snapshot.audio?.devices.find((d) => d.active && d.flow === "Capture");
   const all = snapshot.audio?.sessions.filter((s) => !discordOnly || s.name.toLowerCase().includes("discord")) ?? [];
-  const filter = widget ? { mode: widget.config.mixerMode, pinned: widget.config.mixerPinned, hidden: widget.config.mixerHidden } : { mode: "all" as const };
+  const source = widget ?? selection;
+  const filter = source ? { mode: source.config.mixerMode, pinned: source.config.mixerPinned, hidden: source.config.mixerHidden } : { mode: "all" as const };
   const sessions = discordOnly ? all : mixerApps(all, filter, snapshot.game?.process).shown;
   if (!output)
     return <Empty icon={VolumeX} title={t("Audio nicht verfügbar")} detail={snapshot.audioError || t("Kein aktives Ausgabegerät.")} />;

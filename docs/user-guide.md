@@ -66,7 +66,7 @@ portrait changes and arranges the pages automatically again.
 | --- | --- |
 | **Clock & date** | 12 or 24 hours, optional seconds |
 | **Weather** | Needs a location ([weather](integrations.md#weather)) |
-| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold |
+| **Hardware** | Pick any sensor; numbers, bars or graph; warning threshold. Values and temperatures grow with the size of each CPU, GPU and RAM card |
 | **Network** | Download, upload, ping and packet loss (the ping only runs while it is on screen) |
 | **Media** | Any Windows media session |
 | **Audio mixer** | Output, the apps you adjust and the microphone; the gear on the widget shows or hides apps, **+N** opens the full mixer, the mouse wheel changes the volume |
@@ -93,7 +93,9 @@ The **Audio mixer** widget shows what people usually adjust: the output, the run
 browsers, anything that is playing right now and the microphone. Background programs such as RGB or wallpaper tools
 stay out. **Essentials only** (**Nur Wichtiges**) or **All apps** (**Alle Apps**) is chosen in the widget's settings;
 the gear at the top right of the widget shows or hides single apps. Strips that do not fit completely are behind
-**+N**, which opens the full mixer.
+**+N**, which opens the full mixer. The full mixer shows the same app choice as the widget; **Show all apps**
+(**Alle Apps zeigen**) shows the hidden ones as well. Opened from the menu bar, it uses the choice of the mixer widget
+on the current page.
 
 ## Editing the layout
 
@@ -179,8 +181,12 @@ actions, optionally in groups. For safety:
 - Scripts, programs with arguments and a changed start folder ask for confirmation.
 - Shortcuts from an imported profile ask before they run the first time.
 
-**PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Everything
-that ends your session asks first.
+**PC actions** can lock the PC, sleep, turn the screens off, hibernate, sign out, restart and shut down. Lock, sleep,
+hibernate, sign out, restart and shut down always ask first, wherever you start them: the **PC actions** widget, the
+**PC controls**, the menu bar and buttons from the widget builder. The confirm button only works after a short moment
+and **Cancel** (**Abbrechen**) is preselected, so a double tap cannot confirm by accident. Only **Screens off**
+(**Bildschirme aus**) runs at once, because any input wakes the screens. A global lock hotkey stays immediate, like
+<kbd>Win</kbd>+<kbd>L</kbd>.
 
 **Settings → Hotkeys** turns global hotkeys on (they are off by default) and assigns key combinations, for example to
 mute the microphone, toggle do not disturb or OLED protection, control media, mute Discord, switch views or show and
@@ -202,6 +208,12 @@ completely.
 
 **Settings → Windows & monitor** chooses the screen, full screen, autostart, the hardware brightness of the panel
 (DDC/CI, also per view) and whether the Windows taskbar is hidden on the panel.
+
+- **Notification area:** EmberDeck runs from the notification area next to the clock (it may be under **Show hidden
+  icons**) instead of the taskbar. Click the icon to show or hide the deck; its menu offers **Show EmberDeck**
+  (**EmberDeck anzeigen**) and **Quit EmberDeck** (**EmberDeck beenden**). **Minimise** (**Minimieren**) and the
+  show/hide hotkey hide the deck there as well, and starting EmberDeck again brings it back. To keep a taskbar button,
+  turn on **Also show in the taskbar** (**Auch in der Taskleiste anzeigen**).
 
 - **Touch:** targets are at least 56 pixels. Swipe down from the top edge for notifications and up from the menu bar
   for the views. In full screen, Windows' own edge swipes are disabled on the panel. Touching the panel leaves your
@@ -261,7 +273,7 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Appearance | Language, display size, text size, spacing, card style, fonts, reduced motion and transparency |
 | Backgrounds | Drawn scene, picture, video, slideshow, Wallpaper Engine |
 | Menu bar | Which 2 to 7 buttons the bottom bar shows, including lock, sleep, restart and shut down |
-| Windows & monitor | Screen, full screen, brightness, taskbar, autostart |
+| Windows & monitor | Screen, full screen, brightness, taskbar button, taskbar on the panel, autostart |
 | Pages & profiles | Pages, profiles, backups, export and import |
 | Fixed pages | What the Gaming, Media, Discord and Standby views show |
 | Shortcuts | Programs, folders, websites, scripts |
@@ -271,6 +283,6 @@ The search field at the top of the settings finds any setting, also with typos, 
 | Integrations | SteamGridDB key, Discord application |
 | Home Assistant | Address, token, entities, test |
 | Notifications | Sources, pop-ups, sound, do not disturb |
-| Help & info | Tour, setup, what's new, updates, connection check, diagnostic report, reset, data folder, licences |
+| Help & info | Tour, setup, what's new (summary and every change), updates, connection check, diagnostic report, reset, data folder, licences |
 
 <p align="center"><img src="media/settings-help.webp" width="80%" alt="Help and info: continue the tour, run the setup again, chapters to explain single areas, and what is new in this version"></p>

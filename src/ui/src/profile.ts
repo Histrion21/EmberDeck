@@ -459,6 +459,7 @@ export function validateProfile(value: unknown): Profile {
     (s.style !== undefined && !(styleIds as readonly string[]).includes(s.style)) || !validDecor(s.decor) ||
     (s.splash !== undefined && typeof s.splash !== "boolean") ||
     (s.hideTaskbar !== undefined && typeof s.hideTaskbar !== "boolean") ||
+    (s.taskbarButton !== undefined && typeof s.taskbarButton !== "boolean") ||
     (s.dynamicBackground !== undefined && typeof s.dynamicBackground !== "boolean") ||
     (s.updateCheck !== undefined && typeof s.updateCheck !== "boolean") ||
     (s.updateMode !== undefined && !updateModes.includes(s.updateMode)) ||

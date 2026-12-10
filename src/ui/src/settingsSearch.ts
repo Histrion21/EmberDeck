@@ -27,6 +27,7 @@ export const settingIndex: SettingEntry[] = [
   { tab: "display", label: msg("Monitorhelligkeit"), words: "Helligkeit brightness DDC" },
   { tab: "display", label: msg("Mauszeiger bleibt auf dem Hauptmonitor"), words: "Maus Cursor Touch" },
   { tab: "display", label: msg("Keine Windows-Taskleiste auf dem Panel"), words: "Taskleiste taskbar" },
+  { tab: "display", label: msg("Auch in der Taskleiste anzeigen"), words: "Taskleiste taskbar Infobereich tray hintergrund minimiert symbol notification area" },
   { tab: "display", label: msg("EmberDeck mit Windows starten"), words: "Autostart starten boot" },
   { tab: "layouts", label: msg("Raster"), words: "Spalten grid 12 6" },
   { tab: "layouts", label: msg("Ausrichtung"), words: "Hochformat Querformat portrait landscape drehen" },

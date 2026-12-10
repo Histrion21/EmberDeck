@@ -2,15 +2,17 @@
 import { useLayoutEffect, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { Lock, LogOut, Moon, MonitorOff, Power, RotateCcw, Snowflake } from "lucide-react";
 import { useDeck } from "./DeckContext";
-import { Dialog } from "./dialogs";
+import { ConfirmActions, Dialog } from "./dialogs";
 import { DeckTile } from "./widgets";
 import type { Widget } from "./types";
 import { fitTiles } from "./tiles";
 import type { PowerAction } from "./power";
 import { localize, msg, t } from "./i18n";
 
+// Every action that locks, sleeps, ends or restarts the session asks first, wherever it is started (tile, PC controls,
+// menu bar, widget builder). Only "screens off" runs at once: any input brings the screens back.
 export const powerActions = {
-  lock: { title: msg("Sperren"), state: msg("Windows sperren"), icon: Lock, confirm: false },
+  lock: { title: msg("Sperren"), state: msg("Windows sperren"), icon: Lock, confirm: true },
   sleep: { title: msg("Energiesparen"), state: msg("PC schlafen legen"), icon: Moon, confirm: true },
   displayoff: { title: msg("Bildschirme aus"), state: msg("Bis zur nächsten Eingabe"), icon: MonitorOff, confirm: false },
   hibernate: { title: msg("Ruhezustand"), state: msg("Sitzung auf Festplatte"), icon: Snowflake, confirm: true },
@@ -19,6 +21,14 @@ export const powerActions = {
   shutdown: { title: msg("Herunterfahren"), state: msg("PC ausschalten"), icon: Power, confirm: true },
 } as const satisfies Record<PowerAction, { title: string; state: string; icon: ComponentType; confirm: boolean }>;
 for (const action of Object.values(powerActions)) localize(action, ["title", "state"]);
+/** Subtitle of the confirmation: locking keeps everything open, the others may lose unsaved work. */
+export const powerSubtitle = (action: PowerAction) => action === "lock"
+  ? t("Programme bleiben geöffnet; zum Entsperren brauchst du dein Windows-Passwort oder deine PIN.")
+  : action === "sleep" || action === "hibernate"
+    ? t("Laufende Downloads, Spiele und Anrufe werden unterbrochen.")
+    : t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen.");
+export const powerNeedsConfirm = (action: string) => action in powerActions && powerActions[action as PowerAction].confirm;
+
 /** The group shows these six; hibernate only as a single tile (often switched off in Windows). */
 const groupActions: PowerAction[] = ["lock", "sleep", "displayoff", "logoff", "restart", "shutdown"];
 
@@ -46,13 +56,9 @@ export function usePowerTiles() {
     const a = powerActions[action];
     return <DeckTile key={action} icon={a.icon} title={a.title} state={a.state} solo={solo} className={`power-${action}`} onClick={() => start(action)} />;
   };
-  const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={t("Nicht gespeicherte Arbeit in anderen Programmen kann verloren gehen.")} onClose={() => setAsk(null)}>
-    <div className="power-confirm">
-      <button className="secondary-button" onClick={() => setAsk(null)}>{t("Abbrechen")}</button>
-      <button className="primary-button danger" onClick={() => { const action = ask; setAsk(null); void run("power.action", { action }); }}>
-        {powerActions[ask].title}
-      </button>
-    </div>
+  const dialog = ask && <Dialog title={`${powerActions[ask].title}?`} subtitle={powerSubtitle(ask)} onClose={() => setAsk(null)}>
+    <ConfirmActions label={powerActions[ask].title} danger
+      onCancel={() => setAsk(null)} onConfirm={() => { const action = ask; setAsk(null); void run("power.action", { action }); }} />
   </Dialog>;
   return { tile, dialog, start };
 }
