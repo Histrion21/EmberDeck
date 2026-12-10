@@ -8,8 +8,8 @@ export interface ReleaseDetails { added?: string[]; changed?: string[]; fixed?: 
 export interface Release { version: string; de: string[]; en: string[]; details?: { de: ReleaseDetails; en: ReleaseDetails };
   readonly items: string[]; readonly sections: ReleaseDetails | undefined }
 const release = (version: string, de: string[], en: string[], details?: { de: ReleaseDetails; en: ReleaseDetails }): Release =>
-  ({ version, de, en, details, get items() { return language() === "en" ? this.en : this.de; },
-    get sections() { return this.details && (language() === "en" ? this.details.en : this.details.de); } });
+  ({ version, de, en, details, get items() { return language() === "de" ? this.de : this.en; },
+    get sections() { return this.details && (language() === "de" ? this.details.de : this.details.en); } });
 
 export const releases: Release[] = [
   release("0.22.1", [

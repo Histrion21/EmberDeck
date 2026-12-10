@@ -873,7 +873,7 @@ export function SettingsDialog({
           {current === "appearance" && (
             <>
               {/* Both names, so the choice is found whatever language is active. */}
-              <ChoiceChips label="Sprache · Language" value={profile.settings.language ?? "de"} columns={2}
+              <ChoiceChips label="Sprache · Language" value={profile.settings.language ?? "de"} columns={3}
                 options={languages.map((l) => [l.id, l.name] as const)}
                 onChange={(language) => { reopenAfterLanguageChange("appearance"); setting("language", language); }} />
               <p className="info-box">{t("Farben, Hintergrundbild, Partikel und Akzentfarbe stellst du unter „Themes“ ein. Hier geht es um Größen, Abstände und Schriften.")}</p>

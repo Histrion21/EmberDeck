@@ -9,7 +9,7 @@ export const settingIndex: SettingEntry[] = [
   { tab: "themes", label: msg("Themes"), words: "Vorlage eigenes Theme Farben Stil preset" },
   { tab: "themes", label: msg("Eigenes Theme"), words: "Theme Editor Fensterfarbe Kartenfarbe Hintergrundfarbe Partikelfarbe custom" },
   { tab: "themes", label: msg("Akzentfarbe"), words: "Farbe Akzent accent eigene Farbe speichern" },
-  { tab: "appearance", label: msg("Sprache · Language"), words: "Sprache Deutsch Englisch language" },
+  { tab: "appearance", label: msg("Sprache · Language"), words: "Sprache Deutsch Englisch language Französisch français langue" },
   { tab: "appearance", label: msg("Anzeigegröße"), words: "Skalierung zoom groß klein scale" },
   { tab: "appearance", label: msg("Schriftgröße"), words: "Text Schrift font" },
   { tab: "appearance", label: msg("Kartenabrundung"), words: "Ecken rund radius" },

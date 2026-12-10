@@ -50,10 +50,12 @@ export function comboFromEvent(e: { key: string; code: string; ctrlKey: boolean;
 export const validCombo = (v: unknown) => typeof v === "string" && v.length <= 40
   && /^((Ctrl|Alt|Shift|Win)\+){0,4}([A-Z0-9]|F([1-9]|1\d|2[0-4])|Space|Left|Right|Up|Down|Pause|Insert|Delete|Home|End|PageUp|PageDown|ScrollLock)$/.test(v);
 /** Readable labels with the key names of the interface language: "Strg + Alt + M" or "Ctrl + Alt + M". */
-const keyNames: Record<"de" | "en", Record<string, string>> = {
+const keyNames: Record<"de" | "en" | "fr", Record<string, string>> = {
   de: { Ctrl: "Strg", Shift: "Umschalt", Space: "Leertaste", Left: "←", Right: "→", Up: "↑", Down: "↓",
     Delete: "Entf", Insert: "Einfg", Home: "Pos1", End: "Ende", PageUp: "Bild ↑", PageDown: "Bild ↓", ScrollLock: "Rollen" },
   en: { Space: "Space", Left: "←", Right: "→", Up: "↑", Down: "↓", PageUp: "Page ↑", PageDown: "Page ↓", ScrollLock: "Scroll Lock" },
+  fr: { Shift: "Maj", Space: "Espace", Left: "←", Right: "→", Up: "↑", Down: "↓",
+    Delete: "Suppr", Insert: "Inser", Home: "Origine", End: "Fin", PageUp: "Pg préc", PageDown: "Pg suiv", ScrollLock: "Arrêt défil" },
 };
 export const comboLabel = (v: string) => v.split("+").map((p) => keyNames[language()][p] ?? p).join(" + ");
 

@@ -77,6 +77,6 @@ describe("detectLanguage", () => {
     expect(detectLanguage("de-AT")).toBe("de");
     expect(detectLanguage("de")).toBe("de");
     expect(detectLanguage("en-US")).toBe("en");
-    expect(detectLanguage("fr-FR")).toBe("en");
+    expect(detectLanguage("fr-FR")).toBe("fr");
   });
 });

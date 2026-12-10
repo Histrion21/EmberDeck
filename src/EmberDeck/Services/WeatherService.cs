@@ -9,12 +9,12 @@ public sealed class WeatherService
     private DateTimeOffset _updated;
     private string? _key;
     private JsonNode? _cached;
-    /// <param name="language">Language of the place names ("de" or "en", the interface language).</param>
+    /// <param name="language">Language of the place names ("de", "en" or "fr", the interface language).</param>
     public async Task<JsonNode> SearchAsync(string name, string language = "de")
     {
         name = name.Trim();
         if (name.Length is < 2 or > 100) return new JsonArray();
-        string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(name) + "&count=6&language=" + (language == "en" ? "en" : "de") + "&format=json";
+        string url = "https://geocoding-api.open-meteo.com/v1/search?name=" + Uri.EscapeDataString(name) + "&count=6&language=" + (language is "en" or "fr" ? language : "de") + "&format=json";
         var data = JsonNode.Parse(await _http.GetStringAsync(url));
         return data?["results"]?.DeepClone() ?? new JsonArray();
     }

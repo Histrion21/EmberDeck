@@ -328,7 +328,7 @@ public partial class MainWindow : Window
                 "media.control" => await ControlMediaAsync(args),
                 "audio.spectrum" => SetSpectrum(args),
                 "network.ping" => SetPing(args),
-                "weather.search" => await _weather.SearchAsync(args["name"]?.GetValue<string>() ?? "", Loc.English ? "en" : "de"),
+                "weather.search" => await _weather.SearchAsync(args["name"]?.GetValue<string>() ?? "", Loc.Code),
                 "weather.read" => await _weather.ReadAsync(args),
                 "shortcut.run" => await RunShortcutAsync(args),
                 "codex.connect" => await ConnectCodexAsync(),

@@ -183,7 +183,9 @@ internal sealed class OledOverlay : Window
         var letter = (char)key;
         _hint = new System.Windows.Controls.TextBlock
         {
-            Text = Loc.English
+            Text = Loc.French
+                ? $"Protection OLED active\nCliquez, appuyez sur Échap ou Ctrl+Alt+Maj+{letter} pour la désactiver.\nEmberDeck : barre de menu → Arrêter la protection OLED"
+                : Loc.English
                 ? $"OLED protection is on\nClick, press Esc or Ctrl+Alt+Shift+{letter} to end it.\nEmberDeck: menu bar → End OLED protection"
                 : $"OLED-Schutz ist aktiv\nKlicken, Esc oder Strg+Alt+Umschalt+{letter} beendet ihn.\nEmberDeck: Menüleiste → OLED-Schutz beenden",
             Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8a, 0x84, 0x88)),
