@@ -41,7 +41,12 @@ turn it off, the update check on GitHub about every 12 hours and the download of
 [PRIVACY.md](PRIVACY.md).
 
 **Why does Windows warn me about the setup?**
-The setup is not code-signed yet. See [SmartScreen](troubleshooting.md#windows-protected-your-pc-smartscreen).
+The setup is not code-signed yet. See [SmartScreen](troubleshooting.md#windows-protected-your-pc-smartscreen) and, for
+Smart App Control, [Windows security and EmberDeck](windows-security.md).
+
+**Does EmberDeck change my Windows security settings?**
+No. It only reads the state of Smart App Control and which of its own parts Windows blocks (**Settings → Security &
+compatibility**). Whether you change anything in Windows Security is your decision; EmberDeck adds no exceptions.
 
 **Why does the setup need administrator rights?**
 Only for the installation *for all users*, which adds the small service that measures FPS and the CPU

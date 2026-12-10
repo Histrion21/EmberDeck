@@ -6,7 +6,12 @@ param(
     [string]$Publish = 'artifacts/publish',
     [string]$Release,
     [string]$CpuPublish,       # program folder of the CPU sensor service (LocalSystem), part of the installer
-    [string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent)
+    [string]$Root = (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent),
+    # Code signing (docs/security/CODE_SIGNING.md): with -ExpectSigned every program file and setup must carry a valid,
+    # timestamped Authenticode signature; files EmberDeck signed must use this certificate. Without it the check only
+    # reports how many files are unsigned (the default until a certificate exists).
+    [switch]$ExpectSigned,
+    [string]$SignThumbprint = $env:EMBERDECK_SIGN_THUMBPRINT
 )
 # Native scanners write progress to stderr; that must not abort the script (Windows PowerShell 5.1).
 $ErrorActionPreference = 'Continue'
@@ -84,6 +89,22 @@ try {
             if ((Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant() -ne $hash) { $problems.Add("Prüfsumme stimmt nicht: $name") }
         }
     }
+    # 6. Code signing (Authenticode). Smart App Control checks every EXE and DLL Windows loads, so with a certificate
+    #    all of them must be signed and timestamped (Microsoft's runtime files already are).
+    $binaries = @(Get-ChildItem $pub -Recurse -File -Include *.exe, *.dll)
+    if ($CpuPublish) { $binaries += @(Get-ChildItem (Resolve-Path $CpuPublish).Path -Recurse -File -Include *.exe, *.dll) }
+    if ($Release) { $binaries += @(Get-ChildItem $Release -File -Filter *.exe) }
+    $unsigned = 0
+    foreach ($b in $binaries) {
+        $sig = Get-AuthenticodeSignature -LiteralPath $b.FullName
+        if ($sig.Status -eq 'NotSigned') { $unsigned++; if ($ExpectSigned) { $problems.Add("Nicht signiert: $($b.Name)") }; continue }
+        if (-not $ExpectSigned) { continue }
+        if ($sig.Status -ne 'Valid') { $problems.Add("Signatur ungültig ($($sig.Status)): $($b.Name)"); continue }
+        if (-not $sig.TimeStamperCertificate) { $problems.Add("Signatur ohne Zeitstempel: $($b.Name)") }
+        $ours = $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation|CN=\.NET'
+        if ($ours -and $SignThumbprint -and $sig.SignerCertificate.Thumbprint -ne $SignThumbprint.Replace(' ', '').ToUpperInvariant()) { $problems.Add("Mit fremdem Zertifikat signiert: $($b.Name)") }
+    }
+    if (-not $ExpectSigned) { Write-Host "INFO  Code-Signatur: $unsigned von $($binaries.Count) Programmdateien unsigniert (Signierung ist nicht eingeschaltet)" -ForegroundColor DarkGray }
 } catch { $problems.Add("Prüfung abgebrochen: $($_.Exception.Message)") }
 finally { Pop-Location }
 

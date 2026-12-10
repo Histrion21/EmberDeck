@@ -184,9 +184,27 @@ export const demoWindows = () => [
   { id: "w3", title: "Explorer", process: "explorer", minimized: true, icon: null },
 ];
 
+/** Security & compatibility as on a PC with Smart App Control on: the CPU sensor service is proven blocked (the service
+ *  manager logged it), everything else may start. Times are set by the shim relative to the start of the capture. */
+export const demoSecurity = () => ({
+  checkedAt: "",
+  windows: { build: 26100, revision: 8200, version: "24H2" },
+  smartAppControl: { state: "on", source: "defender", reenable: "direct" },
+  smartScreen: "on",
+  signature: { state: "notSigned", publisher: null },
+  components: [
+    { id: "restart", state: "ok", evidence: "probe", cause: null, lastBlocked: null, detail: null },
+    { id: "cpuSensor", state: "blocked", evidence: "service", cause: "smartAppControl", lastBlocked: "", detail: null },
+    { id: "uninstaller", state: "ok", evidence: "probe", cause: null, lastBlocked: null, detail: null },
+  ],
+  summary: "blocked",
+  reenableHint: false,
+});
+
 /** Everything the shim needs, as plain JSON (it runs inside the page). */
 export function demoBundle() {
   return {
+    security: demoSecurity(),
     snapshot: demoSnapshot(false),
     gamingSnapshot: demoSnapshot(true),
     wobble: Object.fromEntries(sensorBase.map((s) => [s.id, s.wobble])),

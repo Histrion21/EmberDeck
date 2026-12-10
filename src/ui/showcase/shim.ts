@@ -39,6 +39,10 @@ export function installShim(demo: DemoBundle) {
     base.network.downBytes = Math.round(3_150_000 + Math.sin(t / 2) * 900_000);
     // An installed copy that is up to date (the showcase never asks GitHub).
     base.update = { status: "current", current: state.version, canInstall: true, checkedAt: new Date(t0 - 20 * 60_000).toISOString() };
+    // Invented Windows protection state (the host's real check never reaches the page).
+    base.security = structuredClone(demo.security);
+    base.security.checkedAt = new Date(t0 + 30_000).toISOString();
+    base.security.components.forEach((c: any) => { if (c.lastBlocked === "") c.lastBlocked = new Date(t0 - 9 * 60_000).toISOString(); });
     return base;
   };
   real.addEventListener("message", (e: MessageEvent) => {
@@ -81,6 +85,9 @@ export function installShim(demo: DemoBundle) {
       case "diagnostics.export": return { saved: null };
       // Never asks GitHub: the demo shows an up-to-date copy.
       case "update.check": case "update.install": case "update.page": return null;
+      // The demo protection state; Windows Security is never opened.
+      case "security.check": return snapshot().security;
+      case "security.open": return { opened: true };
       case "project.pick": case "file.pick": case "icon.pick": case "icon.fromFile": case "background.pick": case "background.pickFolder": return null;
       default: return true;
     }

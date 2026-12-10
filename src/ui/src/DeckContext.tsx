@@ -21,6 +21,7 @@ import {
 import type { Notification, PendingRequest, Profile, Snapshot } from "./types";
 import { firstRunProfile } from "./onboarding/state";
 import { detectLanguage, isLanguage, language as activeLanguage, msg, setLanguage, t, type Language } from "./i18n";
+import { isAppControlMessage, openSecuritySettings } from "./security";
 
 // Language before the profile is there (splash, load errors): the last one used on this PC, else the Windows
 // language. Kept in localStorage only as a hint; the profile setting decides.
@@ -62,8 +63,10 @@ interface Deck {
   undo: () => void;
   redo: () => void;
   run: <T = unknown>(method: string, args?: unknown) => Promise<T | undefined>;
-  toast: (text: string) => void;
+  /** A short message; with an action it gets a button (e.g. "Details" after a start Windows blocked) and stays longer. */
+  toast: (text: string, action?: ToastAction) => void;
   message: string;
+  messageAction: ToastAction | null;
   connected: boolean;
   setSnapshot: (s: Snapshot) => void;
   /** Host version reported by "init" (empty in the browser preview). */
@@ -73,6 +76,7 @@ interface Deck {
   loadError: string;
   clearLoadError: () => void;
 }
+export interface ToastAction { label: string; run: () => void }
 const DeckContext = createContext<Deck | null>(null);
 export const useDeck = () => useContext(DeckContext)!;
 export function DeckProvider({ children }: { children: ReactNode }) {
@@ -87,20 +91,21 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [saving, setSaving] = useState("");
   const [message, setMessage] = useState("");
+  const [messageAction, setMessageAction] = useState<ToastAction | null>(null);
   const [connected, setConnected] = useState(false);
   const [version, setVersion] = useState("");
   const [app, setApp] = useState<AppInfo | null>(null);
   const [loadError, setLoadError] = useState("");
   const lastSnapshot = useRef(0);
-  const toast = useCallback((text: string) => setMessage(text), []);
+  const toast = useCallback((text: string, action?: ToastAction) => { setMessage(text); setMessageAction(action ?? null); }, []);
   const run = useCallback(
     async <T,>(method: string, args: unknown = {}): Promise<T | undefined> => {
       try {
         return await call<T>(method, args);
       } catch (error) {
-        toast(
-          error instanceof Error ? error.message : t("Aktion fehlgeschlagen."),
-        );
+        const text = error instanceof Error ? error.message : t("Aktion fehlgeschlagen.");
+        // Windows refused a start: one tap leads to what is blocked and what can be done.
+        toast(text, isAppControlMessage(text) ? { label: t("Details"), run: openSecuritySettings } : undefined);
         return undefined;
       }
     },
@@ -225,9 +230,9 @@ export function DeckProvider({ children }: { children: ReactNode }) {
   }, [history.present, ready, toast, loadError]);
   useEffect(() => {
     if (!message) return;
-    const timeout = setTimeout(() => setMessage(""), 7000);
+    const timeout = setTimeout(() => { setMessage(""); setMessageAction(null); }, messageAction ? 12000 : 7000);
     return () => clearTimeout(timeout);
-  }, [message]);
+  }, [message, messageAction]);
   const update = useCallback(
     (change: (p: Profile) => void) =>
       setHistory((state) => {
@@ -276,6 +281,7 @@ export function DeckProvider({ children }: { children: ReactNode }) {
         run,
         toast,
         message,
+        messageAction,
         connected,
         setSnapshot,
         version,

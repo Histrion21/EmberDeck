@@ -66,6 +66,8 @@ public static class DiagnosticReport
                 ["shortcuts"] = Count(profile?["shortcuts"]),
                 ["layouts"] = layouts,
             },
+            // Windows protection: Smart App Control state, signature, which parts are blocked and how that is known.
+            ["security"] = SecurityCheck.ForDiagnostics(snapshot?["security"]),
             ["process"] = snapshot?["resources"]?.DeepClone(),
             // The log holds area, exception type and code only (see Log.Error).
             ["log"] = new JsonArray(logLines.TakeLast(200).Select(line => (JsonNode)JsonValue.Create(line)!).ToArray()),

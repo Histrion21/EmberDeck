@@ -38,7 +38,8 @@ Double-click the setup.
 
 **Windows protected your PC?** The setup is not code-signed yet, so SmartScreen warns the first time. Choose
 **More info → Run anyway**. Do not turn SmartScreen or your antivirus off. If Windows blocks the file completely,
-*Smart App Control* is on; see [troubleshooting](troubleshooting.md#windows-protected-your-pc-smartscreen).
+*Smart App Control* is on; see [Windows security and EmberDeck](windows-security.md). If the setup starts, it checks
+Smart App Control itself: a short note, an optional guide, and **Install anyway** with one more confirmation.
 
 The setup opens in the language of your Windows; **Deutsch | English** at the top right switches it, and EmberDeck
 starts in the language you pick here. The setup checks your Windows version, free space and WebView2, then offers two

@@ -7,6 +7,7 @@
 | [Integrations](integrations.md) | Home Assistant, weather, Discord, Codex and Claude Code, games and FPS, sensors |
 | [Home Assistant und Discord (Deutsch)](integrations.de.md) | The Home Assistant and Discord guides in German |
 | [Troubleshooting](troubleshooting.md) | SmartScreen, screens and touch, missing data, integrations, restoring settings |
+| [Windows security](windows-security.md) · [Deutsch](windows-security.de.md) | Smart App Control, SmartScreen and what EmberDeck shows about them |
 | [FAQ](faq.md) | Short answers |
 | [Screenshot gallery](screenshots.md) | Every view, template and theme |
 | [Privacy](PRIVACY.md) | What is stored and which connections EmberDeck makes |

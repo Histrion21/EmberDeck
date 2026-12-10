@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   LifeBuoy,
+  ShieldCheck,
   ArrowDown,
   BookOpen,
   ArrowLeft,
@@ -67,6 +68,8 @@ import { powerActions } from "./PowerWidget";
 import { openGuidePage } from "./GuidePage";
 import { searchItems } from "./search";
 import { settingIndex } from "./settingsSearch";
+import { SecurityPanel } from "./SecurityPanel";
+import { securityHint } from "./security";
 const controlTileLabels: Record<ControlTile, string> = labels({ volume: msg("Lautstärke"), oled: msg("OLED-Schutz"), mic: msg("Mikro stumm"), dnd: msg("Nicht stören"), lock: msg("Sperren"), sleep: msg("Energiesparen"), restart: msg("Neu starten"), shutdown: msg("Herunterfahren") });
 import { ActionPicker, CustomWidgetEditor } from "./CustomWidget";
 import { sampleCustom } from "./custom";
@@ -787,6 +790,7 @@ export function SettingsDialog({
     ["integrations", t("Integrationen")],
     ["ha", t("Home Assistant")],
     ["notifications", t("Mitteilungen")],
+    ["security", t("Sicherheit & Kompatibilität")],
     ["help", t("Hilfe & Info")],
   ];
   const tabInfo: Record<string, [LucideIconType, string]> = {
@@ -795,7 +799,7 @@ export function SettingsDialog({
     layouts: [LayoutGrid, t("Seiten, Profile, Sicherungen")], shortcuts: [Zap, t("Programme, Ordner, Webseiten")], hotkeys: [Keyboard, t("Globale Tasten, an/aus")], pages: [LayoutGrid, t("Gaming-Werte, Standby, Helligkeit")],
     weather: [CloudSun, t("Ort und Einheit")], automation: [Workflow, t("Wann welche Ansicht kommt")],
     integrations: [Plug, t("SteamGridDB, Discord")], ha: [House, t("Meldungen aus dem Haushalt")],
-    notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Diagnose")],
+    notifications: [Bell, t("Pop-ups, Ton, Nicht stören")], security: [ShieldCheck, securityHint(snapshot.security)], help: [LifeBuoy, t("Tour, Einrichtung, Neuigkeiten, Diagnose")],
   };
   // 7-10" panels: full-screen settings with an overview of tiles instead of a side list.
   const compact = useCompactScreen();
@@ -1288,7 +1292,7 @@ export function SettingsDialog({
               <Stepper label={t("Anzeigedauer der Pop-ups")} unit="s" value={profile.settings.popupSeconds} min={3} max={60}
                 onChange={(value) => setting("popupSeconds", value ?? 7)} />
               <h3>{t("Quellen für Pop-ups")}</h3>
-              {["Home Assistant", "Hardware", "Codex", "Claude Code"].map(
+              {["Home Assistant", "Hardware", "Codex", "Claude Code", "Windows"].map(
                 (source) => (
                   <Toggle
                     key={source}
@@ -1311,6 +1315,7 @@ export function SettingsDialog({
               )}
             </>
           )}
+          {current === "security" && <SecurityPanel />}
           {current === "help" && help}
           {current === "help" && (
             <>

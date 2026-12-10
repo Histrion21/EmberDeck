@@ -36,7 +36,7 @@ public sealed class HardwareService : IDisposable
             if (!_opened) { _computer.Open(); _opened = true; }
             foreach (var hardware in _computer.Hardware) ReadHardware(hardware, readings);
         }
-        catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); }
+        catch (Exception ex) { Error = "Einige Hardware-Sensoren sind nicht zugänglich. Windows-Messwerte bleiben verfügbar."; Log.Error("sensors", ex); AppControl.Record("modules", ex); }
         var service = CpuSensorAccess.Read();
         if (service.Temperature is int temperature) MergeServiceTemperature(readings, temperature, _amd ??= CpuSensorAccess.Vendor == "AuthenticAMD");
         var temperatures = readings.Where(s => (s.Id.StartsWith("/intelcpu/", StringComparison.Ordinal) || s.Id.StartsWith("/amdcpu/", StringComparison.Ordinal)) && s.Kind == "Temperature" && !s.Name.Contains("Distance", StringComparison.OrdinalIgnoreCase));

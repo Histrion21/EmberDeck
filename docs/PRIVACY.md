@@ -81,7 +81,12 @@ carries a valid signature from the EmberDeck release key built into the app and 
 ## Export, diagnostics, deletion
 
 - **Profile export:** layouts, appearance, shortcuts. Without tokens and without the Home Assistant connection.
-- **Diagnostic report** (Help & info): only states and counts, no credentials, contents, paths or names.
+- **Diagnostic report** (Help & info, Security & compatibility): only states and counts, no credentials, contents,
+  paths or names. It includes the Windows protection state (Smart App Control, SmartScreen, code signature, which
+  EmberDeck parts are blocked and when), without program or folder names.
+- **Security & compatibility check:** reads locally the Smart App Control state (Microsoft Defender status), the Code
+  Integrity and service manager event logs for EmberDeck's own files and test-starts its own executables suspended. No
+  connection, no administrator rights; it changes no Windows setting.
 - **Delete the Home Assistant token:** Settings → Home Assistant → **Delete token and disconnect**.
 - **Uninstall:** asks whether to delete settings, dashboards and credentials too. If you agree, the data folder,
   EmberDeck's Windows credentials and the Claude Code hooks are removed. Otherwise (and for silent uninstalls)

@@ -141,7 +141,9 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
 > Windows SmartScreen zeigt beim ersten Start *„Der Computer wurde durch Windows geschützt“*: **Weitere Informationen →
 > Trotzdem ausführen**. Optional die Datei mit `SHA256SUMS.txt` aus dem Release vergleichen. Ist unter Windows 11 die
 > *Intelligente App-Steuerung* aktiv, lassen sich unsignierte Programme gar nicht installieren, und ein installiertes
-> EmberDeck kann beim nächsten Start blockiert werden. Bitte SmartScreen oder den Virenschutz nicht abschalten. Details: [Windows-Sicherheitswarnungen](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
+> EmberDeck kann beim nächsten Start blockiert werden. Setup und **Einstellungen → Sicherheit & Kompatibilität** prüfen
+> das und zeigen, was Windows wirklich blockiert; EmberDeck ändert nie selbst eine Windows-Sicherheitseinstellung. Bitte
+> SmartScreen oder den Virenschutz nicht abschalten. Details: [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
 
 Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release, prüft Signatur und Prüfsumme, zählt
 60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter **Einstellungen → Hilfe & Info**
@@ -173,7 +175,9 @@ EmberDeck läuft täglich auf dem PC des Entwicklers, ist aber noch eine Vorscha
 - Hochformat-Anordnung und CPU-Temperatur bei AMD Ryzen sind neu und noch nicht an einem echten Hochformat-Panel bzw.
   AMD-Prozessor ausprobiert.
 - Discord-Sprachfunktionen brauchen eine eigene Discord-Anwendung, weil Discord seine lokale Schnittstelle begrenzt.
-- Releases sind nicht signiert.
+- Releases sind noch nicht signiert (ein öffentlich vertrauenswürdiges Zertifikat ist in Arbeit, noch ohne Termin). Mit
+  eingeschalteter Intelligenter App-Steuerung kann Windows EmberDeck blockieren; das erklärt
+  [Windows-Sicherheit und EmberDeck](docs/windows-security.de.md).
 
 Vollständige Liste: [BUGS.md](BUGS.md) (Englisch). Fragen: [FAQ](docs/faq.md) (Englisch).
 

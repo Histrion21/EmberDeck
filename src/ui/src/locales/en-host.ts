@@ -165,6 +165,13 @@ export const enHost: Record<string, string> = {
   "Update nicht installiert: Die Windows-Bestätigung wurde abgelehnt oder der Installer ist ausgestiegen (Protokoll im Ordner „updates“).": "Update not installed: the Windows confirmation was declined or the installer stopped (log in the \"updates\" folder).",
   "Update fehlgeschlagen. Nichts wurde verändert; später erneut versuchen oder die neue Version von GitHub laden.": "Update failed. Nothing was changed; try again later or download the new version from GitHub.",
   "Update nicht installiert: Windows hat den Installer blockiert (Smart App Control oder eine andere Windows-Richtlinie). Nichts wurde verändert.": "Update not installed: Windows blocked the installer (Smart App Control or another Windows policy). Nothing was changed.",
+  // Notices about parts Windows blocks (MainWindow.PublishSecurity, source "Windows")
+  "Windows würde EmberDeck nicht erneut starten": "Windows would not start EmberDeck again",
+  "Windows blockiert EmberDeck (Intelligente App-Steuerung oder eine andere Windows-Richtlinie). Das laufende Dashboard arbeitet weiter; nach dem Schließen startet es eventuell nicht wieder. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "Windows blocks EmberDeck (Smart App Control or another Windows policy). The running dashboard keeps working; after closing it, it may not start again. More under Settings → Security & compatibility.",
+  "Windows blockiert den CPU-Sensordienst": "Windows blocks the CPU sensor service",
+  "CPU-Temperatur und FPS fehlen, weil Windows den EmberDeck-Dienst nicht startet. Alles andere funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "CPU temperature and FPS are missing because Windows does not start the EmberDeck service. Everything else works. More under Settings → Security & compatibility.",
+  "Windows blockiert einen EmberDeck-Baustein": "Windows blocks an EmberDeck component",
+  "Einzelne Funktionen können fehlen, der Rest funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität.": "Some features may be missing; the rest works. More under Settings → Security & compatibility.",
   "Diese Version kann Updates nicht prüfen. Bitte die neue Version von GitHub laden.": "This version cannot verify updates. Please download the new version from GitHub.",
   "Die Signatur des Updates ist ungültig. Es wurde nichts installiert.": "The update signature is invalid. Nothing was installed.",
   "Das Update enthält keine Prüfsumme für den Installer. Es wurde nichts installiert.": "The update contains no checksum for the installer. Nothing was installed.",

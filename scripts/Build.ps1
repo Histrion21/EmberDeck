@@ -1,8 +1,11 @@
 ﻿# Reproducible release build. Version comes from src/EmberDeck/EmberDeck.csproj (single source).
 #   -Installer   also builds the Inno engine, the branded setup (EmberDeck-Setup-<v>.exe) and checksums
 #   -TestBuild   installer variant with its own AppId/name for install/update/uninstall tests beside a real installation
-#   -Sign        signs executables with signtool; needs EMBERDECK_SIGN_THUMBPRINT (certificate in the user store)
-#                and optionally EMBERDECK_SIGN_TIMESTAMP (RFC 3161 URL). See docs/RELEASE.md.
+#   -Sign        Authenticode code signing (off by default; also on with EMBERDECK_SIGN=1, so the release gate signs
+#                too). Needs EMBERDECK_SIGN_THUMBPRINT (certificate in the user store, e.g. Certum through SimplySign
+#                Desktop) and optionally EMBERDECK_SIGN_TIMESTAMP (RFC 3161, default Certum's). Order: program files ->
+#                service files -> Inno engine and uninstaller -> branded setup -> checksums -> update signature.
+#                See docs/security/CODE_SIGNING.md.
 param([switch]$Installer, [switch]$TestBuild, [switch]$Sign, [switch]$SkipUi)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
@@ -14,17 +17,30 @@ try {
     if ($uiVersion -ne $version) { throw "src/ui/package.json ($uiVersion) und EmberDeck.csproj ($version) haben verschiedene Versionen." }
     Write-Host "EmberDeck $version" -ForegroundColor Cyan
 
+    # Code signing stays off until a certificate exists: nothing below runs without -Sign or EMBERDECK_SIGN=1.
+    $Sign = $Sign -or $env:EMBERDECK_SIGN -eq '1'
     $signTool = $null
+    $timestamp = if ($env:EMBERDECK_SIGN_TIMESTAMP) { $env:EMBERDECK_SIGN_TIMESTAMP } else { 'http://time.certum.pl' }
     if ($Sign) {
-        if (-not $env:EMBERDECK_SIGN_THUMBPRINT) { throw '-Sign braucht EMBERDECK_SIGN_THUMBPRINT.' }
-        $signTool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
-        if (-not $signTool) { throw 'signtool.exe (Windows SDK) nicht gefunden.' }
+        # The same checks as scripts/release/Test-CodeSigning.ps1 (certificate, private key, code signing usage, validity).
+        & (Join-Path $PSScriptRoot 'release/Test-CodeSigning.ps1') -Quiet
+        if ($LASTEXITCODE) { throw 'Code-Signierung nicht bereit (Details oben). Ohne Signatur bauen: EMBERDECK_SIGN entfernen.' }
+        $signTool = & (Join-Path $PSScriptRoot 'release/Test-CodeSigning.ps1') -SignToolPath
     }
     function Sign-File([string]$path) {
         if (-not $signTool) { return }
-        $timestamp = if ($env:EMBERDECK_SIGN_TIMESTAMP) { $env:EMBERDECK_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
-        & $signTool sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d 'EmberDeck' $path
+        & $signTool sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d 'EmberDeck' /du 'https://github.com/morty8170/EmberDeck' $path
         if ($LASTEXITCODE) { throw "Signieren fehlgeschlagen: $path" }
+        $signature = Get-AuthenticodeSignature -LiteralPath $path
+        if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw "Signatur nicht gültig oder ohne Zeitstempel: $path ($($signature.Status))" }
+    }
+    # Every EXE and DLL of a program folder that is not signed yet (EmberDeck's own files and the bundled open-source
+    # libraries). Microsoft's runtime files keep their signature; Smart App Control checks each file Windows loads.
+    function Sign-Folder([string]$folder) {
+        if (-not $signTool) { return }
+        Get-ChildItem -LiteralPath $folder -Recurse -File -Include *.exe, *.dll |
+            Where-Object { (Get-AuthenticodeSignature -LiteralPath $_.FullName).Status -eq 'NotSigned' } |
+            ForEach-Object { Sign-File $_.FullName }
     }
 
     if (-not $SkipUi) {
@@ -54,12 +70,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $runtimePackage 'LICENSE.TXT') -Destination (Join-Path $licenseDirectory 'dotnet-MIT.txt')
     Copy-Item -LiteralPath (Join-Path $runtimePackage 'THIRD-PARTY-NOTICES.TXT') -Destination (Join-Path $licenseDirectory 'dotnet-THIRD-PARTY-NOTICES.txt')
     Copy-Item -LiteralPath (Join-Path $env:USERPROFILE ('.nuget/packages/microsoft.windowsdesktop.app.runtime.win-x64/' + $desktopVersion + '/LICENSE')) -Destination (Join-Path $licenseDirectory 'WindowsDesktop-MIT.txt')
-    Sign-File (Join-Path $projectRoot 'artifacts/publish/EmberDeck.exe')
+    Sign-Folder (Join-Path $projectRoot 'artifacts/publish')
 
     if ($Installer) {
         dotnet publish src/EmberDeck.CpuSensor/EmberDeck.CpuSensor.csproj -c Release -r win-x64 --self-contained true -o artifacts/cpu-publish --nologo -v:q -p:RestoreLockedMode=true
         if ($LASTEXITCODE) { throw 'CPU service publish failed' }
-        Sign-File (Join-Path $projectRoot 'artifacts/cpu-publish/EmberDeck.CpuSensor.exe')
+        Sign-Folder (Join-Path $projectRoot 'artifacts/cpu-publish')
         $compilerPath = Join-Path $projectRoot '.tools/InnoSetup/ISCC.exe'
         if (!(Test-Path -LiteralPath $compilerPath)) { $compilerPath = (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source }
         if (!$compilerPath) { throw 'Inno Setup compiler not found. Install Inno Setup 7 or provide .tools/InnoSetup/ISCC.exe.' }
@@ -68,10 +84,8 @@ try {
         $suffix = if ($TestBuild) { '-test' } else { '' }
         $isccArgs = @('/Q', "/DAppVersion=$version")
         if ($TestBuild) { $isccArgs += '/DTestBuild' }
-        if ($signTool) {
-            $timestamp = if ($env:EMBERDECK_SIGN_TIMESTAMP) { $env:EMBERDECK_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
-            $isccArgs += "/DSignTool=emberdeck"; $isccArgs += "/Semberdeck=`"$signTool`" sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 `$f"
-        }
+        # Inno signs the engine (setup and the silent installer the updater runs) and the uninstaller (SignedUninstaller).
+        if ($signTool) { $isccArgs += "/DSignTool=emberdeck"; $isccArgs += "/Semberdeck=`"$signTool`" sign /sha1 $env:EMBERDECK_SIGN_THUMBPRINT /fd sha256 /tr $timestamp /td sha256 /d `$qEmberDeck`$q `$f" }
         Remove-Item artifacts/installer/uninst-*.e32 -ErrorAction SilentlyContinue
         & $compilerPath @isccArgs installer/EmberDeck.iss
         if ($LASTEXITCODE) { throw 'Installer build failed' }
@@ -123,7 +137,7 @@ try {
             if ($LASTEXITCODE) { throw 'Update-Signatur fehlgeschlagen.' }
         } elseif (-not $TestBuild) { Write-Warning 'Kein Update-Signaturschlüssel auf diesem PC: SHA256SUMS.txt.sig fehlt (Veröffentlichen verlangt sie).' }
         # What ships is checked before it counts as built: file allowlist, no debug files or personal data, no secrets.
-        & (Join-Path $PSScriptRoot 'security/Test-ReleaseArtifacts.ps1') -Publish (Join-Path $projectRoot 'artifacts/publish') -CpuPublish (Join-Path $projectRoot 'artifacts/cpu-publish') -Release $release
+        & (Join-Path $PSScriptRoot 'security/Test-ReleaseArtifacts.ps1') -Publish (Join-Path $projectRoot 'artifacts/publish') -CpuPublish (Join-Path $projectRoot 'artifacts/cpu-publish') -Release $release -ExpectSigned:([bool]$signTool)
         if ($LASTEXITCODE) { throw 'Release-Artefaktprüfung fehlgeschlagen (Details oben). Release nicht verwenden.' }
         Write-Host "Release: $release" -ForegroundColor Green
         Get-ChildItem $release | ForEach-Object { Write-Host ("  {0,-48} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB)) }

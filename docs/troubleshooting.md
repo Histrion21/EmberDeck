@@ -32,14 +32,17 @@ warns about every program that is new and unsigned, whether it is safe or not.
 
 Please do not turn SmartScreen or your antivirus off.
 
-**Smart App Control** (Windows 11) blocks unsigned programs completely and offers no *Run anyway*. EmberDeck cannot
-be installed or updated while it is on. It can also start blocking an EmberDeck that is already installed: a window
-that is already open keeps working, but EmberDeck, its CPU-temperature service and the uninstaller may not start
-again. Windows only lets you turn Smart App Control back on by resetting or reinstalling Windows, so do not switch it
-off just for EmberDeck. A signed build may follow later.
+**Smart App Control** (Windows 11) blocks unsigned programs completely and offers no *Run anyway*. While it is on,
+Windows may block the setup, updates, starting EmberDeck again, its CPU-temperature service and the uninstaller; a
+window that is already open keeps working. **Settings → Security & compatibility** (*Einstellungen → Sicherheit &
+Kompatibilität*) shows which parts Windows actually blocks, confirmed or only suspected, and leads to the right page in
+Windows Security. Turning Smart App Control off lowers the protection for every program on the PC; whether it can be
+turned on again in Windows Security depends on your Windows version. Everything about it, step by step:
+[Windows security and EmberDeck](windows-security.md).
 
 If a shortcut or game tile shows **Windows blocked the program from starting** (**Windows hat den Programmstart
-blockiert**), Smart App Control or another Windows policy refused that program, not EmberDeck.
+blockiert**), Smart App Control or another Windows policy refused that program, not EmberDeck. **Details** in the
+message opens the overview.
 
 ## EmberDeck does not start
 

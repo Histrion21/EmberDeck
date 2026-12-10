@@ -13,6 +13,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Shapes;
+using EmberDeck.Services;
 
 namespace EmberDeck.Setup;
 
@@ -52,6 +53,7 @@ public partial class MainWindow : Window
             AnimateMark();
             var page = Environment.GetCommandLineArgs().FirstOrDefault(a => a.StartsWith("--page="))?.Substring(7);
             if (page != null) PreviewPage(page);
+            else _ = ReadProtectionAsync();
         };
     }
 
@@ -110,6 +112,7 @@ public partial class MainWindow : Window
         RetryButton.Content = L.T("Erneut versuchen", "Try again");
         CancelInstallButton.Content = L.T("Abbrechen", "Cancel");
         ErrorCloseButton.Content = L.T("Schließen", "Close");
+        FillSecurityPage();
     }
     private void OnLanguage(object sender, RoutedEventArgs e)
     {
@@ -172,9 +175,9 @@ public partial class MainWindow : Window
     /* ---------------- pages ---------------- */
     private void Show(FrameworkElement page)
     {
-        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var p in new FrameworkElement[] { WelcomePage, OptionsPage, NoticePage, GuidePage, ProgressPage, DonePage, ErrorPage }) p.Visibility = p == page ? Visibility.Visible : Visibility.Collapsed;
         // The language is chosen before installing; afterwards the switch would only change half the texts.
-        LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage ? Visibility.Visible : Visibility.Collapsed;
+        LanguageSwitch.Visibility = page == WelcomePage || page == OptionsPage || page == NoticePage || page == GuidePage ? Visibility.Visible : Visibility.Collapsed;
         if (_reducedMotion) return;
         page.Opacity = 0;
         page.RenderTransform = new TranslateTransform(14, 0);
@@ -226,7 +229,12 @@ public partial class MainWindow : Window
                 "The existing installation is outside “Program Files” and cannot be updated like this: please uninstall it under Settings → Apps → Installed apps (your settings stay) and install again.")
             : L.T("Für alle Benutzer nur unter „Programme“: in anderen Ordnern könnten alle Konten die Programmdateien verändern.",
                 "For all users only under “Program Files”: in other folders every account could change the program files."));
-        InstallButton.IsEnabled = InstallButton2.IsEnabled = supported && enough && _payload.Present && placeOk;
+        InstallButton.IsEnabled = InstallButton2.IsEnabled = SecurityInstallButton.IsEnabled = NoticeInstallButton.IsEnabled = supported && enough && _payload.Present && placeOk;
+        // Smart App Control: a note with the way to the details, never a reason to refuse the installation.
+        if (ProtectionNoteNeeded) AddCheck(false, _sac!.State == SmartAppControlState.On
+                ? L.T("Intelligente App-Steuerung ist eingeschaltet: Windows kann einzelne Teile blockieren", "Smart App Control is on: Windows may block some parts")
+                : L.T("Intelligente App-Steuerung prüft noch (Auswertungsmodus)", "Smart App Control is still evaluating (evaluation mode)"),
+            L.T("Mehr erfahren", "Learn more"), (_, _) => ShowNotice());
         TargetText.Text = (CurrentUser.IsChecked == true ? L.T("Nur für dich", "Just for you") : L.T("Für alle Benutzer", "For all users")) + " · " + FolderBox.Text;
         // CPU temperature: the service needs the PawnIO driver (Intel, AMD Ryzen). Offered only where it is missing and an
         // installation for all users can install it.
@@ -310,7 +318,18 @@ public partial class MainWindow : Window
         RefreshChecks();
     }
 
-    private void OnInstall(object sender, RoutedEventArgs e) => _ = InstallAsync(CurrentUser.IsChecked != true);
+    /// <summary>With Smart App Control on or evaluating, "Installieren" first shows the short note; "Trotzdem installieren"
+    /// there (or in the guide) asks once more in a small dialog. After that yes, installing goes on without asking again.</summary>
+    private void OnInstall(object sender, RoutedEventArgs e)
+    {
+        if (ProtectionNoteNeeded && !_protectionConfirmed)
+        {
+            if (sender == NoticeInstallButton || sender == SecurityInstallButton) ShowConfirm();
+            else ShowNotice();
+            return;
+        }
+        _ = InstallAsync(CurrentUser.IsChecked != true);
+    }
     private void OnUserInstall(object sender, RoutedEventArgs e) { CurrentUser.IsChecked = true; if (!_directoryTouched) FolderBox.Text = Engine.DefaultDirectory(false, _payload.Title); _ = InstallAsync(false); }
     private void OnRetry(object sender, RoutedEventArgs e) { RefreshChecks(); Show(WelcomePage); }
     private void OnLog(object sender, RoutedEventArgs e) { if (File.Exists(_logPath)) Process.Start(new ProcessStartInfo(System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + _logPath + "\"") { UseShellExecute = true }); }
@@ -462,11 +481,196 @@ public partial class MainWindow : Window
         LightTiles(Math.Min(8, percent * 8 / 100), animate: true);
     }
 
+    /* ---------------- Windows protection (Smart App Control) ---------------- */
+    // Read once in the background after the window is shown (Defender's WMI status takes a moment) and again on
+    // "Erneut prüfen". Only reads: Setup never changes a Windows setting or adds an exception.
+    private SmartAppControlStatus? _sac;
+    private SignatureInfo? _setupSignature;
+    private bool _securityOpenFailed;
+
+    private async Task ReadProtectionAsync()
+    {
+        try
+        {
+            var path = System.Reflection.Assembly.GetEntryAssembly()?.Location ?? "";
+            var (sac, signature) = await Task.Run(() => (WindowsProtection.ReadSmartAppControl(), WindowsProtection.ReadSignature(path)));
+            _sac = sac; _setupSignature = signature;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or UnauthorizedAccessException) { _sac = new SmartAppControlStatus(SmartAppControlState.Unknown, "none"); }
+        if (_installing) return;
+        FillSecurityPage();
+        if (WelcomePage.Visibility == Visibility.Visible || OptionsPage.Visibility == Visibility.Visible) RefreshChecks();
+    }
+
+    /// <summary>Smart App Control on or evaluating, and this setup not signed with a trusted certificate (a signed setup
+    /// comes with signed files that Smart App Control lets run). Off, unavailable or unknown: no note at all.</summary>
+    private bool ProtectionNoteNeeded => _sac?.State is SmartAppControlState.On or SmartAppControlState.Evaluation && _setupSignature?.State != SignatureState.Trusted;
+
+    private bool _protectionConfirmed;
+
+    /// <summary>Fills both protection screens (note and guide) and the confirmation for the current state and language.</summary>
+    private void FillSecurityPage()
+    {
+        var state = _sac?.State ?? SmartAppControlState.Unknown;
+        var protecting = state is SmartAppControlState.On or SmartAppControlState.Evaluation;
+        // Screen 1: the short note.
+        NoticeTitle.Text = state switch
+        {
+            SmartAppControlState.On => L.T("Intelligente App-Steuerung ist eingeschaltet", "Smart App Control is on"),
+            SmartAppControlState.Evaluation => L.T("Intelligente App-Steuerung im Auswertungsmodus", "Smart App Control is in evaluation mode"),
+            SmartAppControlState.Off => L.T("Intelligente App-Steuerung ist aus", "Smart App Control is off"),
+            _ => L.T("Windows-Schutz", "Windows protection"),
+        };
+        var why = L.T("EmberDeck hat noch kein öffentlich vertrauenswürdiges Code-Signing-Zertifikat. Deshalb kann Windows einzelne Teile blockieren. An einer dauerhaften Lösung wird gearbeitet; ein Termin steht noch nicht fest.",
+            "EmberDeck does not have a publicly trusted code signing certificate yet, so Windows may block some of its parts. A permanent solution is being worked on; there is no date yet.");
+        NoticeText.Text = state switch
+        {
+            SmartAppControlState.Evaluation => L.T("Sie blockiert noch nichts, kann sich aber später selbst einschalten. ", "It does not block anything yet, but it may turn itself on later. ") + why,
+            SmartAppControlState.On => why,
+            _ => L.T("Windows blockiert EmberDeck damit nicht. Du kannst normal installieren.", "Windows does not block EmberDeck this way. You can install as usual."),
+        };
+        NoticeListTitle.Text = L.T("Betroffen sein können", "What may be affected");
+        NoticeListTitle.Visibility = NoticeList.Visibility = protecting ? Visibility.Visible : Visibility.Collapsed;
+        NoticeList.Children.Clear();
+        foreach (var item in new[]
+        {
+            L.T("EmberDeck erneut starten (Neustart, Autostart)", "Starting EmberDeck again (restart, autostart)"),
+            L.T("CPU-Temperatur und FPS (EmberDeck-Dienst)", "CPU temperature and FPS (EmberDeck service)"),
+            L.T("Updates und die Deinstallation", "Updates and uninstalling"),
+        })
+        {
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+            var dot = new Ellipse { Width = 6, Height = 6, Fill = (Brush)FindResource("Warn"), Margin = new Thickness(2, 8, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+            DockPanel.SetDock(dot, Dock.Left);
+            row.Children.Add(dot);
+            row.Children.Add(new TextBlock { Text = item, Style = (Style)FindResource("Body"), FontSize = 14, Foreground = (Brush)FindResource("Ink") });
+            NoticeList.Children.Add(row);
+        }
+        NoticeFooter.Text = protecting
+            ? L.T("Alles andere funktioniert normal. Nach der Installation zeigt Einstellungen → Sicherheit & Kompatibilität genau, ob und was Windows blockiert.",
+                "Everything else works normally. After installing, Settings → Security & compatibility shows exactly whether and what Windows blocks.")
+            : "";
+        NoticeBackButton.Content = L.T("Zurück", "Back");
+        NoticeGuideButton.Content = L.T("Anleitung", "Guide");
+        NoticeInstallButton.Content = protecting ? L.T("Trotzdem installieren", "Install anyway") : L.T("Installieren", "Install");
+        // The confirmation.
+        ConfirmTitle.Text = L.T("Trotzdem installieren?", "Install anyway?");
+        AutomationProperties.SetName(ConfirmCard, ConfirmTitle.Text);
+        ConfirmText.Text = L.T("Solange die Intelligente App-Steuerung eingeschaltet ist, können einzelne Funktionen von EmberDeck eingeschränkt sein, zum Beispiel ein erneuter Start, die CPU-Temperatur oder Updates. Alles andere funktioniert normal.",
+            "While Smart App Control is on, some EmberDeck features may be limited, for example starting it again, the CPU temperature or updates. Everything else works normally.");
+        ConfirmCancelButton.Content = L.T("Abbrechen", "Cancel");
+        ConfirmInstallButton.Content = L.T("Ja, installieren", "Yes, install");
+        // Screen 2: the guide.
+        SecurityTitle.Text = L.T("So prüfst du die Einstellung", "How to check the setting");
+        SecurityText.Text = state switch
+        {
+            SmartAppControlState.On => L.T("Gerade geprüft: eingeschaltet.", "Just checked: on."),
+            SmartAppControlState.Evaluation => L.T("Gerade geprüft: Auswertungsmodus.", "Just checked: evaluation mode."),
+            SmartAppControlState.Off => L.T("Gerade geprüft: ausgeschaltet. Windows blockiert EmberDeck damit nicht.", "Just checked: off. Windows does not block EmberDeck this way."),
+            _ => L.T("Der Zustand ließ sich nicht lesen.", "The state could not be read."),
+        };
+        BuildSecuritySteps();
+        SecurityOpenButton.Content = L.T("Windows-Sicherheit öffnen", "Open Windows Security");
+        var (build, revision, _) = WindowsProtection.WindowsVersion();
+        var again = WindowsProtection.ReenableWay(build, revision) switch
+        {
+            "direct" => L.T("Auf diesem Windows lässt sie sich später in der Windows-Sicherheit wieder einschalten.", "On this Windows it can be turned on again later in Windows Security."),
+            "reset" => L.T("Auf diesem Windows lässt sie sich danach nur durch Zurücksetzen oder Neuinstallieren von Windows wieder einschalten; ein Windows-Update kann das ändern.", "On this Windows it can only be turned on again by resetting or reinstalling Windows; a Windows update may change that."),
+            _ => L.T("Ob sie sich danach wieder einschalten lässt, zeigt die Windows-Sicherheit auf derselben Seite.", "Whether it can be turned on again afterwards is shown on the same page in Windows Security."),
+        };
+        SecurityWarning.Text = L.T("Vor dem Ausschalten: Das senkt den Schutz für alle Programme auf diesem PC, nicht nur für EmberDeck. EmberDeck ändert keine Windows-Einstellungen und braucht keinen ausgeschalteten Schutz, um grundsätzlich zu funktionieren. ",
+            "Before turning it off: this lowers the protection for every program on this PC, not just for EmberDeck. EmberDeck does not change Windows settings and does not need the protection turned off to work in general. ") + again;
+        SecurityFallback.Text = L.T("Die Windows-Sicherheit ließ sich nicht direkt öffnen. Von Hand: Start → „Windows-Sicherheit“ → „App- & Browsersteuerung“ → „Einstellungen für intelligente App-Steuerung“.",
+            "Windows Security could not be opened directly. By hand: Start → “Windows Security” → “App & browser control” → “Smart App Control settings”.");
+        SecurityFallback.Visibility = _securityOpenFailed ? Visibility.Visible : Visibility.Collapsed;
+        SecurityBackButton.Content = L.T("Zurück", "Back");
+        SecurityRecheckButton.Content = L.T("Erneut prüfen", "Check again");
+        SecurityInstallButton.Content = state is SmartAppControlState.On or SmartAppControlState.Evaluation ? L.T("Trotzdem installieren", "Install anyway") : L.T("Installieren", "Install");
+    }
+
+    /// <summary>The four steps, each with a small drawing of what to look for (shield, window, shield with tick, switch).</summary>
+    private void BuildSecuritySteps()
+    {
+        var steps = new (string Icon, string Text)[]
+        {
+            ("M8,1 L14,3.5 V8 C14,11.5 11.5,14 8,15 C4.5,14 2,11.5 2,8 V3.5 Z", L.T("Windows-Sicherheit öffnen (Taste unten oder Start → „Windows-Sicherheit“)", "Open Windows Security (button below or Start → “Windows Security”)")),
+            ("M2,3 H14 V13 H2 Z M2,6 H14", L.T("„App- & Browsersteuerung“ wählen", "Choose “App & browser control”")),
+            ("M8,1 L14,3.5 V8 C14,11.5 11.5,14 8,15 C4.5,14 2,11.5 2,8 V3.5 Z M5.4,8.1 L7.3,10 L10.8,6.4", L.T("„Einstellungen für intelligente App-Steuerung“ öffnen (fehlt der Eintrag, bietet Windows sie hier gerade nicht an)", "Open “Smart App Control settings” (if the entry is missing, Windows does not offer it here right now)")),
+            ("M5,4.5 H11 A3.5,3.5 0 0 1 11,11.5 H5 A3.5,3.5 0 0 1 5,4.5 Z M11,6 A2,2 0 1 1 10.99,6", L.T("Zustand ansehen: Ein, Auswertung oder Aus. Ob du etwas änderst, entscheidest du.", "Look at the state: On, Evaluation or Off. Whether you change anything is up to you.")),
+        };
+        SecuritySteps.Children.Clear();
+        for (var i = 0; i < steps.Length; i++)
+        {
+            var badge = new Grid { Width = 34, Height = 34, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top };
+            badge.Children.Add(new Border { CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x33, 0xFF, 0x7A, 0x59)) });
+            badge.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse(steps[i].Icon), Stroke = (Brush)FindResource("Accent"), StrokeThickness = 1.5, Width = 16, Height = 16, Stretch = Stretch.Uniform, StrokeLineJoin = PenLineJoin.Round, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+            badge.Children.Add(new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = (Brush)FindResource("Accent"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -5, -5),
+                Child = new TextBlock { Text = (i + 1).ToString(), FontSize = 10, FontWeight = FontWeights.Bold, Foreground = (Brush)FindResource("AccentInk"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } });
+            var row = new DockPanel { Margin = new Thickness(0, 0, 0, 10), LastChildFill = true };
+            AutomationProperties.SetName(row, $"{i + 1}. {steps[i].Text}");
+            DockPanel.SetDock(badge, Dock.Left);
+            row.Children.Add(badge);
+            row.Children.Add(new TextBlock { Text = steps[i].Text, Style = (Style)FindResource("Body"), FontSize = 14, LineHeight = 20, Foreground = (Brush)FindResource("Ink"), VerticalAlignment = VerticalAlignment.Center });
+            SecuritySteps.Children.Add(row);
+        }
+    }
+
+    private void ShowNotice() { FillSecurityPage(); Show(NoticePage); NoticeInstallButton.Focus(); }
+    private void OnShowGuide(object sender, RoutedEventArgs e) { FillSecurityPage(); Show(GuidePage); SecurityOpenButton.Focus(); }
+    private void OnGuideBack(object sender, RoutedEventArgs e) => ShowNotice();
+
+    /// <summary>The small dialog over the window. Esc or "Abbrechen" closes it; the window's own close stays off meanwhile.</summary>
+    private void ShowConfirm()
+    {
+        FillSecurityPage();
+        CloseButton.IsCancel = false; ConfirmCancelButton.IsCancel = true;
+        ConfirmOverlay.Visibility = Visibility.Visible;
+        if (!_reducedMotion)
+        {
+            ConfirmOverlay.Opacity = 0;
+            ConfirmOverlay.BeginAnimation(OpacityProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(180)));
+        }
+        ConfirmInstallButton.Focus();
+    }
+    private void HideConfirm()
+    {
+        ConfirmOverlay.Visibility = Visibility.Collapsed;
+        ConfirmCancelButton.IsCancel = false; CloseButton.IsCancel = true;
+    }
+    private void OnConfirmCancel(object sender, RoutedEventArgs e) { HideConfirm(); NoticeInstallButton.Focus(); }
+    private void OnConfirmInstall(object sender, RoutedEventArgs e)
+    {
+        _protectionConfirmed = true;
+        HideConfirm();
+        _ = InstallAsync(CurrentUser.IsChecked != true);
+    }
+
+    private void OnSecurityOpen(object sender, RoutedEventArgs e)
+    {
+        _securityOpenFailed = WindowsProtection.OpenSmartAppControlSettings(_sac?.State) == null;
+        SecurityFallback.Visibility = _securityOpenFailed ? Visibility.Visible : Visibility.Collapsed;
+        SecurityStatus.Text = _securityOpenFailed ? "" : L.T("Nach einer Änderung: „Erneut prüfen“ tippen.", "After a change: tap “Check again”.");
+    }
+
+    private async void OnSecurityRecheck(object sender, RoutedEventArgs e)
+    {
+        SecurityRecheckButton.IsEnabled = false;
+        SecurityStatus.Text = L.T("Wird geprüft …", "Checking …");
+        await ReadProtectionAsync();
+        SecurityRecheckButton.IsEnabled = true;
+        SecurityStatus.Text = L.T($"Gerade geprüft ({DateTime.Now:t}).", $"Just checked ({DateTime.Now:t}).");
+    }
+
     private void PreviewPage(string page)
     {
         switch (page)
         {
             case "options": Show(OptionsPage); break;
+            // Screenshots of the note: shows the page as with Smart App Control on, without reading this PC's state.
+            case "security": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); ShowNotice(); break;
+            case "security-guide": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); FillSecurityPage(); Show(GuidePage); break;
+            case "security-confirm": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); ShowNotice(); ShowConfirm(); break;
+            case "welcome-security": _sac = new SmartAppControlStatus(SmartAppControlState.On, "defender"); RefreshChecks(); break;
             case "progress": ProgressTitle.Text = L.T("Wird installiert …", "Installing …"); LightTiles(0, false); BuildStages(true, false); AdvanceStage("copying"); Show(ProgressPage); Dispatcher.BeginInvoke(new Action(() => SetProgress(62, StageName("copying"))), System.Windows.Threading.DispatcherPriority.Loaded); break;
             case "done": LightTiles(9, false); Show(DonePage); break;
             case "error": ErrorText.Text = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”."); UserInstallButton.Visibility = Visibility.Visible; Show(ErrorPage); break;

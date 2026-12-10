@@ -43,6 +43,9 @@ export const settingIndex: SettingEntry[] = [
   { tab: "integrations", label: msg("Spiele & Artwork"), words: "SteamGridDB Cover API Schlüssel Steam Epic" },
   { tab: "ha", label: msg("Home Assistant verbinden"), words: "Smart Home Licht Token Adresse" },
   { tab: "notifications", label: msg("Mitteilungen"), words: "Pop-up Ton Nicht stören Benachrichtigung" },
+  { tab: "security", label: msg("Intelligente App-Steuerung"), words: "Smart App Control SAC blockiert blocked Windows-Sicherheit Defender Schutz Anwendungssteuerung" },
+  { tab: "security", label: msg("Code-Signatur"), words: "Signatur Zertifikat signiert signed certificate" },
+  { tab: "security", label: msg("EmberDeck-Teile"), words: "blockiert startet nicht Dienst Deinstallation Update Kompatibilität" },
   { tab: "help", label: msg("Updates"), words: "Update aktualisieren Version automatisch" },
   { tab: "help", label: msg("Hilfe & Info"), words: "Tour Einrichtung Diagnose Neuigkeiten Hilfe" },
 ];

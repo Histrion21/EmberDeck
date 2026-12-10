@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Bell, Bot, Cpu, House, Sparkles, Timer as TimerIcon, Trash2, type LucideIcon } from "lucide-react";
+import { Bell, Bot, Cpu, House, ShieldAlert, Sparkles, Timer as TimerIcon, Trash2, type LucideIcon } from "lucide-react";
 import type { Notification } from "./types";
 import { locale, t } from "./i18n";
 
@@ -9,6 +9,8 @@ const sourceIcons: Record<string, LucideIcon> = {
   Codex: Bot,
   "Claude Code": Sparkles,
   Timer: TimerIcon,
+  // Parts of EmberDeck that Windows blocks (host SecurityCheck); no pop-up unless this source is switched on.
+  Windows: ShieldAlert,
 };
 export function SourceIcon({ source }: { source: string }) {
   const Icon = sourceIcons[source] ?? Bell;

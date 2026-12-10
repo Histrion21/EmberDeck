@@ -71,6 +71,8 @@ async function privateStrings(real: any): Promise<Guard[]> {
   add("process", s.activity?.foreground); s.activity?.processes?.forEach((p: unknown) => add("process", p));
   real?.notifications?.forEach((n: any) => { add("notification", n.title); add("notification", n.message); });
   add("path", real?.app?.dataDir);
+  // The real security check: a blocked program's file name and the signer of this build.
+  s.security?.components?.forEach((c: any) => add("program", c.detail)); add("signer", s.security?.signature?.publisher);
   add("account", os.userInfo().username); add("computer", os.hostname());
   // Demo texts only (no data: URIs, whose base64 could contain any short word by chance).
   const demoText = JSON.stringify(bundle, (_k, v) => (typeof v === "string" && v.startsWith("data:") ? undefined : v)).toLowerCase();
@@ -352,6 +354,13 @@ test("customise", async () => {
   await page.waitForTimeout(600);
   await shot("settings-search");
   await page.locator(".settings-search input").fill("");
+  // Security & compatibility with the invented state (Smart App Control on, the CPU sensor service blocked).
+  await page.locator('[data-tour="settings-tab-security"]').first().click();
+  await page.waitForTimeout(1500);
+  await shot("settings-security");
+  await page.locator(".security-guide").first().evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(600);
+  await shot("settings-security-guide");
   await closeDialogs();
   // The guide page for an optional integration (Discord), opened as from the widget.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("emberdeck:open-guide", { detail: "discord" })));

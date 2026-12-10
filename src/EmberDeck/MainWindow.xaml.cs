@@ -33,6 +33,7 @@ public partial class MainWindow : Window
     private readonly NetworkService _network = new();
     private readonly WindowService _windows = new();
     private readonly UpdateService _updates = new();
+    private readonly SecurityCheck _security = new();
     private TrayService? _tray;
     private readonly HomeAssistantService _ha;
     private readonly CodexAdapter _codex;
@@ -50,6 +51,10 @@ public partial class MainWindow : Window
         _ha = new(_notifications); _codex = new(_requests, _notifications); _claude = new(_requests, _notifications);
         _requests.Changed += () => Dispatcher.BeginInvoke(() => Emit("requests", _requests.Read()));
         _notifications.Changed += () => Dispatcher.BeginInvoke(() => Emit("notifications", _notifications.Read()));
+        // Security & compatibility: a finished check goes out at once and updates the notices about blocked parts;
+        // a start Windows refused (shortcut, update, library) is re-checked right away.
+        _security.Checked += report => Dispatcher.BeginInvoke(() => { if (_closed) return; PublishSecurity(report); });
+        AppControl.Recorded += () => _ = _security.RunAsync();
         _media.Changed += () => Dispatcher.BeginInvoke(() => _ = PushMediaAsync());
         // Visualizer bands (~20/s) go straight to the dashboard as a small event, not into the snapshot.
         _spectrum.Bands += bands => Dispatcher.BeginInvoke(() => Emit("spectrum", bands));
@@ -174,7 +179,9 @@ public partial class MainWindow : Window
             if (!_discordProbe) _ = ProbeDiscordAsync();
             state["activity"] = JsonOptions.Node(await Task.Run(ActivityService.Read));
             using var process = Process.GetCurrentProcess(); state["resources"] = JsonOptions.Node(new { workingSetMB = process.WorkingSet64 / 1048576d, cpuSeconds = process.TotalProcessorTime.TotalSeconds });
+            if (_security.Last is { } security) state["security"] = JsonOptions.Node(security);
             _snapshot = state; EmitState(state);
+            if (_security.Due) _ = _security.TickAsync();
             if (DateTimeOffset.UtcNow - _lastAgentProbe > TimeSpan.FromSeconds(60)) _ = ConnectAgentsAsync();
             // Update check (setting "Automatisch nach Updates suchen", default on): shortly after start, then every 12 hours.
             if (_updates.Due && UpdateService.Enabled(_profile)) _ = _updates.CheckAsync();
@@ -276,13 +283,14 @@ public partial class MainWindow : Window
     }
     private async void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        string? id = null;
+        string? id = null, method = null;
         try
         {
             if (!e.Source.StartsWith("https://emberdeck.local/", StringComparison.Ordinal) || e.WebMessageAsJson.Length > 2_500_000) return;
             var message = JsonNode.Parse(e.WebMessageAsJson)!; id = message["id"]?.GetValue<string>();
             var args = message["args"] ?? new JsonObject();
-            object? result = message["method"]?.GetValue<string>() switch
+            method = message["method"]?.GetValue<string>();
+            object? result = method switch
             {
                 "init" => new { profile = _profile, snapshot = _snapshot, requests = _requests.Read(), notifications = _notifications.Read(), version = AppInfo.Version, app = AppInfo.Describe(_args.Contains("--first-run"), language: Loc.Initial(_args), updates: AppInfo.TakeInstallerUpdateMode()), profileError = _profile == null ? _profiles.Unreadable : null },
                 "profile.preserve" => new { file = _profiles.Preserve() },
@@ -371,11 +379,43 @@ public partial class MainWindow : Window
                 "update.check" => await _updates.CheckAsync(),
                 "update.install" => await _updates.InstallAsync(),
                 "update.page" => _updates.OpenPage(),
+                "security.check" => JsonOptions.Node(await _security.RunAsync()),
+                "security.open" => new { opened = WindowsProtection.OpenSmartAppControlSettings() != null },
                 _ => throw new InvalidOperationException("Unbekannte EmberDeck-Aktion.")
             };
             Respond(id, result, null);
         }
-        catch (Exception ex) { Log.Error("command", ex); Respond(id, null, AppControl.Describe(ex)); }
+        catch (Exception ex)
+        {
+            Log.Error("command", ex);
+            // A start Windows refused is remembered for "Sicherheit & Kompatibilität": programs from shortcut, game and
+            // music tiles; anything else that fails this way is a library EmberDeck itself loads.
+            AppControl.Record(method is "shortcut.run" or "games.launch" or "media.launch" or "media.resume" ? "programs" : "modules", ex);
+            Respond(id, null, AppControl.Describe(ex));
+        }
+    }
+
+    /// <summary>A finished security check: straight to the interface, and one notice per part Windows actually blocks
+    /// (in the notification centre, source "Windows"; no pop-up unless that source is switched on). A part that works
+    /// again loses its notice; a notice the person deleted stays deleted for this version.</summary>
+    private void PublishSecurity(SecurityCheck.Report report)
+    {
+        var node = JsonOptions.Node(report);
+        _snapshot["security"] = node?.DeepClone();
+        Emit("patch", new JsonObject { ["security"] = node });
+        foreach (var component in report.Components)
+        {
+            var prefix = $"security:{component.Id}:";
+            (string Title, string Message)? text = component.State != "blocked" ? null : component.Id switch
+            {
+                "restart" => ("Windows würde EmberDeck nicht erneut starten", "Windows blockiert EmberDeck (Intelligente App-Steuerung oder eine andere Windows-Richtlinie). Das laufende Dashboard arbeitet weiter; nach dem Schließen startet es eventuell nicht wieder. Mehr unter Einstellungen → Sicherheit & Kompatibilität."),
+                "cpuSensor" => ("Windows blockiert den CPU-Sensordienst", "CPU-Temperatur und FPS fehlen, weil Windows den EmberDeck-Dienst nicht startet. Alles andere funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität."),
+                "modules" => ("Windows blockiert einen EmberDeck-Baustein", "Einzelne Funktionen können fehlen, der Rest funktioniert. Mehr unter Einstellungen → Sicherheit & Kompatibilität."),
+                _ => null,
+            };
+            if (text is { } t) { if (!_notifications.HasPrefix(prefix)) _notifications.Add(prefix + AppInfo.Version, "Windows", t.Title, t.Message, "normal"); }
+            else if (_notifications.HasPrefix(prefix)) _notifications.DeletePrefix(prefix);
+        }
     }
     private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _slots.DailyBackup(json); return true; }
     /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>

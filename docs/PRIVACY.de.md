@@ -80,7 +80,12 @@ zu seiner Prüfsumme passt.
 ## Export, Diagnose, Löschen
 
 - Profilexport: Layouts, Darstellung, Shortcuts. Ohne Token und ohne Home-Assistant-Verbindung.
-- Diagnosebericht (Hilfe & Info): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte, Pfade oder Namen.
+- Diagnosebericht (Hilfe & Info, Sicherheit & Kompatibilität): nur Zustände und Anzahlen, keine Zugangsdaten, Inhalte,
+  Pfade oder Namen. Er enthält den Zustand des Windows-Schutzes (Intelligente App-Steuerung, SmartScreen, Code-Signatur,
+  welche EmberDeck-Teile wann blockiert sind), ohne Programm- oder Ordnernamen.
+- Prüfung „Sicherheit & Kompatibilität“: liest lokal den Zustand der Intelligenten App-Steuerung (Status von Microsoft
+  Defender), die Ereignisprotokolle von Code Integrity und Dienstverwaltung für EmberDeck-eigene Dateien und startet die
+  eigenen Programmdateien probeweise angehalten. Keine Verbindung, keine Adminrechte; ändert keine Windows-Einstellung.
 - Home-Assistant-Token löschen: Einstellungen → Home Assistant → „Token löschen und trennen“.
 - Deinstallation: fragt, ob auch Einstellungen, Dashboards und Zugangsdaten gelöscht werden sollen. Mit „Ja“ werden der
   Datenordner, die Windows-Anmeldeinformationen von EmberDeck und die Claude-Hooks entfernt. Ohne „Ja“ (und bei stiller

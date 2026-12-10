@@ -6,6 +6,27 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Added
+
+- **Settings → Security & compatibility** shows which parts of EmberDeck Windows actually blocks (starting EmberDeck,
+  the CPU sensor service, uninstalling, and after a real attempt the update installer, libraries or programs from
+  tiles), and whether that is confirmed or only suspected. It also shows the state of Smart App Control and SmartScreen,
+  the code signature of your copy, opens the right page in Windows Security and saves a diagnostic report. EmberDeck only
+  reads these states; it never changes a Windows security setting.
+- A part Windows proves to block gets one notice in the notification centre (source *Windows*, no pop-up by default);
+  it disappears by itself when the part works again. A blocked start from a shortcut tile or the updater offers
+  **Details**. **Help & info** lists *Windows protection* among the connection checks.
+- The setup checks Smart App Control. If it is on or evaluating, **Install** first shows a short note: why parts may be
+  blocked and what may be affected. A separate **Guide** shows the way to the setting step by step with a direct button,
+  what turning it off means and how it can be turned on again on your Windows version. **Install anyway** asks once more
+  in a small dialog and then installs; nothing is refused because of the protection.
+- New guide [Windows security and EmberDeck](docs/windows-security.md) (also in German).
+
+### Changed
+
+- The release build can sign every program file, the service, the installer, the uninstaller and the setup with a
+  code-signing certificate and checks every signature and timestamp. It stays off until a certificate exists.
+
 ## [0.21.1] - 2026-12-10
 
 ### Changed

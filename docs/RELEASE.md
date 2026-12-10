@@ -70,15 +70,15 @@ Die Testvariante (`-TestBuild`) heißt „EmberDeck Test“, installiert nur fü
 
 ## Signieren und SmartScreen
 
-Ohne Zertifikat sind die Dateien unsigniert; Windows SmartScreen zeigt dann „Der Computer wurde durch Windows geschützt“ (→ „Weitere Informationen“ → „Trotzdem ausführen“). Mit einem Code-Signing-Zertifikat (OV oder EV; EV baut SmartScreen-Reputation sofort auf):
+Ohne Zertifikat sind die Dateien unsigniert; Windows SmartScreen zeigt dann „Der Computer wurde durch Windows geschützt“ (→ „Weitere Informationen“ → „Trotzdem ausführen“), und eine eingeschaltete Intelligente App-Steuerung blockiert sie ganz. Die Signierung ist für ein Certum-Open-Source-Zertifikat (SimplySign) vorbereitet und standardmäßig aus; eingeschaltet wird sie mit `-Sign` oder `EMBERDECK_SIGN=1` (dann signiert auch das Release-Gate):
 
 ```powershell
 $env:EMBERDECK_SIGN_THUMBPRINT = '<SHA1-Fingerabdruck des Zertifikats im Benutzerspeicher>'
-$env:EMBERDECK_SIGN_TIMESTAMP  = 'http://timestamp.digicert.com'   # optional
-powershell -ExecutionPolicy Bypass -File scripts/Build.ps1 -Installer -Sign
+$env:EMBERDECK_SIGN = '1'                       # oder scripts/Build.ps1 -Installer -Sign
+powershell -File scripts/release/Test-CodeSigning.ps1
 ```
 
-Signiert werden `EmberDeck.exe`, der CPU-Dienst, Inno-Setup und Uninstaller (Inno `SignTool`, `SignedUninstaller=yes`) und der gebrandete Setup. Die Signatur-Pfade sind vorbereitet, aber mangels Zertifikat **nicht praktisch geprüft**.
+Signiert werden alle unsignierten EXE und DLL des Programm- und Dienstordners, Inno-Engine und Uninstaller (Inno `SignTool`, `SignedUninstaller=yes`) und der gebrandete Setup, danach entstehen Prüfsummen und Update-Signatur. Reihenfolge, Zeitstempel, Prüfung und die Schritte nach dem Zertifikatskauf: [security/CODE_SIGNING.md](security/CODE_SIGNING.md). Mangels Zertifikat ist nur die Bereitschaftsprüfung **praktisch geprüft**.
 
 ## Updates
 

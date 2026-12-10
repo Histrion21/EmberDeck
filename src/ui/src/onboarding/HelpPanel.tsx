@@ -11,6 +11,7 @@ import { chaptersFor } from "./tourChapters";
 import { releases, type Release } from "./whatsNew";
 import { UpdatesSection } from "./Updates";
 import { language, locale, t } from "../i18n";
+import { summaryText } from "../security";
 
 type State = "ok" | "off" | "warn";
 const icons = { ok: CheckCircle2, off: CircleDashed, warn: AlertTriangle };
@@ -53,6 +54,9 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
     ["Codex", caps.has("codex") ? "ok" : "off", caps.has("codex") ? t("Verbunden.") : t("Nicht verbunden. Codex CLI installieren und anmelden; EmberDeck verbindet sich dann selbst.")],
     ["Claude Code", caps.has("claude") ? "ok" : "off", caps.has("claude") ? t("Installiert.") : t("Nicht gefunden. Nach der Installation erscheint es automatisch.")],
     ["Discord", caps.has("discord") ? "ok" : "off", caps.has("discord") ? t("Verbunden.") : (snapshot.discord?.message ? t(snapshot.discord.message) : t("Discord-Desktop starten.")), "integrations"],
+    // Windows protection: a warning only for a part Windows actually blocks; the details are one tap away.
+    [t("Windows-Schutz"), snapshot.security?.summary === "blocked" ? "warn" : snapshot.security?.summary === "attention" ? "off" : "ok",
+      summaryText(snapshot.security)[0] + (snapshot.security ? "." : ""), "security"],
     [t("Netzwerk"), snapshot.network?.connected === false ? "warn" : "ok", snapshot.network?.connected === false ? t("Keine Verbindung. Lokale Funktionen laufen weiter.") : snapshot.network?.name ? t("Verbunden ({name}).", { name: snapshot.network.name }) : t("Verbunden.")],
   ];
   const latest = releases.find((r) => r.version === version) ?? releases[0];
@@ -82,7 +86,7 @@ export function HelpPanel({ onRerunSetup, onStartTour, onOpenTab }: {
       {checks.map(([name, state, text, tab, action]) => { const Icon = icons[state]; return <div key={name}>
         <Icon size={20} className={`state-${state}`} aria-label={state === "ok" ? t("in Ordnung") : state === "off" ? t("nicht eingerichtet") : t("Problem")} />
         <strong>{name}</strong><span>{text}</span>
-        {action && state !== "ok" ? <button onClick={action}>{t("Freischalten")}</button> : tab && state !== "ok" ? <button onClick={() => onOpenTab(tab)}>{t("Einrichten")}</button> : <i />}
+        {action && state !== "ok" ? <button onClick={action}>{t("Freischalten")}</button> : tab && state !== "ok" ? <button onClick={() => onOpenTab(tab)}>{tab === "security" ? t("Ansehen") : t("Einrichten")}</button> : <i />}
       </div>; })}
     </div>
     <div className="help-actions">

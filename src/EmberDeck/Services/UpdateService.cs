@@ -180,6 +180,7 @@ public sealed class UpdateService : IDisposable
         catch (System.ComponentModel.Win32Exception ex) when (AppControl.Blocked(ex))
         {
             Log.Error("update-install", ex);
+            AppControl.Record("update", ex);
             Fail(AppControl.UpdateMessage);
             return Snapshot();
         }

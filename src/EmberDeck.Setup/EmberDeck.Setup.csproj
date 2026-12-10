@@ -21,8 +21,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.Net.Http" />
+    <!-- Smart App Control state through Microsoft Defender's WMI status (part of .NET Framework). -->
+    <Reference Include="System.Management" />
     <!-- Which processors the CPU temperature driver is offered for (same rule as the service). -->
     <Compile Include="..\Shared\CpuSample.cs" Link="CpuSample.cs" />
+    <!-- Smart App Control, start probe and code signature: the same checks as in the app. -->
+    <Compile Include="..\Shared\WindowsProtection.cs" Link="WindowsProtection.cs" />
     <Resource Include="..\EmberDeck\Assets\EmberDeck.ico" Link="EmberDeck.ico" />
   </ItemGroup>
   <ItemGroup Condition="'$(PayloadDir)' != ''">

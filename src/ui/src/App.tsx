@@ -98,6 +98,7 @@ export default function App() {
     redo,
     run,
     message,
+    messageAction,
     connected,
     toast,
     version,
@@ -712,8 +713,9 @@ export default function App() {
         </div>
       )}
       {message && (
-        <div className="toast glass" role="status">
-          {t(message)}
+        <div className={`toast glass ${messageAction ? "with-action" : ""}`} role="status">
+          <span>{t(message)}</span>
+          {messageAction && <button className="toast-action" onClick={() => { messageAction.run(); toast(""); }}>{messageAction.label}</button>}
         </div>
       )}
       {popup && (

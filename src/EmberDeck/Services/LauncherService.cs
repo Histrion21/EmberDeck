@@ -132,6 +132,8 @@ public static class LauncherService
         "guide-discord-de" => Guide("integrations.de.md", "discord"),
         "guide-steamgriddb" => Guide("integrations.md", "games-and-fps"),
         "guide-steamgriddb-de" => Guide("integrations.de.md", "steamgriddb-spielcover"),
+        "guide-security" => Guide("windows-security.md", "smart-app-control"),
+        "guide-security-de" => Guide("windows-security.de.md", "intelligente-app-steuerung"),
         "discord-portal" => "https://discord.com/developers/applications",
         "steamgriddb-api" => "https://www.steamgriddb.com/profile/preferences/api",
         _ => null,

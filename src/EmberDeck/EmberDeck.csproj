@@ -8,6 +8,8 @@
     <Compile Include="..\Shared\CpuSample.cs" Link="Services\CpuSample.cs" />
     <Compile Include="..\Shared\FrameCapture.cs" Link="Services\FrameCapture.cs" />
     <Compile Include="..\Shared\FpsProtocol.cs" Link="Services\FpsProtocol.cs" />
+    <!-- Shared with the setup. System.Management comes with LibreHardwareMonitorLib (no extra package). -->
+    <Compile Include="..\Shared\WindowsProtection.cs" Link="Services\WindowsProtection.cs" />
     <Resource Include="Assets\EmberDeck.ico" />
     <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="4.0.2" />

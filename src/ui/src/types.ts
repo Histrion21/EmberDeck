@@ -215,6 +215,8 @@ export interface Profile {
     hideTaskbar?: boolean;
   /** Also show a taskbar button; by default EmberDeck runs from the notification area only. */
   taskbarButton?: boolean;
+  /** "Sicherheit & Kompatibilität": the hint that Smart App Control can be turned on again (signed copy) was closed. */
+  securityHintDismissed?: boolean;
     /** Startup animation of the logo (missing = on). */
     splash?: boolean;
     displayId: string;
@@ -466,6 +468,40 @@ export interface Snapshot {
   resources?: { workingSetMB: number; cpuSeconds: number };
   /** Updates from the GitHub releases (host UpdateService). Error texts are German host texts. */
   update?: UpdateState;
+  /** Windows protection and EmberDeck parts it blocks (host SecurityCheck); missing until the first check ran. */
+  security?: SecurityReport;
+}
+/** An EmberDeck part Windows may stop: "restart" (EmberDeck.exe: start, autostart, after updates), "cpuSensor" (the
+ * service for CPU temperature and FPS), "uninstaller", "update" (the update installer), "modules" (libraries
+ * EmberDeck loads), "programs" (a program started from a shortcut, game or music tile). */
+export type SecurityPart = "restart" | "cpuSensor" | "uninstaller" | "update" | "modules" | "programs";
+/**
+ * state: "blocked" only with proof (evidence "probe": Windows refused a test start; "service": the service manager
+ * logged the block; "launch": a real start failed). "suspected": it fits a block ("event": blocked earlier, "missing":
+ * the file is gone). "ok": Windows lets it start. cause: who blocks it.
+ */
+export interface SecurityComponent {
+  id: SecurityPart;
+  state: "ok" | "blocked" | "suspected" | "untested" | "absent";
+  evidence: "probe" | "service" | "launch" | "event" | "missing" | "none";
+  cause: "smartAppControl" | "appControl" | "appLocker" | null;
+  lastBlocked: string | null;
+  /** File name of a blocked program (only for "programs"). */
+  detail: string | null;
+}
+export interface SecurityReport {
+  checkedAt: string;
+  windows: { build: number; revision: number; version: string };
+  /** reenable: how Smart App Control can be turned on again on this build ("direct" in Windows Security, "reset" only
+   * by resetting Windows, "check": Windows Security shows it). */
+  smartAppControl: { state: "on" | "off" | "evaluation" | "unavailable" | "unknown"; source: string; reenable: "direct" | "reset" | "check" };
+  smartScreen: "on" | "off" | "unknown";
+  /** Authenticode of this EmberDeck.exe. */
+  signature: { state: "trusted" | "notSigned" | "untrusted" | "unknown"; publisher: string | null };
+  components: SecurityComponent[];
+  summary: "ok" | "attention" | "blocked";
+  /** Signed and trusted while Smart App Control is off: it could be turned on again. */
+  reenableHint: boolean;
 }
 /**
  * "auto": the host checks GitHub, and a newer signed release is downloaded and installed by itself after a short

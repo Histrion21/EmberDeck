@@ -2,12 +2,13 @@
 // installation. The host does the work (UpdateService: stable releases only, the installer runs only with a valid
 // signature); this shows it and, in mode "auto", starts the installation after a countdown.
 import { useEffect, useRef, useState } from "react";
-import { Download, ExternalLink, RefreshCw } from "lucide-react";
+import { Download, ExternalLink, RefreshCw, ShieldAlert } from "lucide-react";
 import { useDeck } from "../DeckContext";
 import { ChoiceChips } from "../dialogs";
 import { labels, locale, msg, t } from "../i18n";
 import type { Profile, UpdateMode, UpdateState } from "../types";
 import { updateModes } from "../types";
+import { isAppControlMessage, openSecuritySettings } from "../security";
 
 export const updateAvailable = (u?: UpdateState): u is UpdateState & { latest: string } => u?.status === "available" && !!u.latest;
 export const updateBusy = (u?: UpdateState) => !!u && ["downloading", "verifying", "installing"].includes(u.status);
@@ -112,6 +113,7 @@ export function UpdatesSection() {
       {available && u.canInstall && <button className="primary-button" disabled={busy(u)} onClick={() => void run("update.install")}><Download size={18} />{t("Jetzt aktualisieren")}</button>}
       {u?.page && <button className="secondary-button" onClick={() => void run("update.page")}><ExternalLink size={18} />{t("Auf GitHub ansehen")}</button>}
       {u && <button className="secondary-button" disabled={busy(u)} onClick={() => void run("update.check")}><RefreshCw size={18} />{t("Jetzt suchen")}</button>}
+      {u?.error && isAppControlMessage(u.error) && <button className="secondary-button" onClick={openSecuritySettings}><ShieldAlert size={18} />{t("Details zum Windows-Schutz")}</button>}
     </div>
     <UpdateModeChoice />
   </>;
