@@ -48,6 +48,7 @@ import {GlassSurface} from "./GlassSurface";
 import {MediaWidget, ShortcutsWidget} from "./widgets";
 import {ModePage} from "./ModePages";
 import { isFreeLayout } from "./customViews";
+import { useClaudeDayTracker } from "./ClaudeDay";
 import {
   AgentCenter,
   AudioDialog,
@@ -213,6 +214,7 @@ export default function App() {
   const widget = page.widgets.find((w) => w.id === widgetId);
   const activeRequest = requests.find((r) => r.key === requestKey);
   const pending = requests.filter((r) => !r.stale).length;
+  useClaudeDayTracker(); // Perso: Claude activity of the day (ClaudeDay.tsx)
   useEffect(() => {
     if (editing) return;
     if (!profile.settings.autoMode) { if (manualActivity !== null) setManualActivity(null); return; }
@@ -600,7 +602,7 @@ export default function App() {
                 if (kind === "agents" && widget.config.agent === "claude") return setPanel("claude");
                 setAudioFrom(kind === "mixer" ? widget.id : null);
                 const panels = { media: "media", sensors: "hardware", mixer: "audio", shortcuts: "shortcuts",
-                  discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", recenttasks: "agents", audiodevices: "audio",
+                  discord: "discord", agents: "agents", notifications: "notifications", limits: "agents", recenttasks: "agents", claudeday: "claude", audiodevices: "audio",
                   volume: "audio", controls: "audio" } as const;
                 if (kind in panels) setPanel(panels[kind as keyof typeof panels]);
               }}

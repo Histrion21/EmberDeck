@@ -63,6 +63,7 @@ import { defaultControlTiles, GameCover, WidgetIcon, type LibraryGame } from "./
 import {GlassSurface} from "./GlassSurface";
 import { BackgroundSources, LookSettings, ThemeSettings } from "./ThemeSettings";
 import { ClockStyleSettings } from "./ClockStyle";
+import { PersoWidgetSettings } from "./PersoWidgets";
 import { cardStyleLabels, cardStyles } from "./themes";
 import { FormatSettings, HotkeySettings, PageSettings, ProfileSlotsSettings } from "./MoreSettings";
 import { powerActions } from "./PowerWidget";
@@ -490,6 +491,7 @@ export function WidgetSettings({
         <Toggle label={t("Datum anzeigen")} checked={draft.showDate ?? true} onChange={(showDate) => setDraft({ ...draft, showDate })} />
         <ClockStyleSettings draft={draft} setDraft={setDraft} />
       </>}
+      <PersoWidgetSettings kind={widget.kind} draft={draft} setDraft={setDraft} />
       {widget.kind === "limits" && <ChoiceChips label={t("Anzeigen")} value={draft.limitsAgent ?? "both"}
         options={[["both", t("Codex und Claude")], ["codex", t("Nur Codex")], ["claude", t("Nur Claude")]] as const}
         onChange={(value) => setDraft({ ...draft, limitsAgent: value === "both" ? undefined : value })} />}

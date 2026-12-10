@@ -309,6 +309,7 @@ public partial class MainWindow : Window
                 "background.folder" => _backgrounds.Slides(),
                 "wallpaper.list" => await Task.Run(_backgrounds.Wallpapers),
                 "fonts.list" => Fonts(),
+                "perso.git" => await PersoGit.StatusAsync(args["folder"]?.GetValue<string>()), // Perso: Git status widget
                 "theme.export" => ExportTheme(args),
                 "json.export" => ExportJson(args),
                 "json.import" => ImportJson(args),

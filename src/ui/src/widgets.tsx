@@ -47,7 +47,6 @@ import {
   Check,
   EyeOff,
   X,
-  ListChecks,
 } from "lucide-react";
 import { appKey, mixerAppNames, mixerApps } from "./mixer";
 import { PowerWidget, TileGrid, usePowerTiles } from "./PowerWidget";
@@ -83,8 +82,8 @@ import type {
   WidgetKind,
 } from "./types";
 import { language, locale, t } from "./i18n";
-import { RecentTasksWidget } from "./RecentTasksWidget";
 import { ClockStyleFrame } from "./ClockStyle";
+import { PersoWidgetContent, persoWidgetIcons } from "./PersoWidgets";
 
 const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: number }>> = {
   game: Gamepad2,
@@ -110,8 +109,7 @@ const icons: Record<WidgetKind, ComponentType<{ size?: number; strokeWidth?: num
   micmute: Mic,
   dnd: BellOff,
   power: Power,
-  recenttasks: ListChecks, // Perso
-  miniclock: Clock3, // Perso
+  ...persoWidgetIcons, // Perso: widgets of this fork (PersoWidgets.tsx)
   custom: Blocks,
 };
 export function WidgetIcon({ kind }: { kind: WidgetKind }) {
@@ -1385,9 +1383,7 @@ export function WidgetContent({ widget, onOpen }: { widget: Widget; onOpen?: () 
       return <WindowsWidget />;
     case "notifications":
       return <NotificationsWidget onOpen={onOpen} />;
-    case "miniclock": // Perso: the clock, smaller by default
-      return <ClockStyleFrame widget={widget}><ClockWidget widget={widget} /></ClockStyleFrame>;
-    case "recenttasks": // Perso
-      return <RecentTasksWidget onOpen={onOpen} />;
+    default: // Perso: widgets of this fork (PersoWidgets.tsx)
+      return <PersoWidgetContent widget={widget} onOpen={onOpen} />;
   }
 }
