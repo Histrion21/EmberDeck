@@ -62,7 +62,7 @@ public sealed class HardwareService : IDisposable
         if (index < 0)
             readings.Add(amd ? new("/amdcpu/0/temperature/package", "CPU (Tctl/Tdie)", "AMD CPU", "Temperature", "°C", temperature)
                              : new("/intelcpu/0/temperature/package", "CPU Package", "Intel CPU", "Temperature", "°C", temperature));
-        else if (readings[index].Value == null)
+        else if (readings[index].Value is null or <= 0) // Perso: without admin rights LibreHardwareMonitor reports 0 °C, not null
             readings[index] = readings[index] with { Value = temperature };
     }
 
