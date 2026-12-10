@@ -399,7 +399,9 @@ public partial class MainWindow : Window
     {
         if (_launched) return;
         _launched = true;
-        try { Engine.StartApp(_installedDirectory, _payload.TestBuild, L.Code); } catch (Exception ex) { MessageBox.Show(this, L.T("EmberDeck konnte nicht gestartet werden: ", "EmberDeck could not be started: ") + ex.Message, "EmberDeck Setup"); }
+        try { Engine.StartApp(_installedDirectory, _payload.TestBuild, L.Code); }
+        catch (System.ComponentModel.Win32Exception ex) when (Engine.BlockedByWindows(ex)) { MessageBox.Show(this, L.T("EmberDeck ist installiert. ", "EmberDeck is installed. ") + Engine.BlockedText, "EmberDeck Setup"); }
+        catch (Exception ex) { MessageBox.Show(this, L.T("EmberDeck konnte nicht gestartet werden: ", "EmberDeck could not be started: ") + ex.Message, "EmberDeck Setup"); }
         if (_reducedMotion) { Close(); return; }
         var fade = new DoubleAnimation(0, TimeSpan.FromMilliseconds(350));
         fade.Completed += (_, _) => Close();

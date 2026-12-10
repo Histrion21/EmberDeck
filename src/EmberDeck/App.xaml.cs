@@ -13,10 +13,6 @@ public partial class App : Application
         AppPaths.Configure(e.Args, AppContext.BaseDirectory);
         DispatcherUnhandledException += (_, args) => { Log.Error("ui", args.Exception); args.Handled = true; };
         AppDomain.CurrentDomain.UnhandledException += (_, args) => Log.Error("fatal", args.ExceptionObject as Exception ?? new Exception("Unknown fatal error"));
-        if (e.Args.FirstOrDefault() == "--oled-overlay")
-        {
-            MainWindow = new OledOverlay(e.Args); MainWindow.Show(); return;
-        }
         if (e.Args.Contains("--self-test"))
         {
             var report = await EmberDeck.Services.Diagnostics.RunAsync();

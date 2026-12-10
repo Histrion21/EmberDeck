@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -58,59 +57,135 @@ public static class MonitorService
     [DllImport("dxva2.dll")] private static extern bool DestroyPhysicalMonitors(uint count, PhysicalMonitor[] monitors);
 }
 
+/// <summary>Blacks out another monitor. The black window runs on its own UI thread inside EmberDeck instead of in a
+/// second EmberDeck process: Windows application control (Smart App Control) can refuse to start the unsigned
+/// EmberDeck.exe again while the dashboard is running, and its own thread keeps the window responsive (emergency key,
+/// click) while the dashboard thread is busy.</summary>
 public sealed class OledService : IDisposable
 {
-    private Process? _process;
-    private EventWaitHandle? _heartbeat;
+    private OledSession? _session;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
-    public bool Active => _process is { HasExited: false };
-    public OledService() { _timer.Tick += (_, _) => { if (Active) _heartbeat?.Set(); else Stop(); }; }
+    public bool Active => _session is { IsOpen: true };
+    public OledService() { _timer.Tick += (_, _) => { if (_session is { IsOpen: true } session) session.Heartbeat.Beat(); else Stop(); }; }
     public void Start(string targetId, IntPtr dashboardHandle, uint key = 0x4F, bool exitOnInput = false)
     {
         Stop(); var target = MonitorService.Find(targetId);
         var dashboard = Screen.FromHandle(dashboardHandle);
         if (target.DeviceName == dashboard.DeviceName) throw new InvalidOperationException("OLED-Schutz benötigt einen anderen Monitor als das Dashboard.");
-        var name = "Local\\EmberDeck.Oled." + Guid.NewGuid().ToString("N");
-        _heartbeat = new EventWaitHandle(false, EventResetMode.AutoReset, name);
-        var start = new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, CreateNoWindow = true };
-        foreach (var arg in new[] { "--oled-overlay", target.Id, Environment.ProcessId.ToString(), name, key.ToString(), exitOnInput.ToString() }) start.ArgumentList.Add(arg);
-        _process = Process.Start(start); _timer.Start();
+        _session = OledSession.Open(target.Id, key, exitOnInput); _timer.Start();
     }
     public void Stop()
     {
         _timer.Stop();
-        if (_process is { HasExited: false }) _process.Kill();
-        _process?.Dispose(); _process = null; _heartbeat?.Dispose(); _heartbeat = null;
+        _session?.Close(); _session = null;
     }
     public void Dispose() => Stop();
 }
 
-public sealed class OledOverlay : Window
+/// <summary>Last sign of life from the dashboard's UI thread. The black window closes once it is older than
+/// <see cref="Limit"/>, so a hanging dashboard never leaves a monitor dark.</summary>
+public sealed class OledHeartbeat
 {
+    public static readonly TimeSpan Limit = TimeSpan.FromSeconds(5);
+    private readonly Func<long> _clock;
+    private long _last;
+    /// <param name="clock">Milliseconds of a monotonic clock; <see cref="Environment.TickCount64"/> by default.</param>
+    public OledHeartbeat(Func<long>? clock = null) { _clock = clock ?? (() => Environment.TickCount64); _last = _clock(); }
+    public void Beat() => Interlocked.Exchange(ref _last, _clock());
+    public bool Lost => _clock() - Interlocked.Read(ref _last) > Limit.TotalMilliseconds;
+}
+
+/// <summary>One black-out: an STA thread with its own dispatcher and the black window. Everything public is safe to call
+/// from the dashboard thread.</summary>
+internal sealed class OledSession
+{
+    private readonly ManualResetEventSlim _started = new();
+    private volatile Dispatcher? _dispatcher;
+    private volatile OledOverlay? _overlay;
+    private volatile string? _error;
+    private volatile bool _open, _abandoned;
+    public OledHeartbeat Heartbeat { get; } = new();
+    public bool IsOpen => _open;
+
+    /// <summary>Shows the black window and returns once it is on screen. Throws with a readable message when the monitor
+    /// is gone or the emergency key cannot be registered.</summary>
+    public static OledSession Open(string monitorId, uint key, bool exitOnInput)
+    {
+        var session = new OledSession();
+        var thread = new Thread(() => session.Run(monitorId, key, exitOnInput)) { IsBackground = true, Name = "EmberDeck OLED overlay" };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        if (!session._started.Wait(TimeSpan.FromSeconds(5))) { session.Close(); throw new TimeoutException("OLED-Schutz reagiert nicht."); }
+        if (session._error is { } error) throw new InvalidOperationException(error);
+        return session;
+    }
+
+    public void Close()
+    {
+        _abandoned = true; _open = false;
+        if (_dispatcher is { HasShutdownStarted: false } dispatcher && _overlay is { } overlay) dispatcher.InvokeAsync(overlay.Close);
+    }
+
+    private void Run(string monitorId, uint key, bool exitOnInput)
+    {
+        try
+        {
+            var dispatcher = Dispatcher.CurrentDispatcher;
+            // An error in the black window closes it; it must never take the dashboard down.
+            dispatcher.UnhandledException += (_, e) => { Log.Error("oled", e.Exception); e.Handled = true; _overlay?.Close(); };
+            var overlay = new OledOverlay(monitorId, key, exitOnInput, Heartbeat);
+            overlay.Closed += (_, _) => { _open = false; dispatcher.BeginInvokeShutdown(DispatcherPriority.Background); };
+            _overlay = overlay; _dispatcher = dispatcher;
+            try
+            {
+                overlay.Arm(key);
+                if (_abandoned) { overlay.Close(); return; }
+                _open = true; overlay.Show();
+            }
+            catch
+            {
+                try { overlay.Close(); } catch (Exception closing) { Log.Error("oled", closing); }
+                throw;
+            }
+        }
+        catch (Exception ex)
+        {
+            _open = false; Log.Error("oled", ex);
+            _error = ex is InvalidOperationException ? ex.Message : "OLED-Schutz konnte nicht gestartet werden.";
+            return;
+        }
+        finally { _started.Set(); }
+        try { Dispatcher.Run(); }
+        catch (Exception ex) { _open = false; Log.Error("oled", ex); }
+    }
+}
+
+/// <summary>The black window itself. Created, used and closed only on its <see cref="OledSession"/> thread.</summary>
+internal sealed class OledOverlay : Window
+{
+    private const int HotkeyId = 1;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
-    private readonly EventWaitHandle _heartbeat;
-    private readonly Process _parent;
-    private DateTime _lastHeartbeat = DateTime.UtcNow;
     private readonly string _monitorId;
     private readonly bool _exitOnInput;
+    private readonly OledHeartbeat _heartbeat;
     private uint _lastInput;
+    private IntPtr _hotkeyWindow;
     private readonly System.Windows.Controls.TextBlock _hint;
     private DateTime _hintUntil = DateTime.UtcNow.AddSeconds(10);
     private System.Windows.Point? _lastMouse;
-    public OledOverlay(string[] args)
+    public OledOverlay(string monitorId, uint key, bool exitOnInput, OledHeartbeat heartbeat)
     {
-        if (args.Length != 6) throw new ArgumentException("Ungültiger OLED-Aufruf.");
-        _monitorId = args[1]; _parent = Process.GetProcessById(int.Parse(args[2]));
-        _heartbeat = EventWaitHandle.OpenExisting(args[3]); _exitOnInput = bool.Parse(args[5]);
+        _monitorId = monitorId; _exitOnInput = exitOnInput; _heartbeat = heartbeat;
         Background = System.Windows.Media.Brushes.Black; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
         Topmost = true; ShowInTaskbar = false; ShowActivated = false; Cursor = System.Windows.Input.Cursors.None;
         // How to get the screen back: shown for 10 s after the start and again whenever the mouse moves, so a screen
         // turned black by accident never stays a mystery. Dim grey and only for moments: no burn-in risk.
+        var letter = (char)key;
         _hint = new System.Windows.Controls.TextBlock
         {
             Text = Loc.English
-                ? "OLED protection is on\nClick, press Esc or Ctrl+Alt+Shift+O to end it.\nEmberDeck: menu bar → End OLED protection"
-                : "OLED-Schutz ist aktiv\nKlicken, Esc oder Strg+Alt+Umschalt+O beendet ihn.\nEmberDeck: Menüleiste → OLED-Schutz beenden",
+                ? $"OLED protection is on\nClick, press Esc or Ctrl+Alt+Shift+{letter} to end it.\nEmberDeck: menu bar → End OLED protection"
+                : $"OLED-Schutz ist aktiv\nKlicken, Esc oder Strg+Alt+Umschalt+{letter} beendet ihn.\nEmberDeck: Menüleiste → OLED-Schutz beenden",
             Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x8a, 0x84, 0x88)),
             FontSize = 22, TextAlignment = System.Windows.TextAlignment.Center, HorizontalAlignment = System.Windows.HorizontalAlignment.Center, VerticalAlignment = System.Windows.VerticalAlignment.Center,
             LineHeight = 34,
@@ -124,27 +199,33 @@ public sealed class OledOverlay : Window
         };
         MouseLeftButtonDown += (_, _) => Close();
         MouseRightButtonDown += (_, _) => Close();
-        SourceInitialized += (_, _) =>
-        {
-            var handle = new WindowInteropHelper(this).Handle;
-            HwndSource.FromHwnd(handle)?.AddHook((IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam, ref bool handled) => { if (message == 0x0312) { handled = true; Close(); } return IntPtr.Zero; });
-            if (!RegisterHotKey(handle, 1, 0x4007, uint.Parse(args[4]))) { Close(); return; }
-            MonitorService.Place(this, MonitorService.Find(_monitorId));
-            var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input); _lastInput = input.Time;
-            _timer.Start();
-        };
         _timer.Tick += (_, _) =>
         {
-            if (_heartbeat.WaitOne(0)) _lastHeartbeat = DateTime.UtcNow;
             var showHint = DateTime.UtcNow < _hintUntil;
             _hint.Visibility = showHint ? Visibility.Visible : Visibility.Hidden;
             Cursor = showHint ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.None;
-            var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input);
-            if (_parent.HasExited || DateTime.UtcNow - _lastHeartbeat > TimeSpan.FromSeconds(5) || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && input.Time != _lastInput)) Close();
+            if (_heartbeat.Lost || !MonitorService.Read().Any(x => x.Id == _monitorId) || (_exitOnInput && LastInputTime() != _lastInput)) Close();
         };
         KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
-        Closed += (_, _) => { _timer.Stop(); UnregisterHotKey(new WindowInteropHelper(this).Handle, 1); _heartbeat.Dispose(); _parent.Dispose(); };
+        Closed += (_, _) => { _timer.Stop(); if (_hotkeyWindow != IntPtr.Zero) UnregisterHotKey(_hotkeyWindow, HotkeyId); _hotkeyWindow = IntPtr.Zero; };
     }
+
+    /// <summary>Creates the window handle without showing it, registers the emergency key (Ctrl+Alt+Shift+key) and moves
+    /// the window onto the target monitor.</summary>
+    public void Arm(uint key)
+    {
+        var monitor = MonitorService.Find(_monitorId);
+        var handle = new WindowInteropHelper(this).EnsureHandle();
+        HwndSource.FromHwnd(handle)?.AddHook((IntPtr hwnd, int message, IntPtr wparam, IntPtr lparam, ref bool handled) => { if (message == 0x0312) { handled = true; Close(); } return IntPtr.Zero; });
+        // MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT
+        if (RegisterHotKey(handle, HotkeyId, 0x4007, key)) _hotkeyWindow = handle;
+        else throw new InvalidOperationException($"Der Notfall-Hotkey Strg + Alt + Umschalt + {(char)key} ist schon belegt. Wähle in den Einstellungen der OLED-Kachel einen anderen Buchstaben.");
+        MonitorService.Place(this, monitor);
+        _lastInput = LastInputTime();
+        _timer.Start();
+    }
+
+    private static uint LastInputTime() { var input = new LastInput { Size = (uint)Marshal.SizeOf<LastInput>() }; GetLastInputInfo(ref input); return input.Time; }
     [StructLayout(LayoutKind.Sequential)] private struct LastInput { public uint Size, Time; }
     [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput info);
     [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint key);

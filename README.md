@@ -140,7 +140,8 @@ Edge WebView2 Runtime and offers to install it. A touchscreen is optional; mouse
 > The setup is not code-signed yet. Your browser may say the file is not commonly downloaded, and Windows SmartScreen
 > shows *"Windows protected your PC"* the first time: choose **More info → Run anyway**. Optionally compare the file
 > with `SHA256SUMS.txt` from the release. With Windows 11 *Smart App Control* switched on, unsigned programs cannot be
-> installed at all. Please do not turn off SmartScreen or your antivirus. Details: [Windows security warnings](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
+> installed at all, and an installed EmberDeck may be refused the next time it starts. Please do not turn off
+> SmartScreen or your antivirus. Details: [Windows security warnings](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
 
 Later versions install themselves: EmberDeck downloads the new release, checks its signature and checksum, counts down 60 seconds (with
 **Later**) and installs it. In the installer or under **Settings → Help & info** you can switch to **Manual** or **Off**.

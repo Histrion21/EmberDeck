@@ -176,6 +176,13 @@ public sealed class UpdateService : IDisposable
             Set("available"); _error = "Update abgebrochen: Die Windows-Bestätigung wurde abgelehnt."; Changed?.Invoke();
             return Snapshot();
         }
+        // The installer is not code-signed yet: with Smart App Control on, Windows refuses to start it.
+        catch (System.ComponentModel.Win32Exception ex) when (AppControl.Blocked(ex))
+        {
+            Log.Error("update-install", ex);
+            Fail(AppControl.UpdateMessage);
+            return Snapshot();
+        }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or UpdateException or IOException or UnauthorizedAccessException or CryptographicException or FormatException or System.ComponentModel.Win32Exception)
         {
             Log.Error("update-install", ex);

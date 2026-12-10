@@ -25,7 +25,8 @@ Edge WebView2 Runtime if it is missing. A touchscreen is optional.
    compare with the checksum below.
 3. Run it. The setup is **not code-signed**, so your browser may call it uncommon and Windows SmartScreen shows
    *"Windows protected your PC"* the first time: choose **More info → Run anyway**. With Windows 11 *Smart App Control*
-   on, unsigned programs cannot be installed. Please do not turn SmartScreen or your antivirus off.
+   on, unsigned programs cannot be installed, and an installed EmberDeck may be refused the next time it starts.
+   Please do not turn SmartScreen or your antivirus off.
 4. An existing installation is updated in place; your dashboards and settings stay. From this version on, EmberDeck
    offers later updates itself (**Update now**, signed releases only).
 

@@ -140,8 +140,8 @@ WebView2 Runtime und bietet die Installation an. Ein Touchscreen ist optional; M
 > Das Setup ist noch nicht signiert. Der Browser meldet eventuell, dass die Datei selten heruntergeladen wird, und
 > Windows SmartScreen zeigt beim ersten Start *„Der Computer wurde durch Windows geschützt“*: **Weitere Informationen →
 > Trotzdem ausführen**. Optional die Datei mit `SHA256SUMS.txt` aus dem Release vergleichen. Ist unter Windows 11 die
-> *Intelligente App-Steuerung* aktiv, lassen sich unsignierte Programme gar nicht installieren. Bitte SmartScreen oder
-> den Virenschutz nicht abschalten. Details: [Windows-Sicherheitswarnungen](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
+> *Intelligente App-Steuerung* aktiv, lassen sich unsignierte Programme gar nicht installieren, und ein installiertes
+> EmberDeck kann beim nächsten Start blockiert werden. Bitte SmartScreen oder den Virenschutz nicht abschalten. Details: [Windows-Sicherheitswarnungen](docs/troubleshooting.md#windows-protected-your-pc-smartscreen).
 
 Spätere Versionen installieren sich selbst: EmberDeck lädt das neue Release, prüft Signatur und Prüfsumme, zählt
 60 Sekunden herunter (mit **Später**) und installiert es. Im Installer oder unter **Einstellungen → Hilfe & Info**

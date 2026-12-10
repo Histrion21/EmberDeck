@@ -33,8 +33,13 @@ warns about every program that is new and unsigned, whether it is safe or not.
 Please do not turn SmartScreen or your antivirus off.
 
 **Smart App Control** (Windows 11) blocks unsigned programs completely and offers no *Run anyway*. EmberDeck cannot
-be installed while it is on. Windows only lets you turn Smart App Control back on by resetting or reinstalling
-Windows, so do not switch it off just for EmberDeck. A signed build may follow later.
+be installed or updated while it is on. It can also start blocking an EmberDeck that is already installed: a window
+that is already open keeps working, but EmberDeck, its CPU-temperature service and the uninstaller may not start
+again. Windows only lets you turn Smart App Control back on by resetting or reinstalling Windows, so do not switch it
+off just for EmberDeck. A signed build may follow later.
+
+If a shortcut or game tile shows **Windows blocked the program from starting** (**Windows hat den Programmstart
+blockiert**), Smart App Control or another Windows policy refused that program, not EmberDeck.
 
 ## EmberDeck does not start
 
@@ -121,7 +126,11 @@ ends it:
   The black screen shows these hints when it starts and whenever the mouse moves.
 - On the deck, tap **End OLED protection** (**OLED-Schutz beenden**) above the menu bar. It is there whatever widgets the
   page has; removing the widget that started it also ends it.
-- If EmberDeck has stopped, the black screen closes by itself after five seconds.
+- If EmberDeck closes, the black screen goes with it; if EmberDeck stops responding, the black screen closes by itself
+  after five seconds.
+
+If turning OLED protection on reports that the emergency hotkey is already taken, another program uses that key
+combination. Choose another letter under **Emergency hotkey** (**Notfall-Hotkey**) in the OLED widget's settings.
 
 ## The taskbar disappeared from the panel
 

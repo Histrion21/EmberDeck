@@ -17,7 +17,7 @@ React / TypeScript / GridStack
   ├─ ClaudeAdapter ── Original-CLI + temporäres Hook-Plugin
   │                └─ Desktop-/CLI-Hooks + optionale Statuszeile
   │                     └─ getrennte Windows Named Pipes, CurrentUserOnly
-  ├─ OLED-Hilfsprozess, eigener Hotkey und Heartbeat-Watchdog
+  ├─ OLED-Schutzfenster (eigener UI-Thread), eigener Hotkey und Heartbeat-Watchdog
   └─ Home Assistant WebSocket (optional, ausgehend)
 ```
 
@@ -62,7 +62,8 @@ Für die erste Fassung bleibt die kleine Befehls-Allowlist im Host zusammen. Neu
 - Claude-Hooks werden mit `--plugin-dir` ergänzt. Die dokumentierte Plugin-Mischung erhält bestehende Hooks, Skills, Plugins und Einstellungen.
 - Die zusätzliche Desktop-/CLI-Beobachtung verwendet eigene, reversibel ergänzte Nutzer-Hooks und eine nur bei freiem Platz eingetragene Statuszeile. `ClaudeTelemetry` ordnet dokumentierte Ereignisse, Modell/Kontext und getrennte Accountlimitfenster zu. Ein stabiler benutzergebundener Beobachtungskanal beantwortet keine Freigaben; der zufällige Kanal für vom Deck gestartete Sitzungen behält die strengere Sitzungs-/Projektprüfung und den Freigabebroker. Es werden weder Anmeldedaten noch private Anbieterendpunkte oder Transkripte gelesen.
 - Jede Freigabe hat eine interne zufällige ID sowie Anbieter-, Verbindungs- und Sitzungszuordnung. Eine Antwort entfernt sie vor dem Versand. Mehrfachantworten und veraltete Verbindungen werden abgewiesen. Ein unklarer Versand wird nicht automatisch wiederholt.
-- Der OLED-Hilfsprozess gehört zum selben Programm, benötigt aber keine Dashboard-UI. Ein blockierter oder abgestürzter Hauptprozess verliert seinen Heartbeat; die schwarze Fläche schließt nach fünf Sekunden. Der Schutzprozess registriert seinen eigenen Notfall-Hotkey und schließt bei Registrierungskonflikten.
+- Das OLED-Schutzfenster läuft im App-Prozess auf einem eigenen STA-Thread mit eigenem Dispatcher (`OledSession`), nicht als zweiter `EmberDeck.exe`-Prozess: Die Intelligente App-Steuerung (Smart App Control) kann den erneuten Start der unsignierten EmberDeck-Datei verweigern, während die laufende Instanz weiterarbeitet. Der Dashboard-Thread setzt jede Sekunde einen Heartbeat; bleibt er fünf Sekunden aus (Dashboard hängt), schließt die schwarze Fläche. Endet der Prozess, verschwindet sie mit ihm. Das Fenster registriert seinen eigenen Notfall-Hotkey; ist die Kombination belegt, meldet `oled.toggle` einen Fehler statt still zu schließen. Fehler auf dem Overlay-Thread schließen nur das Overlay.
+- Die App startet keine eigene EmberDeck-Datei mehr; das tun nur Setup, Update-Installer und Windows-Autostart. Fehler 4551/1260 beim Start fremder Programme (Starter, Spiele) und des Update-Installers übersetzt `AppControl` in einen verständlichen Hinweis (deutsch an die Oberfläche, Übersetzung in `src/ui/src/locales/en-host.ts`).
 
 ## Ressourcen und Grenzen
 

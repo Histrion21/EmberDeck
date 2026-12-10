@@ -6,6 +6,19 @@ behaviour; a patch version (0.x.y) only fixes things.
 
 ## [Unreleased]
 
+### Changed
+
+- When Windows blocks a program from starting (Smart App Control, App Control for Business or AppLocker), the
+  dashboard, the update and the setup now say so in plain words instead of showing Windows' raw error text.
+
+### Fixed
+
+- **OLED protection** no longer starts a second copy of `EmberDeck.exe`. With Windows Smart App Control on, that
+  second start could be refused ("An Application Control policy has blocked this file") and the monitor was not
+  blacked out. The black screen now runs inside EmberDeck itself; click, <kbd>Esc</kbd>, the emergency hotkey and the
+  five-second safety stop work as before. The hint on the black screen now names the emergency hotkey you chose, and
+  a hotkey that is already taken is reported instead of the black screen closing silently.
+
 ## [0.21.0] - 2026-12-10
 
 ### Added

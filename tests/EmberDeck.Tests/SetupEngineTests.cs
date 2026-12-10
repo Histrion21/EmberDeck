@@ -137,4 +137,11 @@ public sealed class SetupEngineTests
     [InlineData("CN=Contoso, O=Microsoft Corporation Ltd, C=US", false)]
     [InlineData("CN=Example, OU=O=Microsoft Corporation, C=US", false)]
     public void WebView2DownloadMustBeSignedByMicrosoftExactly(string subject, bool expected) => Assert.Equal(expected, Engine.MicrosoftSubject(subject));
+
+    [Theory]
+    [InlineData(4551, true)]  // Smart App Control / App Control for Business
+    [InlineData(1260, true)]  // AppLocker, software restriction policy
+    [InlineData(1223, false)] // UAC declined: has its own message
+    [InlineData(2, false)]
+    public void SetupExplainsAStartBlockedByWindows(int code, bool expected) => Assert.Equal(expected, Engine.BlockedByWindows(new System.ComponentModel.Win32Exception(code)));
 }

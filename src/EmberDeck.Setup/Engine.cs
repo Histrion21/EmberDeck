@@ -354,6 +354,10 @@ public static class Engine
             if (cancel.Requested) return new Result { ExitCode = 2, LogPath = log, Cancelled = true, Error = CancelledText(options.Update) };
             return new Result { ExitCode = -1223, LogPath = log, Error = L.T("Die Windows-Bestätigung wurde abgelehnt. Ohne Adminrechte kannst du EmberDeck „Nur für mich“ installieren.", "The Windows confirmation was declined. Without admin rights you can install EmberDeck “Just for me”.") };
         }
+        catch (Win32Exception ex) when (BlockedByWindows(ex))
+        {
+            return new Result { ExitCode = -ex.NativeErrorCode, LogPath = log, Error = BlockedText };
+        }
         var read = 0;
         while (!process.HasExited)
         {
@@ -485,6 +489,13 @@ public static class Engine
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct WinTrustFileInfo { public uint StructSize; [MarshalAs(UnmanagedType.LPWStr)] public string FilePath; public IntPtr File; public IntPtr KnownSubject; }
     [StructLayout(LayoutKind.Sequential)] private struct WinTrustData { public uint StructSize; public IntPtr PolicyCallbackData, SipClientData; public uint UiChoice, RevocationChecks, UnionChoice; public IntPtr FileInfo; public uint StateAction; public IntPtr StateData; public IntPtr UrlReference; public uint ProvFlags, UiContext; public IntPtr SignatureSettings; }
     [DllImport("wintrust.dll", CharSet = CharSet.Unicode)] private static extern int WinVerifyTrust(IntPtr window, ref Guid action, ref WinTrustData data);
+
+    /// <summary>Windows application control refused the start: 4551 = Smart App Control or App Control for Business,
+    /// 1260 = AppLocker or a software restriction policy. EmberDeck's files are not code-signed yet.</summary>
+    internal static bool BlockedByWindows(Win32Exception error) => error.NativeErrorCode is 4551 or 1260;
+    internal static string BlockedText => L.T(
+        "Windows hat den Start blockiert (Smart App Control oder eine andere Windows-Richtlinie). EmberDeck ist noch nicht signiert; solange Smart App Control eingeschaltet ist, lässt Windows es nicht starten.",
+        "Windows blocked the start (Smart App Control or another Windows policy). EmberDeck is not code-signed yet; while Smart App Control is on, Windows does not let it start.");
 
     /// <summary>Starts the installed EmberDeck without admin rights (Setup itself runs as the signed-in user).
     /// <paramref name="language"/> ("de"/"en") preselects the language of EmberDeck's own first-run setup.</summary>

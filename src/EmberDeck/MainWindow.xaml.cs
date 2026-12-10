@@ -375,7 +375,7 @@ public partial class MainWindow : Window
             };
             Respond(id, result, null);
         }
-        catch (Exception ex) { Log.Error("command", ex); Respond(id, null, ex.Message); }
+        catch (Exception ex) { Log.Error("command", ex); Respond(id, null, AppControl.Describe(ex)); }
     }
     private object? SaveProfile(JsonNode node) { var json = node.ToJsonString(); _profiles.Save(json); _profile = node.DeepClone(); Loc.Apply(_profile); _tray?.UpdateTexts(); ShowInTaskbar = TaskbarButton; ApplyUiScale(); ApplyTaskbar(); _backgrounds.Prune(json); _slots.DailyBackup(json); return true; }
     /// <summary>Installed font families (names only), for the interface and clock font choice.</summary>

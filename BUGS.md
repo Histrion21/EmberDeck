@@ -18,12 +18,15 @@
 | Low | AMD CPU temperature (Zen) implemented after Linux k10temp and LibreHardwareMonitor, but not yet tried on a real AMD processor | The reference PC has an Intel CPU; please report wrong or missing values. Older AMD processors (before Zen) get no CPU temperature |
 | Low | Only German and English; the English texts were translated without a native speaker's review | Feedback on wording is welcome; another language needs a catalog next to `src/ui/src/locales/en.ts` |
 | Low | No backup key for update signatures | Losing or leaking the key means one manually installed version with a new key (docs/security/UPDATES.md) |
-| Low | No code-signing certificate | The setup is unsigned; SmartScreen warns the first time. The signing path (`Build.ps1 -Sign`) is prepared but not tried |
+| High | No code-signing certificate | The setup is unsigned; SmartScreen warns the first time. With Windows 11 Smart App Control on, Windows blocks unsigned EmberDeck files completely (error 4551): the setup and updates, and it can also start blocking an installed EmberDeck (restart, autostart, the CPU-temperature service at boot, the uninstaller). A window that is already open keeps working. The signing path (`Build.ps1 -Sign`) is prepared but not tried |
 | Low | An update or repair cannot be cancelled once it replaces files | Inno Setup does not restore replaced files, so the setup only offers **Cancel** until then (a new installation until all files are copied). If an update fails halfway, running the setup again repairs it (user data untouched) |
 | Low | Switching the installation type (all users ↔ just me) | The setup keeps the existing type; switching needs an uninstall first |
 
 ## Fixed
 
+- Unreleased: OLED protection failed with "An Application Control policy has blocked this file" when Smart App
+  Control refused the second `EmberDeck.exe` it started; the black screen now runs inside EmberDeck itself, and the app
+  no longer starts any of its own files.
 - Unreleased: After an automatic update EmberDeck came back with administrator rights and the Discord connection was
   refused until a manual restart; the updater no longer starts the installer elevated.
 - Unreleased: OLED protection could leave a screen black with no visible way back (for example after removing the

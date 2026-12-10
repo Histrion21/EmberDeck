@@ -18,7 +18,7 @@ Bestandsaufnahme: 6. Dezember 2026. Keine Proxmox-, Tailscale-, Container- oder 
 | Medien | GSMTC-Sitzungen, Cover, Transport, Seek, Shuffle/Repeat nach Capabilities | Schnittstelle erreichbar; zum Testzeitpunkt keine aktive Sitzung; Transportprüfung mit echter Wiedergabe noch offen |
 | Wetter | Open-Meteo, aktuelle Werte, Stunden- und Tagesdaten | echter Abruf mit Testkoordinaten Berlin; privater Standort wird erst nach Konfiguration verwendet |
 | Helligkeit | DDC/CI-Abfrage und Hardwarewert | gezielter Geräteversuch offen; keine Softwareabdunkelung als Hardwarewert |
-| OLED | eigener Prozess, Monitorgrenze, Hotkey, Heartbeat | Schutz desselben Monitors wird verweigert; tatsächliche Zwei-Monitor-Prüfung offen |
+| OLED | eigener UI-Thread im App-Prozess, Monitorgrenze, Hotkey, Heartbeat | Schutz desselben Monitors wird verweigert; tatsächliche Zwei-Monitor-Prüfung offen |
 | Codex | App Server über stdio, Accountlimits, Modellkatalog, Threads, Turns, Ereignisse | echte Verbindung, echte Limits und Text-Turn geprüft; eigener Sitzungsverlauf lokal gespeichert |
 | Codex-Freigaben | Command/File Change, einmalig/sitzungsbezogen/ablehnen/abbrechen; strukturierte Rückfragen | Routing, Mehrfachantworten und Verbindungsverlust getestet; echte interaktive Toolfreigaben zusätzlich abnehmen |
 | MCP-Elicitations | Sichtbarkeit und sichere Ablehnung/Abbruch | Annahme komplexer Form-/URL-Verifikation noch nicht implementiert; keine erfundene Unterstützung |
